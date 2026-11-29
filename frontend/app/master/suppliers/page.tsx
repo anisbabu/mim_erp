@@ -37,10 +37,12 @@ export default function SuppliersPage() {
     endpoints.supplierGroups().then(setGroups).catch(() => {});
   };
   useEffect(() => { load(); }, []);
-  function reset() { setF({}); setEditId(null); }
   const groupById = useMemo(() => Object.fromEntries(groups.map((g) => [g.id, g])), [groups]);
   const groupName = (id?: string) => (id && groupById[id] ? dn(groupById[id]) : "—");
   const groupsAsc = useMemo(() => [...groups].sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true })), [groups]);
+  const sundryGroupId = useMemo(() => groups.find((g) => g.name.trim().toUpperCase() === "SUNDRY CREDITORS")?.id, [groups]);
+  function reset() { setF({ groupId: sundryGroupId }); setEditId(null); }
+  useEffect(() => { if (!editId && f.groupId == null && sundryGroupId) setF((p) => ({ ...p, groupId: sundryGroupId })); }, [sundryGroupId, editId, f.groupId]);
 
   function resetGroup() { setGf({ code: "", name: "", nameBn: "" }); setEditGroupId(null); }
   async function addGroup() {
