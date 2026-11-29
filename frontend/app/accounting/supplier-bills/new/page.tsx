@@ -120,10 +120,10 @@ export default function NewSupplierBillPage() {
           <div className="field"><label>{t("Due date")}</label>
             <DateInput className="inp" min={billDate || undefined} value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
             <div className="h-4 leading-4 text-[11px] muted">{t("Blank = bill date + supplier credit days")}</div></div>
-          <div className="field" style={{ gridColumn: "span 2" }}><label>{t("Note")}</label>
-            <input className="inp" value={note} onChange={(e) => setNote(e.target.value)} />
-            <div className="h-4 leading-4" /></div>
         </div>
+        <div className="field mt-3"><label>{t("Narration")}</label>
+          <input className="inp" value={note} onChange={(e) => setNote(e.target.value)} />
+          <div className="h-4 leading-4" /></div>
         <button type="submit" hidden />
       </form>
 

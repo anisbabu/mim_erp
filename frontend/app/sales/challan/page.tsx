@@ -285,7 +285,7 @@ export default function ChallanPage() {
                         style={{ width: 100, marginLeft: "auto", borderColor: band === "out" ? "#b3261e" : undefined }}
                         type="number" min={0} value={l.unitPrice}
                         onChange={(e) => update(i, { unitPrice: e.target.value })}
-                        onKeyDown={(e) => e.key === "Enter" && i === lines.length - 1 && addLine()} />
+                        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (i === lines.length - 1) addLine(); } }} />
                       <div className="text-[11px] mt-1 h-4 leading-4" style={{ color: "#b3261e" }}>
                         {band === "out" ? "✕" : ""}
                       </div>
@@ -363,7 +363,7 @@ export default function ChallanPage() {
                     <input className="inp text-right tabular-nums w-full" type="number" min={0}
                       style={{ borderColor: band === "out" ? "#b3261e" : undefined }}
                       value={l.unitPrice} onChange={(e) => update(i, { unitPrice: e.target.value })}
-                      onKeyDown={(e) => e.key === "Enter" && i === lines.length - 1 && addLine()} />
+                      onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (i === lines.length - 1) addLine(); } }} />
                   </div>
                   <div>
                     <label className="text-xs muted block mb-1">{t("Total")}</label>

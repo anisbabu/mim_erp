@@ -62,7 +62,7 @@ export default function BankReconPage() {
         subtitle={t("Tick the ledger lines that appear on the bank statement. Save when the difference is zero.")} />
 
       <div className="card p-5 mb-5">
-        <div className="form-grid cols-2 gap-x-4 gap-y-4" style={{ gridTemplateColumns: "repeat(4, 1fr)" }}>
+        <div className="form-grid cols-2 gap-x-4 gap-y-4" style={{ gridTemplateColumns: "repeat(3, 1fr)" }}>
           <div className="field"><label>{t("Bank ledger")}</label>
             <select className="inp" value={bankId} onChange={(e) => setBankId(e.target.value)}>
               {banks.map((b) => <option key={b.id} value={b.id}>{bn(b)}</option>)}
@@ -71,8 +71,6 @@ export default function BankReconPage() {
             <DateInput className="inp" value={date} onChange={(e) => setDate(e.target.value)} /></div>
           <div className="field"><label>{t("Closing balance on statement")}</label>
             <input className="inp num" type="number" value={balance} onChange={(e) => setBalance(e.target.value)} /></div>
-          <div className="field"><label>{t("Note")}</label>
-            <input className="inp" value={note} onChange={(e) => setNote(e.target.value)} /></div>
         </div>
       </div>
 
@@ -115,6 +113,10 @@ export default function BankReconPage() {
                 <tr className="t"><td>{t("Difference")}</td><td className="n" style={{ color: ok ? "#166534" : "#991b1b" }}>{calc.diff === null ? "" : fmtMoney(calc.diff, "0.00")}</td></tr>
               </tbody>
             </table>
+            <div className="p-4 pt-0">
+              <div className="field"><label>{t("Narration")}</label>
+                <input className="inp" value={note} onChange={(e) => setNote(e.target.value)} /></div>
+            </div>
             <div className="mt-4 flex items-center gap-3">
               <button className="btn" disabled={busy || !ok} onClick={save}>{busy ? "…" : t("Save reconciliation")}</button>
               <span className="text-[12px] muted">{ticked.size} {t("lines ticked")}</span>
@@ -131,7 +133,7 @@ export default function BankReconPage() {
               <colgroup><col style={{ width: 110 }} /><col style={{ width: 150 }} /><col style={{ width: 150 }} /><col style={{ width: 80 }} /><col /><col style={{ width: 120 }} /></colgroup>
               <thead><tr>
                 <th className="l">{t("Statement date")}</th><th className="n">{t("Statement balance")}</th><th className="n">{t("Book balance")}</th>
-                <th className="n">{t("Lines")}</th><th className="l">{t("Note")}</th><th className="l">{t("By")}</th>
+                <th className="n">{t("Lines")}</th><th className="l">{t("Narration")}</th><th className="l">{t("By")}</th>
               </tr></thead>
               <tbody>
                 {hist.map((h) => (

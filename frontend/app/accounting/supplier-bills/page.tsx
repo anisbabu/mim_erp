@@ -124,7 +124,7 @@ export default function SupplierBillsPage() {
                 </td>
                 <td className="text-right whitespace-nowrap">
                   {r.status === "POSTED" && r.open_amount > 0 && (
-                    <Link className="btn btn-sm" href={`/accounting/payments?type=SUPPLIER&party=${r.supplier_id}`}>{t("Pay")}</Link>
+                    <Link className="btn btn-sm" href={`/accounting/payments?party=${r.supplier_id}`}>{t("Pay")}</Link>
                   )}
                   {r.status === "POSTED" && !r.legacy && r.paid === 0 && (
                     <button className="btn-ghost btn-sm ml-1" onClick={() => { setCancel(r); setReason(""); setCErr(""); }}>{t("Cancel")}</button>

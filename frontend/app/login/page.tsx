@@ -23,17 +23,17 @@ export default function LoginPage() {
       <div className="w-full max-w-sm">
         <div className="text-center mb-6">
           <div className="text-2xl font-semibold tracking-tight" style={{ color: "var(--brand)" }}>MIM ERP</div>
-          <div className="text-xs muted">{t("Plywood & Hardware")}</div>
+          <div className="text-xs muted">{t("Board & Hardware")}</div>
         </div>
         <div className="card p-6">
           <h1 className="text-lg font-medium mb-4">{t("Sign in")}</h1>
           <div className="space-y-3">
             <div className="field"><label>{t("Username")}</label>
               <input className="inp" value={username} autoFocus
-                onChange={(e) => setUsername(e.target.value)} onKeyDown={(e) => e.key === "Enter" && submit()} /></div>
+                onChange={(e) => setUsername(e.target.value)} /></div>
             <div className="field"><label>{t("Password")}</label>
               <input className="inp" type="password" value={password}
-                onChange={(e) => setPassword(e.target.value)} onKeyDown={(e) => e.key === "Enter" && submit()} /></div>
+                onChange={(e) => setPassword(e.target.value)} /></div>
             <button className="btn w-full" onClick={submit} disabled={busy}>
               {busy ? "…" : t("Sign in")}
             </button>

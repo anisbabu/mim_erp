@@ -54,7 +54,7 @@ export default function QuickCustomer({ open, onClose, existing, onCreated }: {
         <button className="btn-ghost" onClick={close}>{t("Cancel")}</button>
         <button className="btn" onClick={save} disabled={busy}>{busy ? t("Saving…") : t("Save")}</button>
       </>}>
-      <div onKeyDown={(e) => { if (e.key === "Enter" && !busy) save(); }}>
+      <div>
         <div className="field"><label>{t("Name")} <span className="req">*</span></label>
           <input className="inp" autoFocus value={f.name} onChange={(e) => set({ name: e.target.value })} /></div>
         <div className="field mt-3"><label>{t("Name (Bangla)")}</label>

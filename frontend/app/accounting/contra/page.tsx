@@ -65,7 +65,7 @@ export default function ContraPage() {
       <PageHeader crumbs={["Accounting", "Transactions"]} title={t("Contra voucher")}
         subtitle={t("Move money between our own cash and bank ledgers: deposits, withdrawals, bank to bank.")} />
 
-      <div className="card p-5 mb-5" onKeyDown={(e) => { if (e.key === "Enter" && !busy) submit(); }}>
+      <div className="card p-5 mb-5">
         <div className="form-grid cols-3">
           <div className="field"><label>{t("Date")} <span className="req">*</span></label>
             <DateInput className="inp" max={today()} value={date} onChange={(e) => setDate(e.target.value)} />
@@ -84,10 +84,9 @@ export default function ContraPage() {
           <div className="field"><label>{t("Reference")}</label>
             <input className="inp" placeholder={t("Deposit slip / cheque no.")} value={reference} onChange={(e) => setReference(e.target.value)} />
             <div className="h-4 leading-4" /></div>
-          <div className="field"><label>{t("Note")}</label>
-            <input className="inp" value={note} onChange={(e) => setNote(e.target.value)} />
-            <div className="h-4 leading-4" /></div>
         </div>
+        <div className="field mt-3"><label>{t("Narration")}</label>
+          <input className="inp" value={note} onChange={(e) => setNote(e.target.value)} /></div>
         <div className="mt-3 flex items-center gap-3">
           <button className="btn" onClick={submit} disabled={busy}>{busy ? t("Recording…") : t("Record contra")}</button>
           <span className="acct-trace"><ScrollText size={13} />{t("Dr To ledger · Cr From ledger")}</span>

@@ -18,6 +18,7 @@ public class SoLine {
     private SalesOrder so;
 
     @Column(name = "product_id") private UUID productId;
+    @Column(name = "dc_id") private UUID dcId;   // originating challan (DC_FIRST); null for SO_FIRST order lines
     private BigDecimal qty;
     private BigDecimal unitPrice;        // net selling price (after discount)
     private BigDecimal discountAmt = java.math.BigDecimal.ZERO;  // flat line discount amount

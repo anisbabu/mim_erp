@@ -37,6 +37,10 @@ public class UserService {
             case "SALESPERSON" -> {
                 if (shops.size() != 1)
                     throw new ApiException("A salesperson must be assigned to exactly one shop");
+                if (fullName == null || fullName.isBlank())
+                    throw new ApiException("A salesperson's name is required");
+                if (mobile == null || mobile.isBlank())
+                    throw new ApiException("A salesperson's mobile number is required");
             }
             case "MANAGER" -> {
                 if (shops.isEmpty())
@@ -89,6 +93,12 @@ public class UserService {
         if (fullName != null) u.setFullName(fullName);
         if (fullNameBn != null) u.setFullNameBn(fullNameBn.isBlank() ? null : fullNameBn.trim());
         if (mobile != null) u.setMobile(mobile);
+        if ("SALESPERSON".equals(role)) {
+            if (u.getFullName() == null || u.getFullName().isBlank())
+                throw new ApiException("A salesperson's name is required");
+            if (u.getMobile() == null || u.getMobile().isBlank())
+                throw new ApiException("A salesperson's mobile number is required");
+        }
         u.setRole(role);
         u.setShopIds(shops);
         if (active != null) u.setActive(active);

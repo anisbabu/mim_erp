@@ -232,7 +232,7 @@ export default function DemoInvoicePage() {
         <button className="btn-ghost" onClick={() => setRows((rs) => [...rs, blank()])}>+ {t("Add item")}</button>
       </div>
       <div className="card p-5">
-        <div className="field"><label>{t("Note (optional)")}</label>
+        <div className="field"><label>{t("Narration")}</label>
           <input className="inp" value={note} onChange={(e) => setNote(e.target.value)} /></div>
         <TopMessage err={err} />
         <TopMessage ok={okMsg} />

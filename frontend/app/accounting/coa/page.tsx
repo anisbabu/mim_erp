@@ -462,7 +462,7 @@ export default function ChartOfAccountsPage() {
           <button className="btn-ghost" onClick={closeDrawer} disabled={busy}>{t("Cancel")}</button>
           <button className="btn" onClick={isGroupDrawer ? saveGroup : saveLedger} disabled={busy}>{busy ? "…" : isEdit ? t("Update") : t("Add")}</button>
         </>}>
-        <div onKeyDown={(e) => { if (e.key === "Enter" && (e.target as HTMLElement).tagName === "INPUT") { e.preventDefault(); isGroupDrawer ? saveGroup() : saveLedger(); } }}>
+        <div>
           {isGroupDrawer ? groupDrawerBody : ledgerDrawerBody}
         </div>
       </Drawer>

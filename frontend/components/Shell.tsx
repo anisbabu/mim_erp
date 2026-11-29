@@ -6,9 +6,10 @@ import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
+import { useEnterNav } from "@/lib/enterNav";
 import { endpoints, type Role, type Shop } from "@/lib/api";
 import {
-  ArrowLeftRight, Banknote, BarChart3, BookOpen, Boxes, Building2, CalendarRange, ChevronDown, Contact,
+  ArrowLeftRight, Banknote, BarChart3, BookOpen, Boxes, Building2, CalendarRange, ChevronDown, Contact, HandCoins,
   ClipboardList, FileText, History, Home, Landmark, LayoutDashboard, LayoutGrid, ListTree, LogOut, Menu, Moon, Package, PackageCheck,
   ReceiptText, Scale, Settings, Sun,
   FilePen, ShoppingCart, Store, Truck, Undo2, UserCog, Users, Wallet, Warehouse, type LucideIcon,
@@ -57,7 +58,8 @@ const groups: Group[] = [
     { href: "/accounting/supplier-bills", label: "Supplier bills", roles: ["ACCOUNTANT", "MANAGER", "ADMIN"], icon: FileText,
       also: ["/purchase/bills"] },
     { href: "/accounting/customer-invoices", label: "Customer invoices", roles: ["ACCOUNTANT", "MANAGER", "ADMIN"], icon: ReceiptText },
-    { href: "/accounting/payments", label: "Receipts & payments", roles: BOOKS, icon: Banknote },
+    { href: "/accounting/receipts", label: "Receipts", roles: BOOKS, icon: HandCoins },
+    { href: "/accounting/payments", label: "Payments", roles: BOOKS, icon: Banknote },
     { href: "/accounting/cheques", label: "Cheques received", roles: BOOKS, icon: Landmark },
     { href: "/accounting/approvals", label: "Voucher approvals", roles: ["ACCOUNTANT", "MANAGER", "ADMIN"], icon: ClipboardList, hidden: true },
     { href: "/accounting/contra", label: "Contra voucher", roles: ["ACCOUNTANT", "ADMIN"], icon: ArrowLeftRight },
@@ -143,6 +145,8 @@ export default function Shell({ children }: { children: ReactNode }) {
     setTheme(initial);
     applyTheme(initial);
   }, []);
+
+  useEnterNav();   // Enter = next field everywhere, Save on the last field (frontend/lib/enterNav.ts)
 
   useEffect(() => {
     const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;

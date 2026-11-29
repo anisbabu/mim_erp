@@ -89,6 +89,9 @@ export default function UsersPage() {
     if (role === "MANAGER" && shopIds.length === 0) {
       setMsg({ kind: "err", text: t("A manager needs at least one shop.") }); return;
     }
+    if (role === "SALESPERSON" && (!fullName.trim() || !mobile.trim())) {
+      setMsg({ kind: "err", text: t("A salesperson's name and mobile number are required.") }); return;
+    }
     setBusy(true);
     try {
       await endpoints.createUser({
@@ -109,6 +112,9 @@ export default function UsersPage() {
     }
     if (editRole === "MANAGER" && editShopIds.length === 0) {
       setEditMsg({ kind: "err", text: t("A manager needs at least one shop.") }); return;
+    }
+    if (editRole === "SALESPERSON" && (!editFullName.trim() || !editMobile.trim())) {
+      setEditMsg({ kind: "err", text: t("A salesperson's name and mobile number are required.") }); return;
     }
     setEditBusy(true);
     try {
@@ -146,11 +152,11 @@ export default function UsersPage() {
             <input className="inp mt-1" value={username} onChange={(e) => setUsername(e.target.value)} />
           </div>
           <div>
-            <label className="text-xs text-[#6b6960]">{t("Full name")}</label>
+            <label className="text-xs text-[#6b6960]">{t("Full name")}{single && <span className="req">*</span>}</label>
             <input className="inp mt-1" value={fullName} onChange={(e) => setFullName(e.target.value)} />
           </div>
           <div>
-            <label className="text-xs text-[#6b6960]">{t("Mobile")}</label>
+            <label className="text-xs text-[#6b6960]">{t("Mobile")}{single && <span className="req">*</span>}</label>
             <input className="inp mt-1" value={mobile} onChange={(e) => setMobile(e.target.value)} />
           </div>
           <div>
@@ -213,7 +219,7 @@ export default function UsersPage() {
               <input className="inp mt-1 font-mono" value={editUsername} onChange={(e) => setEditUsername(e.target.value)} />
             </div>
             <div>
-              <label className="text-xs text-[#6b6960]">{t("Full name")}</label>
+              <label className="text-xs text-[#6b6960]">{t("Full name")}{editSingle && <span className="req">*</span>}</label>
               <input className="inp mt-1" value={editFullName} onChange={(e) => setEditFullName(e.target.value)} />
             </div>
             <div>
@@ -221,7 +227,7 @@ export default function UsersPage() {
               <input className="inp mt-1" value={editFullNameBn} onChange={(e) => setEditFullNameBn(e.target.value)} />
             </div>
             <div>
-              <label className="text-xs text-[#6b6960]">{t("Mobile")}</label>
+              <label className="text-xs text-[#6b6960]">{t("Mobile")}{editSingle && <span className="req">*</span>}</label>
               <input className="inp mt-1" value={editMobile} onChange={(e) => setEditMobile(e.target.value)} />
             </div>
             <div>

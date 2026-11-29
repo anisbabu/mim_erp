@@ -69,7 +69,7 @@ export default function PoDetailsPage() {
               <span><span className="muted">{t("Remaining")}:</span> <span className="num font-medium">{fmtMoney(data.progress.remaining, "0.00")}</span></span>
             </div>
           )}
-          {data.note && <div className="sm:col-span-2"><span className="muted">{t("Note")}:</span> {data.note}</div>}
+          {data.note && <div className="sm:col-span-2"><span className="muted">{t("Narration")}:</span> {data.note}</div>}
         </div>
       </div>
 
@@ -149,7 +149,7 @@ export default function PoDetailsPage() {
                     <td className="text-right">
                       {unbilled && <Link className="btn-ghost btn-sm" href={`/accounting/supplier-bills/new?grn=${r.grn_id}`}>{t("Enter bill")}</Link>}
                       {r.bill_id && r.open_amount > 0 && data.supplierId &&
-                        <Link className="btn-ghost btn-sm" href={`/accounting/payments?type=SUPPLIER&party=${data.supplierId}`}>{t("Pay")}</Link>}
+                        <Link className="btn-ghost btn-sm" href={`/accounting/payments?party=${data.supplierId}`}>{t("Pay")}</Link>}
                     </td>
                   </tr>
                 );

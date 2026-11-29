@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { endpoints, type Product, type Supplier } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import SearchSelect, { type Option } from "@/components/SearchSelect";
+import QuickSupplier from "@/components/QuickSupplier";
 import { productKeywords } from "@/lib/productSearch";
 import { TrashIcon } from "@/components/Icons";
 import DateInput from "@/components/DateInput";
@@ -23,6 +24,7 @@ export default function NewPoPage() {
   const [lines, setLines] = useState<Line[]>([{ productId: "", qty: "", unitPrice: "", free: false }]);
   const [msg, setMsg]     = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [busy, setBusy]   = useState(false);
+  const [newSupplier, setNewSupplier] = useState(false);
 
   useEffect(() => {
     endpoints.suppliers().then(setSuppliers).catch(() => {});
@@ -97,21 +99,21 @@ export default function NewPoPage() {
     <div>
       <h1 className="page-title mb-5">{t("New purchase order")}</h1>
 
-      <div className="form-grid cols-4 mb-5">
+      <div className="form-grid cols-3 mb-5">
         <div className="field"><label>{t("PO no")}</label>
           <input className="inp" value={poNo} onChange={(e) => setPoNo(e.target.value)}
             placeholder={t("Manual / Auto-generated")} /></div>
         <div className="field"><label>{t("Purchase date")} <span className="req">*</span></label>
           <DateInput className={`inp ${bad("date")}`} max={today()} value={orderDate} onChange={(e) => setOrderDate(e.target.value)} /></div>
-        <div className={`field ${bad("supplier")}`}><label>{t("Supplier")} <span className="req">*</span></label>
+        <div className={`field ${bad("supplier")}`}>
+          <label className="flex items-center justify-between"><span>{t("Supplier")} <span className="req">*</span></span>
+            <button type="button" className="text-[12px] font-medium" style={{ color: "var(--brand)" }} onClick={() => setNewSupplier(true)}>+ {t("New supplier")}</button></label>
           <SearchSelect options={supplierOpts} value={supplierId}
             onChange={(v) => {
               setSupplierId(v);
               setLines((ls) => ls.map((l) => (l.productId && productById[l.productId]?.supplierId !== v)
                 ? { ...l, productId: "" } : l));
             }} placeholder={t("Search…")} /></div>
-        <div className="field"><label>{t("Note")}</label>
-          <input className="inp" value={note} onChange={(e) => setNote(e.target.value)} placeholder="optional note" /></div>
       </div>
 
       <div className="card table-wrap mb-4">
@@ -149,7 +151,7 @@ export default function NewPoPage() {
                       type="number" min={0}
                       value={l.free ? "" : l.unitPrice} disabled={l.free}
                       onChange={(e) => update(i, { unitPrice: e.target.value })}
-                      onKeyDown={(e) => e.key === "Enter" && i === lines.length - 1 && addLine()}
+                      onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (i === lines.length - 1) addLine(); } }}
                       placeholder={l.free ? t("Free") : ""} />
                     <div className="h-4 mt-1" />
                   </td>
@@ -184,8 +186,14 @@ export default function NewPoPage() {
         </div>
       </div>
 
+      <div className="field mb-5"><label>{t("Narration")}</label>
+        <input className="inp" value={note} onChange={(e) => setNote(e.target.value)} placeholder={t("optional narration")} /></div>
+
       <button className="btn" onClick={submit} disabled={busy}>{busy ? "…" : t("Save")}</button>
       <TopMessage msg={check.msg ?? msg} />
+
+      <QuickSupplier open={newSupplier} onClose={() => setNewSupplier(false)}
+        onCreated={(s) => { setSuppliers((ss) => [...ss, s]); setSupplierId(s.id); }} />
     </div>
   );
 }

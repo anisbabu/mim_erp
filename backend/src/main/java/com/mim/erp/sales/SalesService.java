@@ -480,6 +480,7 @@ public class SalesService {
                 SoLine sl = new SoLine();
                 sl.setSo(so);
                 sl.setProductId(dl.getProductId());
+                sl.setDcId(dc.getId());
                 sl.setQty(dl.getQty());
                 sl.setUnitPrice(unitPrice);
                 sl.setDiscountAmt(discountAmt);
@@ -607,17 +608,41 @@ public class SalesService {
                 tbl.addCell(h);
             }
 
-            // group lines by product
-            record InvLine(String name, BigDecimal qty, BigDecimal grossTotal, BigDecimal disc) {}
-            java.util.LinkedHashMap<UUID, InvLine> grouped = new java.util.LinkedHashMap<>();
-            for (SoLine line : so.getLines()) {
+            // group lines by (challan, product) — never blend rates from different challans into
+            // one averaged figure; same product at the same rate within one challan still merges
+            // (that only happens when FIFO split one allocation across cost layers at an unchanged price)
+            record InvLine(String name, BigDecimal qty, BigDecimal grossTotal, BigDecimal disc, UUID dcId, UUID productId) {}
+            java.util.LinkedHashMap<String, InvLine> grouped = new java.util.LinkedHashMap<>();
+            List<SoLine> sortedLines = so.getLines().stream()
+                .sorted(Comparator.comparing(SoLine::getLineNo, Comparator.nullsLast(Integer::compareTo)))
+                .toList();
+            for (SoLine line : sortedLines) {
                 UUID pid = line.getProductId();
+                UUID dcId = line.getDcId();
+                String key = (dcId != null ? dcId : pid) + "|" + pid;
                 BigDecimal qty        = line.getQty();
                 BigDecimal lineGross  = qty.multiply(line.getUnitPrice()).setScale(2, RoundingMode.HALF_UP);
                 BigDecimal lineDisc   = line.getDiscountAmt() != null ? line.getDiscountAmt() : BigDecimal.ZERO;
                 String name           = productNames.getOrDefault(pid, "—");
-                grouped.merge(pid, new InvLine(name, qty, lineGross, lineDisc),
-                    (a, b) -> new InvLine(a.name(), a.qty().add(b.qty()), a.grossTotal().add(b.grossTotal()), a.disc().add(b.disc())));
+                grouped.merge(key, new InvLine(name, qty, lineGross, lineDisc, dcId, pid),
+                    (a, b) -> new InvLine(a.name(), a.qty().add(b.qty()), a.grossTotal().add(b.grossTotal()), a.disc().add(b.disc()), a.dcId(), a.productId()));
+            }
+
+            // light shading per challan group, only when the invoice actually spans more than one challan
+            long distinctDcCount = grouped.values().stream().map(InvLine::dcId).filter(Objects::nonNull).distinct().count();
+            Map<UUID, Color> shadeByDc = new HashMap<>();
+            if (distinctDcCount > 1) {
+                Color light = new Color(238, 240, 246);
+                boolean[] toggle = {false};
+                for (InvLine line : grouped.values()) {
+                    if (line.dcId() != null) {
+                        shadeByDc.computeIfAbsent(line.dcId(), k -> {
+                            Color c = toggle[0] ? light : Color.WHITE;
+                            toggle[0] = !toggle[0];
+                            return c;
+                        });
+                    }
+                }
             }
 
             BigDecimal grossSum = BigDecimal.ZERO, discSum = BigDecimal.ZERO;
@@ -628,12 +653,13 @@ public class SalesService {
                     : line.grossTotal().divide(line.qty(), 2, RoundingMode.HALF_UP);
                 grossSum = grossSum.add(line.grossTotal());
                 discSum  = discSum.add(line.disc());
+                Color bg = shadeByDc.get(line.dcId());
 
-                midCell(tbl, kit, String.valueOf(++serial), Element.ALIGN_CENTER, colW[0]);
-                midCell(tbl, kit, line.name(), Element.ALIGN_LEFT, colW[1]);
-                midCell(tbl, kit, kit.qty(line.qty(), productUnits.get(e.getKey())), Element.ALIGN_CENTER, colW[2]);
-                midCell(tbl, kit, fmt(unitPrice), Element.ALIGN_RIGHT, colW[3]);
-                midCell(tbl, kit, fmt(line.grossTotal()), Element.ALIGN_RIGHT, colW[4]);
+                midCell(tbl, kit, String.valueOf(++serial), Element.ALIGN_CENTER, colW[0], bg);
+                midCell(tbl, kit, line.name(), Element.ALIGN_LEFT, colW[1], bg);
+                midCell(tbl, kit, kit.qty(line.qty(), productUnits.get(line.productId())), Element.ALIGN_CENTER, colW[2], bg);
+                midCell(tbl, kit, fmt(unitPrice), Element.ALIGN_RIGHT, colW[3], bg);
+                midCell(tbl, kit, fmt(line.grossTotal()), Element.ALIGN_RIGHT, colW[4], bg);
             }
 
             float labelW = colW[0] + colW[1] + colW[2] + colW[3];
@@ -964,8 +990,8 @@ public class SalesService {
                 PdfPTable badge = new PdfPTable(1);
                 badge.setWidthPercentage(100);
                 badge.setSpacingAfter(6);
-                PdfPCell bc = kit.cell(bn ? kit.l("WAREHOUSE") + ": " + whName : "  WAREHOUSE: " + whName.toUpperCase(), true, 10, PdfKit.INK,
-                    Element.ALIGN_LEFT, kit.pageWidth(), 3);
+                PdfPCell bc = kit.cell(bn ? kit.l("WAREHOUSE") + ": " + whName : "WAREHOUSE: " + whName.toUpperCase(), true, 10, PdfKit.INK,
+                    Element.ALIGN_CENTER, kit.pageWidth(), 3);
                 bc.setBackgroundColor(teal);
                 bc.setPadding(3);
                 bc.setVerticalAlignment(Element.ALIGN_MIDDLE);
@@ -1300,8 +1326,13 @@ public class SalesService {
 
     /** Invoice body cell: vertically centred so top and bottom padding match. */
     private static void midCell(PdfPTable t, PdfKit kit, String text, int align, float colWidth) {
+        midCell(t, kit, text, align, colWidth, null);
+    }
+
+    private static void midCell(PdfPTable t, PdfKit kit, String text, int align, float colWidth, Color bg) {
         PdfPCell c = kit.cell(text != null ? text : "", false, 9, Color.BLACK, align, colWidth, 4);
         c.setVerticalAlignment(Element.ALIGN_MIDDLE);
+        if (bg != null) c.setBackgroundColor(bg);
         centerInk(c, text);
         t.addCell(c);
     }
@@ -1371,13 +1402,12 @@ public class SalesService {
         for (String[] r : salespersonRows(bn, salespersonId)) {
             if ("Mobile".equals(r[0])) spMobile = r[1]; else spNames.add(r);
         }
-        // salesperson name and mobile on one line ("Arif (017...)"), same in the English and Bangla slip
+        // salesperson name, mobile directly below it on its own line
         String spLine = spNames.isEmpty() ? "—" : spNames.get(0)[1];
-        if (!spNames.isEmpty() && spMobile != null && !"—".equals(spMobile)) spLine += " (" + spMobile + ")";
         // the Bangla name goes in the same cell as the English one ("\n"), so it stays right under it
         // even when the other side of the row wraps onto a second line
         String custBn = custNames.size() > 1 ? "\n" + custNames.get(1)[1] : "";
-        String spBn = spNames.size() > 1 ? "\n" + spNames.get(1)[1] : "";
+        String spBn = !spNames.isEmpty() && spMobile != null && !"—".equals(spMobile) ? "\n" + spMobile : "";
         List<String[]> left = new ArrayList<>(List.of(docFacts));
         String branch = shopId == null ? null
             : shops.findById(shopId).map(s -> nm(bn, s.getNameBn(), s.getName())).orElse(null);
@@ -1496,14 +1526,13 @@ public class SalesService {
         return rows;
     }
 
-    /** The salesperson on a slip; empty when the document has none. */
+    /** The salesperson on a slip; empty when the document has none. Name is English-only (no Bangla line). */
     private List<String[]> salespersonRows(boolean bn, UUID userId) {
         if (userId == null) return List.of();
         return users.findById(userId).map(u -> {
-            List<String[]> rows = new ArrayList<>(nameRows("Salesperson", bn,
+            List<String[]> rows = new ArrayList<>(nameRows("Salesperson", false,
                 u.getFullName() != null && !u.getFullName().isBlank() ? u.getFullName() : u.getUsername(),
-                u.getFullNameBn(), null));
-            // mobile so anyone can reach the salesperson in an emergency; "—" shows a number is still missing
+                null, null));
             rows.add(new String[]{"Mobile", u.getMobile() != null && !u.getMobile().isBlank() ? u.getMobile().trim() : "—"});
             return rows;
         }).orElse(List.of());

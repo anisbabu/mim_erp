@@ -55,7 +55,7 @@ export default function CustomerInvoicesPage() {
     <div>
       <PageHeader crumbs={["Accounting", "Transactions"]} title={t("Customer invoices")}
         subtitle={t("What each customer owes, invoice by invoice: paid, part paid or still open.")}
-        actions={<Link className="btn" href="/accounting/payments?type=CUSTOMER">{t("Receive")}</Link>} />
+        actions={<Link className="btn" href="/accounting/receipts">{t("Receive")}</Link>} />
 
       <div className="flex flex-wrap items-center gap-2 mb-3">
         <input className="inp" style={{ maxWidth: 260 }} placeholder={t("Search…")} value={q} onChange={(e) => setQ(e.target.value)} />
@@ -100,7 +100,7 @@ export default function CustomerInvoicesPage() {
                 </td>
                 <td className="text-right whitespace-nowrap">
                   {r.open_amount > 0 && (
-                    <Link className="btn btn-sm" href={`/accounting/payments?type=CUSTOMER&party=${r.customer_id}`}>{t("Receive")}</Link>
+                    <Link className="btn btn-sm" href={`/accounting/receipts?party=${r.customer_id}`}>{t("Receive")}</Link>
                   )}
                 </td>
               </tr>

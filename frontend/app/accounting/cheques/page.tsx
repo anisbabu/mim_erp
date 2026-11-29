@@ -334,9 +334,9 @@ export default function ChequesPage() {
               placeholder={t("Search bank…")} /></div>
           <div className="field"><label>{t("Branch")}</label>
             <input className="inp" value={branchName} onChange={(e) => setBranchName(e.target.value)} /></div>
-          <div className="field"><label>{t("Note (optional)")}</label>
-            <input className="inp" value={note} onChange={(e) => setNote(e.target.value)} /></div>
         </div>
+        <div className="field mt-3"><label>{t("Narration")}</label>
+          <input className="inp" value={note} onChange={(e) => setNote(e.target.value)} /></div>
         <div className="mt-4 flex items-center gap-2">
           <button className="btn" onClick={submit} disabled={busy || !!dup}>{busy ? t("Recording…") : t("Record cheque")}</button>
           <TopMessage msg={msg} />
@@ -485,10 +485,12 @@ export default function ChequesPage() {
                             <div className="field"><label>{t("Branch")}</label>
                               <input className="inp" value={ed.branchName}
                                 onChange={(e) => setEd((x) => ({ ...x, branchName: e.target.value }))} /></div>
-                            <div className="field"><label>{t("Note (optional)")}</label>
-                              <input className="inp" value={ed.note}
-                                onChange={(e) => setEd((x) => ({ ...x, note: e.target.value }))} /></div>
                           </div>
+                        )}
+                        {acting.action === "edit" && (
+                          <div className="field mb-3"><label>{t("Narration")}</label>
+                            <input className="inp" value={ed.note}
+                              onChange={(e) => setEd((x) => ({ ...x, note: e.target.value }))} /></div>
                         )}
                         <div className="flex flex-wrap items-end gap-3">
                           {(acting.action === "date" || acting.action === "resubmit") && (
@@ -528,7 +530,7 @@ export default function ChequesPage() {
                               <label>
                                 {acting.action === "cancel" ? t("Reason")
                                   : acting.action === "bounce" && actReason === "OTHER" ? t("Details (required)")
-                                  : t("Note (optional)")}
+                                  : t("Narration")}
                               </label>
                               <input className="inp" value={actNote} onChange={(e) => setActNote(e.target.value)} /></div>
                           )}

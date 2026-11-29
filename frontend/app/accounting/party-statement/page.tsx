@@ -226,7 +226,7 @@ export default function PartyStatementPage() {
           <button className="btn-ghost" onClick={() => setMatching(null)}>{t("Cancel")}</button>
           <button className="btn" onClick={saveMatch} disabled={busy}>{busy ? "…" : t("Save")}</button>
         </>}>
-        <div onKeyDown={(e) => { if (e.key === "Enter") saveMatch(); }}>
+        <div>
           <table className="tbl">
             <thead><tr>
               <th style={{ textAlign: "left" }}>{t("Bill")}</th>

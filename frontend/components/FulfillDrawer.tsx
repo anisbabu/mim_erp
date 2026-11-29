@@ -129,7 +129,7 @@ export default function FulfillDrawer({ open, soId, soNo, customerName, warehous
         <button className="btn-ghost" onClick={onClose}>{t("Cancel")}</button>
         <button className="btn" onClick={submit} disabled={busy || !lines}>{busy ? t("Fulfilling…") : t("Confirm fulfillment")}</button>
       </>}>
-      <div onKeyDown={(e) => { if (e.key === "Enter" && !busy) submit(); }}>
+      <div>
         {loadErr && <div className="text-[13px]" style={{ color: "#9a2b22" }}>{loadErr}</div>}
         {!lines && !loadErr && <div className="text-[13px] muted">{t("Loading pending lines…")}</div>}
         {lines && pending.length === 0 && <div className="text-[13px] muted">{t("Nothing pending on this order.")}</div>}
