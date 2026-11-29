@@ -133,7 +133,7 @@ export const SIDES = [
   { value: "O/S", label: "ONE SIDE" },
   { value: "B/S", label: "BOTH SIDE" },
 ];
-export const HW_UNITS = ["PCS", "SET", "KG", "MTR", "BOX", "ROLL", "PAIR", "DOZ"];
+export const HW_UNITS = ["PCS", "SET", "KG", "MTR", "BOX", "ROLL", "PAIR", "DOZ", "INCH", "FEET"];
 const CAT_CODE: Record<string, string> = {
   "MDF": "M", "PLY": "P", "MELAMINE": "ML", "HPL": "H",
   "ACRYLIC SHEET": "A", "FORMICA": "F", "PVC": "PV",
