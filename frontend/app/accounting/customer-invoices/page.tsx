@@ -21,7 +21,7 @@ export default function CustomerInvoicesPage() {
   const { t, lang } = useI18n();
   const [rows, setRows] = useState<CustomerInvoiceRow[]>([]);
   const [q, setQ] = useState("");
-  const [filter, setFilter] = useState<Filter>("UNPAID");
+  const [filter, setFilter] = useState<Filter>("ALL");
   const [err, setErr] = useState("");
 
   useEffect(() => { endpoints.customerInvoices().then(setRows).catch((e) => setErr(e.message)); }, []);
@@ -45,8 +45,8 @@ export default function CustomerInvoicesPage() {
 
   // "Unpaid" here means anything still owed (unpaid or part paid) — what the counter chases
   const chips: { key: Filter; label: string }[] = [
-    { key: "UNPAID", label: "Unpaid" }, { key: "PARTIAL", label: "Part paid" }, { key: "OVERDUE", label: "Overdue" },
-    { key: "PAID", label: "Paid" }, { key: "ALL", label: "All" },
+    { key: "ALL", label: "All" }, { key: "UNPAID", label: "Unpaid" }, { key: "PARTIAL", label: "Part paid" },
+    { key: "OVERDUE", label: "Overdue" }, { key: "PAID", label: "Paid" },
   ];
   const center = { textAlign: "center" as const };
   const right = { textAlign: "right" as const };

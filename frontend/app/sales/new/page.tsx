@@ -135,12 +135,14 @@ export default function NewSalePage() {
     }),
     [products, supplierById, lang, stockStatus]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  // choosing a customer fills the delivery address/mobile from their record; both stay editable
+  // choosing a customer fills the delivery address/mobile from their record, and matches the payment
+  // mode to their type (PARTY = credit); all three stay editable
   function pickCustomer(id: string, fresh?: Customer) {
     setCustomerId(id);
     const c = fresh ?? customers.find((x) => x.id === id);
     setDeliveryAddress(c ? (c.deliveryAddress || c.address || "") : "");
     setDeliveryMobile(c ? (c.deliveryContactPhone || c.mobile || "") : "");
+    setPaymentMode(c?.type === "PARTY" ? "CREDIT" : "CASH");
   }
 
   async function selectProduct(i: number, productId: string) {

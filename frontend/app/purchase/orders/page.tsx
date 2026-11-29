@@ -103,9 +103,12 @@ export default function PoListPage() {
                     </span>
                   </td>
                   <td><PoProgressChips p={pr} /></td>
-                  <td className="num">{pr && pr.billed > 0 ? fmtMoney(pr.billed) : "—"}</td>
-                  <td className="num">{pr && pr.paid > 0 ? fmtMoney(pr.paid) : "—"}</td>
-                  <td className="num">{pr && pr.remaining > 0 ? fmtMoney(pr.remaining) : "—"}</td>
+                  <td className="num" style={pr && pr.billed > 0 ? { color: "var(--role-print)", fontWeight: 600 } : undefined}>
+                    {pr && pr.billed > 0 ? fmtMoney(pr.billed) : "—"}</td>
+                  <td className="num" style={pr && pr.paid > 0 ? { color: "var(--role-save)", fontWeight: 600 } : undefined}>
+                    {pr && pr.paid > 0 ? fmtMoney(pr.paid) : "—"}</td>
+                  <td className="num" style={pr && pr.remaining > 0 ? { color: "var(--role-danger)", fontWeight: 600 } : undefined}>
+                    {pr && pr.remaining > 0 ? fmtMoney(pr.remaining) : "—"}</td>
                   <td className="text-center">
                     {p.status === "OPEN" && pr?.receiptStatus !== "DONE" && (
                       <Link className="btn-icon btn-icon-edit" title={t("Receive")}

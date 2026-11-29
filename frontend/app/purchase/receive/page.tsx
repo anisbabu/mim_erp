@@ -26,7 +26,7 @@ export default function ReceivePage() {
   const [recvProduct, setRecvProduct] = useState<Record<string, string>>({});
   const [received, setReceived] = useState<Record<string, boolean>>({});  // per-line received flag
   const [price, setPrice] = useState<Record<string, string>>({});        // supplier's billed unit price per line
-  const [bill, setBill] = useState({ billNo: "", billDate: "", dueDate: "", freight: "", freightOnBill: true, priceApprovedBy: "", vat: "", receiptDate: "" });
+  const [bill, setBill] = useState({ billNo: "", billDate: "", dueDate: "", freight: "", freightOnBill: true, priceApprovedBy: "", receiptDate: "" });
   const [billNow, setBillNow] = useState(true);   // the supplier's bill came with the goods: post it with the receipt
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -48,7 +48,7 @@ export default function ReceivePage() {
       pr[l.poLineId] = String(l.unitPrice);
     });
     setRecv(sq); setRecvProduct(sp); setReceived(sr); setPrice(pr);
-    setBill({ billNo: "", billDate: "", dueDate: "", freight: "", freightOnBill: true, priceApprovedBy: "", vat: "", receiptDate: "" });
+    setBill({ billNo: "", billDate: "", dueDate: "", freight: "", freightOnBill: true, priceApprovedBy: "", receiptDate: "" });
   }
   function loadPo(id: string) {
     if (!id) { setPo(null); setHistory([]); return; }
@@ -101,7 +101,7 @@ export default function ReceivePage() {
         billNo: bill.billNo.trim() || null, billDate: bill.billDate || null, dueDate: bill.dueDate || null,
         freight: Number(bill.freight) || 0, freightOnBill: bill.freightOnBill,
         priceApprovedBy: bill.priceApprovedBy.trim() || null,
-        vat: Number(bill.vat) || 0,
+        vat: 0,
         receiptDate: bill.receiptDate || undefined,
         createBill: billNow,
       });
@@ -229,10 +229,6 @@ export default function ReceivePage() {
                   <input className="inp num" type="text" inputMode="decimal" value={bill.freight}
                     onChange={(e) => setBill({ ...bill, freight: e.target.value.replace(/[^0-9.]/g, "") })} />
                   <div className="h-4 leading-4 text-[11px] muted">{t("Added to the stock cost")}</div></div>
-                <div className="field"><label>{t("Input VAT on bill")}</label>
-                  <input className="inp num" type="text" inputMode="decimal" value={bill.vat}
-                    onChange={(e) => setBill({ ...bill, vat: e.target.value.replace(/[^0-9.]/g, "") })} />
-                  <div className="h-4 leading-4 text-[11px] muted">{t("From Mushak 6.3; inside the billed prices")}</div></div>
                 {freight > 0 && (
                   <div className="field" style={{ gridColumn: "span 2" }}><label>{t("Freight paid")}</label>
                     <select className="inp" value={bill.freightOnBill ? "BILL" : "CASH"}

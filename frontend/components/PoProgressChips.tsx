@@ -4,7 +4,7 @@ import { useI18n } from "@/lib/i18n";
 
 const TONE = {
   done: "bg-emerald-50 text-emerald-700",
-  part: "bg-amber-50 text-amberwarn",
+  part: "bg-amber-50 text-amber-700",
   none: "bg-slate-100 text-slate-600",
 };
 

@@ -28,9 +28,6 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
   const [partyId, setPartyId] = useState("");
   const [date, setDate] = useState(today());
   const [amount, setAmount] = useState("");
-  const [discount, setDiscount] = useState("");
-  const [ait, setAit] = useState("");   // income tax deducted at source
-  const [vds, setVds] = useState("");   // VAT deducted at source
   const [method, setMethod] = useState<"CASH" | "BANK">("CASH");
   const [bankLedger, setBankLedger] = useState("");
   const [reference, setReference] = useState("");
@@ -89,8 +86,7 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
     })),
     [isPay, suppliers, customers, dn]);
 
-  // what the party ledger is cleared by: cash + discount + tax deducted at source
-  const settles = r2((Number(amount) || 0) + (Number(discount) || 0) + (Number(ait) || 0) + (Number(vds) || 0));
+  const settles = r2(Number(amount) || 0);
   const picked = handPick && Object.values(alloc).some((v) => v !== "" && Number(v) > 0);
   const allocated = picked ? r2(Object.values(alloc).reduce((s, v) => s + (Number(v) || 0), 0)) : 0;
 
@@ -165,7 +161,7 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
       const done = settledText();
       const p: any = await endpoints.payment({
         direction: dir, partyType, partyId, date, amount: Number(amount),
-        discount: Number(discount) || 0, ait: Number(ait) || 0, vds: Number(vds) || 0,
+        discount: 0, ait: 0, vds: 0,
         method, note, reference: reference.trim() || undefined,
         cashAccount: method === "BANK" ? bankLedger || undefined : undefined,
         bankAccountNo: method === "BANK" ? bankAcc.trim() : undefined,
@@ -174,7 +170,7 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
       });
       if (p.pending) setMsg({ kind: "ok", text: `${t("Above the approval limit — sent for approval as")} ${p.requestNo}.` });
       else setMsg({ kind: "ok", text: `${isPay ? t("Payment") : t("Receipt")} ${p.voucherNo ?? p.paymentNo} ${t("recorded.")}${done ? ` ${done}.` : ""}`, id: p.id });
-      setAmount(""); setDiscount(""); setAit(""); setVds(""); setNote(""); setReference(""); setBankAcc(""); setBankBranch("");
+      setAmount(""); setNote(""); setReference(""); setBankAcc(""); setBankBranch("");
       loadItems(partyId);
       loadList(dir);
     } catch (e: any) { setMsg({ kind: "err", text: e.message }); } finally { setBusy(false); }
@@ -209,17 +205,6 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
             </select><div className="h-4 leading-4" /></div>
           <div className="field"><label>{t("Amount")} <span className="req">*</span></label>
             <input className={`inp num ${check.bad("amount")}`} type="number" min={0} value={amount} onChange={(e) => setAmount(e.target.value)} /></div>
-          {/* supplier payments: no discount received / AIT / VAT deducted at source (removed on request) */}
-          {!isPay && <>
-          <div className="field"><label>{t("Discount allowed")}</label>
-            <input className="inp num" type="number" min={0} value={discount} onChange={(e) => setDiscount(e.target.value)} /></div>
-          <div className="field"><label>{t("AIT deducted by customer")}</label>
-            <input className="inp num" type="number" min={0} value={ait} onChange={(e) => setAit(e.target.value)} />
-            <div className="h-4 leading-4 text-[11px] muted">{t("Advance tax credit (1460)")}</div></div>
-          <div className="field"><label>{t("VAT deducted by customer")}</label>
-            <input className="inp num" type="number" min={0} value={vds} onChange={(e) => setVds(e.target.value)} />
-            <div className="h-4 leading-4 text-[11px] muted">{t("Credit against our VAT (1470)")}</div></div>
-          </>}
           <div className="field" style={{ gridColumn: "span 2" }}><label>{t("Reference")}</label>
             <input className="inp" placeholder={isPay ? t("Supplier bill / money receipt no.") : t("Money receipt no.")}
               value={reference} onChange={(e) => setReference(e.target.value)} /></div>
@@ -324,7 +309,7 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
           </button>
           <span className="acct-trace">
             <ScrollText size={13} />
-            {isPay ? t("Dr Supplier ledger · Cr Cash / Bank") : t("Dr Cash / Bank (+ Dr Discount Allowed, AIT / VDS credit) · Cr Customer ledger")}
+            {isPay ? t("Dr Supplier ledger · Cr Cash / Bank") : t("Dr Cash / Bank · Cr Customer ledger")}
           </span>
         </div>
         <TopMessage msg={check.msg ?? msg}>
