@@ -15,7 +15,9 @@ export default function GroupField({ groups, value, onChange, onCreated }: {
   const [name, setName] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
-  const options = useMemo(() => groups.map((g) => ({ value: g.id, label: g.name })), [groups]);
+  const options = useMemo(
+    () => [{ value: "", label: t("No group") }, ...groups.map((g) => ({ value: g.id, label: g.name }))],
+    [groups, t]);
 
   function close() { setAdding(false); setName(""); setErr(""); }
   async function add() {
