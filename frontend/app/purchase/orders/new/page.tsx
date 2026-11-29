@@ -4,6 +4,7 @@ import { endpoints, type Product, type Supplier } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import SearchSelect, { type Option } from "@/components/SearchSelect";
 import QuickSupplier from "@/components/QuickSupplier";
+import QuickProduct from "@/components/QuickProduct";
 import { productKeywords } from "@/lib/productSearch";
 import { TrashIcon } from "@/components/Icons";
 import DateInput from "@/components/DateInput";
@@ -25,6 +26,7 @@ export default function NewPoPage() {
   const [msg, setMsg]     = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [busy, setBusy]   = useState(false);
   const [newSupplier, setNewSupplier] = useState(false);
+  const [newProductLine, setNewProductLine] = useState<number | null>(null);
 
   useEffect(() => {
     endpoints.suppliers().then(setSuppliers).catch(() => {});
@@ -132,8 +134,14 @@ export default function NewPoPage() {
                 <tr key={i}>
                   <td className="align-top">
                     <div className={bad(`product-${i}`)}>
-                      <SearchSelect options={productOpts} value={l.productId}
-                        onChange={(v) => update(i, { productId: v })} placeholder={t("Search…")} /></div>
+                      <div className="flex items-center gap-1">
+                        <div className="flex-1 min-w-0">
+                          <SearchSelect options={productOpts} value={l.productId}
+                            onChange={(v) => update(i, { productId: v })} placeholder={t("Search…")} /></div>
+                        <button type="button" className="btn-ghost h-8 w-8 px-0 text-base leading-none" title={t("New product")}
+                          aria-label={t("New product")} onClick={() => setNewProductLine(i)}>+</button>
+                      </div>
+                    </div>
                     <div className="h-4 mt-1" />
                   </td>
                   <td className="text-center align-top pt-2">
@@ -194,6 +202,14 @@ export default function NewPoPage() {
 
       <QuickSupplier open={newSupplier} onClose={() => setNewSupplier(false)}
         onCreated={(s) => { setSuppliers((ss) => [...ss, s]); setSupplierId(s.id); }} />
+
+      <QuickProduct open={newProductLine !== null} onClose={() => setNewProductLine(null)}
+        suppliers={suppliers} initialSupplierId={supplierId}
+        onCreated={(p) => {
+          setProducts((ps) => [...ps, p]);
+          if (newProductLine !== null) update(newProductLine, { productId: p.id });
+          setNewProductLine(null);
+        }} />
     </div>
   );
 }

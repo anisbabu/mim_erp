@@ -89,26 +89,27 @@ export default function StockPage() {
     (skip === "p" || !fProduct || r.productId === fProduct) &&
     (skip === "s" || !fSupplier || r.supplierId === fSupplier) &&
     (skip === "w" || !fWarehouse || r.warehouseId === fWarehouse));
+  const allOpt: Option = { value: "", label: t("All") };
   const productOpts: Option[] = useMemo(() => {
     const ids = Array.from(new Set(inStock("p").map((r) => r.productId)));
-    return ids.map((id) => {
+    return [allOpt, ...ids.map((id) => {
       const p = products[id];
       return { value: id, label: pName(id), sublabel: p?.sku,
         keywords: p ? productKeywords(p, p.supplierId ? suppliers[p.supplierId] : undefined) : undefined };
-    }).sort((a, b) => a.label.localeCompare(b.label));
+    }).sort((a, b) => a.label.localeCompare(b.label))];
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [detail, products, suppliers, fSupplier, fWarehouse, lang]);
   const supplierOpts: Option[] = useMemo(() => {
     const ids = Array.from(new Set(inStock("s").map((r) => r.supplierId).filter((x): x is string => !!x)));
-    return ids.map((id) => ({ value: id, label: sName(id), sublabel: [suppliers[id]?.code, suppliers[id]?.mobile].filter(Boolean).join(" · "),
+    return [allOpt, ...ids.map((id) => ({ value: id, label: sName(id), sublabel: [suppliers[id]?.code, suppliers[id]?.mobile].filter(Boolean).join(" · "),
       keywords: [suppliers[id]?.name, suppliers[id]?.nameBn, suppliers[id]?.mobile].filter(Boolean).join(" ") }))
-      .sort((a, b) => a.label.localeCompare(b.label));
+      .sort((a, b) => a.label.localeCompare(b.label))];
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [detail, suppliers, fProduct, fWarehouse, lang]);
   const warehouseOpts: Option[] = useMemo(() => {
     const ids = Array.from(new Set(inStock("w").map((r) => r.warehouseId)));
-    return ids.map((id) => ({ value: id, label: wName(id), sublabel: warehouses[id]?.code }))
-      .sort((a, b) => a.label.localeCompare(b.label));
+    return [allOpt, ...ids.map((id) => ({ value: id, label: wName(id), sublabel: warehouses[id]?.code }))
+      .sort((a, b) => a.label.localeCompare(b.label))];
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [detail, warehouses, fProduct, fSupplier, lang]);
 

@@ -1,238 +1,17 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { endpoints, type Product, type ProductGroup, type Supplier } from "@/lib/api";
-import SearchSelect from "@/components/SearchSelect";
 import { useI18n } from "@/lib/i18n";
 import { CopyIcon, EditIcon, TrashIcon } from "@/components/Icons";
 import TopMessage from "@/components/TopMessage";
-
-const CATEGORIES  = ["MDF", "PLY", "MELAMINE", "HPL", "ACRYLIC SHEET", "FORMICA", "PVC", "EDGING","PLAIN BOARD", "LOOSE VENEER", "VENEER", "ELEGANT","WPC"];
-const THICKNESSES = [6, 12, 16.3, 18, 19, 25];
-const PLY_THICKNESSES = [2, 3, 4, 6, 8, 10, 12, 15, 16, 16.3, 18, 19, 25, 36];
-const PVC_THICKNESSES = [1.75, 2.75, 3.75, 4.75, 7.5, 12, 18, 25];
-const MDF_THICKNESSES = [3, 6, 9, 12, 18, 25];
-const MELAMINE_THICKNESSES = [3, 6, 9, 12, 16, 18, 25];
-const VENEER_BOARD_THICKNESSES = [12, 18];
-const FORMICA_THICKNESSES = [0.4, 0.5, 0.7];
-const CATEGORY_THICKNESSES: Record<string, number[]> = {
-  "PLY": PLY_THICKNESSES,
-  "PVC": PVC_THICKNESSES,
-  "MDF": MDF_THICKNESSES,
-  "MELAMINE": MELAMINE_THICKNESSES,
-  "VENEER": VENEER_BOARD_THICKNESSES,
-  "FORMICA": FORMICA_THICKNESSES,
-};
-function thicknessOptionsFor(category?: string, current?: number): number[] {
-  const opts = (category && CATEGORY_THICKNESSES[category]) || THICKNESSES;
-  // keep a saved value (e.g. imported) selectable even if it isn't in the category list
-  return current != null && !opts.includes(Number(current))
-    ? [...opts, Number(current)].sort((a, b) => a - b)
-    : opts;
-}
-const SIDE_APPLICABLE_THICKNESSES: Record<string, number[]> = {
-  "PLY": [12, 18, 19],
-  "MDF": [12, 18],
-  "VENEER": [12, 18],
-};
-const EDGING_SIZES = [
-  ".5X19", ".5X22", ".5X29", ".5X38",
-  "1X19", "1X22", "1X29", "1X38",
-  "2X19", "2X22", "2X29", "2X38",
-];
-const VENEER_THICKNESSES = [2.5, 4, 6];
-const MELAMINE_COLORS = [
-  "ALBINO OAK", "ALVINO OAK", "AMBER OAK", "AMBER SILK", "AMBER SPECIAL TEAK",
-  "AMBER TEAK", "AMERICAN TEAK", "AMERICAN WALNUT", "ANATUR", "ANATURE", "ANTIC",
-  "ANTIC EMBER GLOSSY", "ANTIC EMBER MAT", "ARCTIC IVORY GLOSSY", "ARCTIC IVORY LBA",
-  "ARCTIC IVORY MAT", "ARIT", "ARKANSAS", "ARTIFACT", "AURORA GLOW GLOSSY",
-  "AURORA GLOW MAT", "BASALT ROCK GLOSSY", "BEECH", "BLACK", "BLACK AMBUSH",
-  "BLACK OAK", "BLACK OAK 734", "BLACK WENGE", "BLACK WOOD", "BLUE", "BRAWON CARPET",
-  "BURMA TEAK", "CANADIAN TEAK", "CARAMEL", "CARTOON-2", "CATANIA OAK", "CEDER",
-  "CHEERY", "CHERRY", "CHESSNUT", "CHINA WALNUT", "CHINESE TEAK", "CHOCOLATIC",
-  "CHOCOLETIC", "CLASSIC WOOD GLOSSY", "CLASSIC WOOD MAT", "CLOUDY CAMRIC",
-  "COAST LINE", "COST LINE", "CRAFT CANVAS", "CROWN OAK", "CRYSTAL MARBLE",
-  "CTG TAEK", "CTG TEAK", "DALIYA", "DARK OAK", "DARK WALNUT", "DEEP CHEERY",
-  "DEEP CHERRY", "DEEP WALNUT", "EBONY", "ECLIPSE MATTE GLOSSY", "ECLIPSE MATTE MAT",
-  "ELEGANCE OAK", "FEBRIC", "FOZIL OAK", "FROZEN STONE", "GARNET GRAIN GLOSSY",
-  "GARNET GRAIN MAT", "GOLD WOOD", "GOLDEN FLOWER", "GOLDEN FLOWRRY",
-  "GOLDEN FOLLWARY", "GOLDEN OAK", "GOLDEN TEAK", "GOLDEN WOOD", "GRAPHITE",
-  "GRAPHITE MAT", "GREEN", "GREY", "GREY GLOSSY", "GREY MARBLE", "GREY MAT",
-  "HAVANA OAK", "IMPERIAL TEAK GLOSSY", "JAPANESE SILK", "JAPANIC SLIK",
-  "JET BLACK GLOSSY", "KANADIAN PAINE", "KHAN TEAK", "LIGHT CHERRY", "LIGHT WOOD",
-  "LUNAR FROST GLOSSY", "LUNAR FROST LBA", "MAPEL", "MAPLE", "MARBLE",
-  "MAXCICAN OAK", "MAXICAN OAK", "MEHAGONI", "MEHOGONI", "MEHOGONY", "MEHOGUNI",
-  "METALIC", "METALLIC", "MIDNIGHT BLACK GLOSSY", "MIDNIGHT BLACK LBA",
-  "MIDNIGHT BLACK MAT", "MILKWAY MAT", "MILKYWAY GLOSSY", "MILKYWAY MAT",
-  "MIOST TEAK", "MOIST TEAK", "MONUMENT OAK", "NEBULA MIST GLOSSY",
-  "NEBULA MIST MAT", "NEW TEAK", "NIJARIAN TEAK", "NIZERIAN TEAK",
-  "NORDIC BIRCH GLOSSY", "OAK", "OAK PATCH", "ORANGE", "ORANGE CIRCLE", "P.GREEN",
-  "PAPAI", "PAROT GREEN", "PARROT GREEN", "PEARL MARBLE GREY", "PEARL WHITE",
-  "PEOGOUT MARBLE-4", "PEUEOT MARBLE-4", "PINK WAVE", "PINK/GOLAPI", "PLY BLACK",
-  "PREMIUM TEAK", "PROME TAEK", "PROME TEAK", "PROME TEAK 3D", "PROVATI -36",
-  "PURPLE", "PURPLE PEARL", "QUEEN FOLLOWRY", "QUEEN FOLLWORY", "RED",
-  "RED ARTIFACT", "RED MARBLE", "RED OAK", "RED OAK CROWN", "REGULAR WHITE GLOSSY",
-  "REGULAR WHITE MAT", "ROCKY OAK", "ROSE WOOD", "ROYAL CROWN", "SANI TEAK",
-  "SANTANA OAK", "SHADI TEAK", "SHADY TEAK", "SHAN TAEK", "SHAN TEAK", "SHANI WOOD",
-  "SHINE WOOD", "SHOYKAT", "SILK", "SILK LINE", "SILKY BLACK", "SILKY BROWN",
-  "SILVER GREY", "SILVER LINE", "SILVER OAK", "SMOKE", "SOIKAT", "SOLAR FLARE GLOSSY",
-  "SOLAR FLARE MAT", "SOLIA OAK CLAY", "SONALI", "SONOMA OAK", "SONOMA OAK MAT",
-  "SPACE BLACK GLOSSY", "SPACE BLACK MAT", "SPACE GREY GLOSSY", "SPACE GREY LBA",
-  "SPACE GREY MAT", "SPAIDER", "SPANISH OAK", "SPECIAL TEAK", "STARLIGHT GLOSSY",
-  "STARLIGHT MAT", "SUBORNO", "SUN T/BROWN CARPET", "SUPER", "SUPER OAK",
-  "SWICH SILK", "TEAK SPECIAL", "TECTONIC CLAY LBA", "WALNUT", "WENGE", "WHITE",
-  "WHITE 22", "WHITE BEECH", "WHITE CAMBRICK", "WHITE CASTLE", "WHITE CEDAR",
-  "WHITE CEDER", "WHITE GLOSSY", "WHITE MARBLE", "WHITE MAT", "WHITE OAK",
-  "WHITE TEAK", "WHITE WALNUT", "WILLOW", "WOOD BLACK", "WOOD GRAIN WHITE",
-  "WOODEN RING", "YELLOW", "ZEBRA LINE", "ZEN TEAK",
-];
-const PLY_COLORS = [
-  "ACRYLIC", "ARTIFICIAL", "ARTIFICIYAL", "ASH", "BEECH", "BROWN", "BURL",
-  "BURMATEAK", "BURMA TEAK LINE", "CHAPELI", "CHAPILI", "COMMERCIAL", "CROWNTEAK",
-  "EBONI", "EBONY", "ENGINEERING", "FORMICA", "GARJON", "GOLD", "GP", "MARINE",
-  "NUT", "OAK", "RETARDANT", "RICON", "RO", "ROYAL", "ROYALE", "SAPELLI",
-  "SHATARING", "SHUTERING", "SHUTTERING", "ST", "TEAK", "WALLNUT", "WENGE",
-];
-const MDF_COLORS = [
-  "ALBINIO", "ALVINO OAK", "ANATUR", "ANTIC", "BEECH", "BEECH VENEER", "BLACK",
-  "BLUE", "BURMA TEAK", "CHAMP", "CHOCOLATIC", "CROWN OAK", "CTG TEAK",
-  "DEEP CHERRY", "GRAPHITE", "GREY", "HAVANA OAK", "LIGHT CHERRY", "MAPLE",
-  "MEHOGONY", "OAK", "ORANGE", "PARROT GREEN", "PROME TEAK", "RED", "RED OAK",
-  "REGEL OAK", "SHAN TEAK", "SUPER OAK", "WALNUT", "WHITE", "YELLOW",
-];
-const PVC_COLORS = [
-  "ANTIC", "BEECH", "BLACK", "BLUE", "BROWN", "BURMA TEAK", "CHASTNUT", "CHERRY",
-  "COFFEE", "CROWN", "ECO", "GOLD", "GOLDEN TEAK", "GREEN", "GREY", "HAVANA OAK",
-  "LUMBER", "MAHOGANY", "MAPLE", "MEHOGONY", "NATURAL", "ORANGE", "PINK",
-  "PREMIUM", "PROME TEAK", "RED", "ROYAL", "SHAN TEAK", "TOUCH WOOD", "WALNUT",
-  "WHITE", "WOOD", "WOODEN",
-];
-const FORMICA_COLORS = [
-  "ALVINO OAK", "BEECH", "BLACK", "BURMA TEAK", "GRAPHITE", "GREY", "HAVANA OAK",
-  "MILK WHITE", "PROME TEAK", "RED", "SHAN TEAK", "WHITE", "WHITE SUEDE",
-];
-const CATEGORY_COLORS: Record<string, string[]> = {
-  "MELAMINE": MELAMINE_COLORS,
-  "PLY": PLY_COLORS,
-  "MDF": MDF_COLORS,
-  "PVC": PVC_COLORS,
-  "FORMICA": FORMICA_COLORS,
-};
-function colorOptionsFor(category?: string): string[] {
-  return (category && CATEGORY_COLORS[category]) || COLORS;
-}
-const SIDES = [
-  { value: "O/S", label: "ONE SIDE" },
-  { value: "B/S", label: "BOTH SIDE" },
-];
-const COLORS = [
-  "ASH", "Amble teak", "American Cherry", "BT", "BT Apple", "BT Crown Elite",
-  "BT Shady grain", "BT- Lime", "Beech", "Black Chapeli", "Brown Gorjan",
-  "Burma Teak Flowery", "CROWN OAK", "CT", "Califonia Ebony", "Cedar", "Champa",
-  "Chestnut", "Coco Brown", "Commercial", "Curly Teak", "Fish Ash", "Garjon",
-  "Golden Ornate Teak", "Golden Teak", "Marine BT", "Marine CT", "Marine Red Oak",
-  "Marine US Walnut", "Marine garjon", "Mehogony Crown", "Pine", "RUSTIC", "Radient",
-  "Red Oak", "Royel Crown Teak", "Shuttering", "Super Alien", "Super Sapelli",
-  "Super Straight Teak", "Super White Ash", "SuperTeak", "Swiss Walnut",
-  "USA Black Walnut", "Urban Teak", "Wenge", "White oak",
-];
-const HW_UNITS   = ["PCS", "SET", "KG", "MTR", "BOX", "ROLL", "PAIR", "DOZ"];
-const CAT_CODE: Record<string, string> = {
-  "MDF": "M", "PLY": "P", "MELAMINE": "ML", "HPL": "H",
-  "ACRYLIC SHEET": "A", "FORMICA": "F", "PVC": "PV",
-};
-
-function genBoardSku(
-  f: { thicknessMm?: number; edgingSize?: string; name?: string; category?: string; color?: string; supplierId?: string },
-  suppliers: { id: string; name: string }[],
-): string {
-  const th  = f.category === "EDGING"
-    ? (f.edgingSize ?? "")
-    : (f.thicknessMm ? String(Math.round(f.thicknessMm)) : "");
-  const n   = f.name?.trim()[0]?.toUpperCase() ?? "";
-  const c   = CAT_CODE[f.category ?? ""] ?? "";
-  const col = f.color?.trim()[0]?.toUpperCase() ?? "";
-  const sup = suppliers.find((s) => s.id === f.supplierId)?.name?.trim()[0]?.toUpperCase() ?? "";
-  return `${th}${n}${c}${col}${sup}`;
-}
-
-function genHardwareSku(
-  f: { name?: string; supplierId?: string },
-  suppliers: { id: string; name: string }[],
-): string {
-  const n   = f.name?.trim().slice(0, 2).toUpperCase() ?? "";
-  const sup = suppliers.find((s) => s.id === f.supplierId)?.name?.trim().slice(0, 2).toUpperCase() ?? "";
-  return `${n}${sup}`;
-}
-
-function genFullName(
-  f: { type?: string; thicknessMm?: number; edgingSize?: string; name?: string; category?: string; color?: string; supplierId?: string },
-  suppliers: { id: string; name: string }[],
-): string {
-  if (f.type === "BOARD") {
-    const supWord = suppliers.find((s) => s.id === f.supplierId)?.name?.trim().split(/\s+/)[0];
-    const supPart = supWord ? `(${supWord})` : "";
-    const thicknessPart = f.category === "EDGING"
-      ? (f.edgingSize ?? "")
-      : (f.thicknessMm != null ? `${f.thicknessMm}MM` : "");
-    return [
-      thicknessPart,
-      f.name?.trim() ?? "",
-      f.category?.trim() ?? "",
-      f.color?.trim() ?? "",
-      supPart,
-    ].filter(Boolean).join("-");
-  }
-  return f.name?.trim() ?? "";
-}
+import GroupField from "@/components/GroupField";
+import {
+  CATEGORIES, EDGING_SIZES, VENEER_THICKNESSES, SIDES, SIDE_APPLICABLE_THICKNESSES, HW_UNITS,
+  thicknessOptionsFor, colorOptionsFor, unitForCategory, genBoardSku, genHardwareSku, genFullName,
+  missingProductFields, productSaveBody,
+} from "@/lib/productForm";
 
 const R = () => <span className="text-red-500 ml-0.5">*</span>;
-
-// Product group picker: choose from the list, or add a missing group with the + button.
-function GroupField({ groups, value, onChange, onCreated }: {
-  groups: ProductGroup[]; value: string;
-  onChange: (id: string) => void; onCreated: (g: ProductGroup) => void;
-}) {
-  const { t } = useI18n();
-  const [adding, setAdding] = useState(false);
-  const [name, setName] = useState("");
-  const [err, setErr] = useState("");
-  const [busy, setBusy] = useState(false);
-  const options = useMemo(() => groups.map((g) => ({ value: g.id, label: g.name })), [groups]);
-
-  function close() { setAdding(false); setName(""); setErr(""); }
-  async function add() {
-    if (!name.trim()) { setErr(t("Group name") + " " + t("is required")); return; }
-    setBusy(true); setErr("");
-    try {
-      const g = await endpoints.createProductGroup(name.trim());   // an existing name comes back as that group
-      onCreated(g); onChange(g.id); close();
-    } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
-  }
-
-  return (
-    <div className="field"><label>{t("Product Group")}</label>
-      <div className="flex items-center gap-2">
-        <div className="flex-1 min-w-0">
-          <SearchSelect options={options} value={value} onChange={onChange} placeholder={t("Select group")} />
-        </div>
-        <button type="button" className="btn-ghost h-8 w-8 px-0 text-base leading-none" title={t("Add new group")}
-                aria-label={t("Add new group")} onClick={() => (adding ? close() : setAdding(true))}>+</button>
-      </div>
-      {adding && (
-        <>
-          <div className="flex items-center gap-2 mt-2">
-            <input className="inp flex-1" autoFocus placeholder={t("New product group")} value={name}
-                   onChange={(e) => setName(e.target.value)}
-                   onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); add(); } else if (e.key === "Escape") { e.stopPropagation(); close(); } }} />
-            <button type="button" className="btn btn-sm" disabled={busy} onClick={add}>{t("Add")}</button>
-            <button type="button" className="btn-ghost btn-sm" onClick={close}>{t("Cancel")}</button>
-          </div>
-          <TopMessage err={err} />
-        </>
-      )}
-    </div>
-  );
-}
 
 export default function ProductsPage() {
   const { t, dn } = useI18n();
@@ -272,12 +51,6 @@ export default function ProductsPage() {
     setF({ type, unit: type === "BOARD" ? "PCS" : undefined, thicknessMm: undefined, edgingSize: undefined });
   }
 
-  function unitForCategory(category?: string) {
-    if (category === "EDGING") return "FEET";
-    if (category === "LOOSE VENEER") return "FEET";
-    return "PCS";
-  }
-
   function handleCategory(category: string) {
     setF((prev) => ({
       ...prev, category: category || undefined, thicknessMm: undefined, edgingSize: undefined,
@@ -288,19 +61,7 @@ export default function ProductsPage() {
 
   async function save() {
     setMsg(null);
-    const isBoard = f.type === "BOARD";
-    const isEdging = isBoard && f.category === "EDGING";
-    const missing: string[] = [];
-    if (!f.name)                        missing.push(t("Name"));
-    if (!f.nameBn)                      missing.push(t("Name (Bangla)"));
-    if (isEdging && !f.edgingSize)      missing.push(t("Thickness"));
-    if (isBoard && !isEdging && !f.thicknessMm) missing.push(t("Thickness"));
-    if (isBoard && !f.category)         missing.push(t("Category"));
-    if (isBoard && !f.supplierId)       missing.push(t("Supplier"));
-    if (!f.unit)                        missing.push(t("Unit"));
-    const blank = (v: unknown) => v === undefined || v === null || v === "";
-    if (blank(f.priceLower))            missing.push(t("Price (low)"));
-    if (blank(f.priceUpper))            missing.push(t("Price (high)"));
+    const missing = missingProductFields(f, t);
     if (missing.length) { setMsg({ kind: "err", text: `${t("Required")}: ${missing.join(", ")}` }); return; }
     if (Number(f.priceLower) > Number(f.priceUpper)) {
       setMsg({ kind: "err", text: t("Price (low) cannot be above Price (high)") }); return;
@@ -312,13 +73,7 @@ export default function ProductsPage() {
       setMsg({ kind: "err", text: `${t("Code")} ${f.sku} ${t("already used by")} ${clash.fullName || clash.name} - ${t("change a field or edit the Code")}` });
       return;
     }
-    const body = {
-      ...f,
-      thicknessMm: isBoard && !isEdging ? f.thicknessMm : undefined,
-      edgingSize: isEdging ? f.edgingSize : undefined,
-      category: isBoard ? f.category : undefined,   // hardware has no category
-      productGroup: undefined,                       // name is read-only; the key is productGroupId
-    };
+    const body = productSaveBody(f);
     try {
       if (editId) await endpoints.updateProduct(editId, body);
       else        await endpoints.saveProduct(body);

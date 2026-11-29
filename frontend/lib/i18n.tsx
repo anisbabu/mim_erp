@@ -1087,6 +1087,8 @@ const DICT: Record<string, { en: string; bn: string }> = {
   "Edit supplier": { en: "Edit supplier", bn: "সরবরাহকারী সম্পাদনা" },
   "New supplier": { en: "New supplier", bn: "নতুন সরবরাহকারী" },
   "Added to the supplier list and selected for this order.": { en: "Added to the supplier list and selected for this order.", bn: "সরবরাহকারীর তালিকায় যুক্ত হয়েছে এবং এই অর্ডারের জন্য নির্বাচিত।" },
+  "New product": { en: "New product", bn: "নতুন পণ্য" },
+  "Added to the product list and selected for this order.": { en: "Added to the product list and selected for this order.", bn: "পণ্যের তালিকায় যুক্ত হয়েছে এবং এই অর্ডারের জন্য নির্বাচিত।" },
   "Auto if blank": { en: "Auto if blank", bn: "খালি রাখলে স্বয়ংক্রিয়" },
   "Edit group": { en: "Edit group", bn: "গ্রুপ সম্পাদনা" },
   "New group": { en: "New group", bn: "নতুন গ্রুপ" },
