@@ -115,6 +115,8 @@ public class CashService {
         Map<String, Object> v = jdbc.queryForList("""
             select p.*, coalesce(c.code, s.code) as party_code, coalesce(c.name, s.name) as party_name,
                    coalesce(c.name_bn, s.name_bn) as party_name_bn, coalesce(c.mobile, s.mobile) as party_mobile,
+                   e.name as salesperson_name, e.mobile as salesperson_mobile,
+                   ch.cheque_no as cheque_no, ch.bank_name as cheque_bank, ch.branch_name as cheque_branch,
                    je.id as journal_id, je.entry_no, je.created_by,
                    (select a.name from journal_line jl join account a on a.id = jl.account_id
                      where jl.journal_id = je.id and a.party_type is null and a.code not in ('5500','4300')
@@ -122,13 +124,26 @@ public class CashService {
             from payment p
             left join customer c on p.party_type = 'CUSTOMER' and c.id = p.party_id
             left join supplier s on p.party_type = 'SUPPLIER' and s.id = p.party_id
+            left join employee e on p.party_type = 'CUSTOMER' and e.id = c.salesperson_id
+            left join cheque ch on ch.payment_id = p.id
             left join journal_entry je on je.source_id = p.id and je.source_type in ('RECEIPT','PAYMENT')
             where p.id = ?
         """, paymentId).stream().findFirst().orElseThrow(() -> new ApiException("Voucher not found"));
         UUID journal = (UUID) v.get("journal_id");
         List<Map<String, Object>> allocs = journal == null ? List.of() : bills.allocationsOf(journal);
+        // the salesperson who actually made this sale (same source the sales invoice PDF uses) takes
+        // precedence over the customer's generically assigned rep, which only applies when this receipt
+        // settles no specific sale (e.g. a pure advance with no bill picked)
+        Map<String, Object> saleSp = journal == null ? null : bills.saleSalespersonOf(journal);
+        if (saleSp != null && saleSp.get("full_name") != null) {
+            v.put("salesperson_name", saleSp.get("full_name"));
+            v.put("salesperson_mobile", saleSp.get("mobile"));
+        }
         Object balance = bills.openItems((String) v.get("party_type"), (UUID) v.get("party_id")).get("balance");
-        return VoucherPdf.render(v, allocs, (BigDecimal) balance, bn);
+        boolean customerReceipt = "IN".equals(v.get("direction")) && "CUSTOMER".equals(v.get("party_type"));
+        return customerReceipt
+            ? MoneyReceiptPdf.render(v, allocs, (BigDecimal) balance, bn)
+            : VoucherPdf.render(v, allocs, (BigDecimal) balance, bn);
     }
 
     /** Same as {@link #record}, but the money side lands on {@code cashAccount} (e.g. "1010" Bank). */

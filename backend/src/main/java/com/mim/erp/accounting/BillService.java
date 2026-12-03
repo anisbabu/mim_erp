@@ -471,6 +471,29 @@ public class BillService implements ApplicationRunner {
         """, credit, credit, credit);
     }
 
+    /**
+     * The app user who made the actual sale this journal's receipt settles — the same source the
+     * sales invoice PDF shows (sales_order.salesperson_id, or delivery_challan.salesperson_id for a
+     * DC_FIRST challan-only sale) — never the customer's generically assigned employee rep. Null
+     * when this receipt settles no specific sale (e.g. a pure advance with no bill picked).
+     */
+    public Map<String, Object> saleSalespersonOf(UUID journalId) {
+        UUID credit = itemOf(journalId);
+        if (credit == null) return null;
+        List<Map<String, Object>> r = jdbc.queryForList("""
+            select u.full_name, u.mobile
+            from bill_allocation x
+            join party_item b on b.id = case when x.credit_id = ? then x.bill_id else x.credit_id end
+            left join sales_order so on b.source_type in ('SALES_DELIVERY', 'SALES_INVOICE') and so.id = b.source_id
+            left join delivery_challan dc on b.source_type = 'SALES_DELIVERY' and dc.id = b.source_id
+            left join app_user u on u.id = coalesce(so.salesperson_id, dc.salesperson_id)
+            where (x.credit_id = ? or x.bill_id = ?) and u.id is not null
+            order by b.doc_date, b.due_date
+            limit 1
+        """, credit, credit, credit);
+        return r.isEmpty() ? null : r.get(0);
+    }
+
     // ------------------------------------------------------------------ helpers
     private UUID insertItem(String pt, UUID partyId, UUID accountId, String kind, String sourceType, UUID sourceId,
                             UUID journalId, UUID openingId, String docNo, LocalDate docDate, LocalDate dueDate, BigDecimal amount) {

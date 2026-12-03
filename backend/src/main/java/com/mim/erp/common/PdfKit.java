@@ -291,6 +291,21 @@ public final class PdfKit {
         Map.entry("Balance payable after this payment", "এই পরিশোধের পর দেনা"),
         Map.entry("Advance held", "অগ্রিম জমা আছে"),
         Map.entry("Receiver's signature", "গ্রহীতার স্বাক্ষর"),
-        Map.entry("Authorised by", "অনুমোদনকারী")
+        Map.entry("Authorised by", "অনুমোদনকারী"),
+        // money receipt (customer cash/cheque receipt slip)
+        Map.entry("MR No.", "এম আর নং"),
+        Map.entry("MR Date", "এম আর তারিখ"),
+        Map.entry("Money Receipt", "মানি রিসিট"),
+        Map.entry("Tel", "টেল"),
+        Map.entry("Received with thanks from", "যার নিকট থেকে ধন্যবাদসহ গৃহীত"),
+        Map.entry("Taka", "টাকা"),
+        Map.entry("Taka (In Word)", "কথায় টাকা"),
+        Map.entry("by Cash/Cheque", "নগদ/চেক দ্বারা"),
+        Map.entry("Cheque", "চেক"),
+        Map.entry("Bank Transfer", "ব্যাংক ট্রান্সফার"),
+        Map.entry("Dated", "তারিখ"),
+        Map.entry("Drawn On", "যে ব্যাংকের উপর"),
+        Map.entry("Narration", "বিবরণ"),
+        Map.entry("Authorized Signature", "অনুমোদিত স্বাক্ষর")
     );
 }
