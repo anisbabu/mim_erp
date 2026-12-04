@@ -1,29 +1,52 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { endpoints, type Customer } from "@/lib/api";
+import { endpoints, type Customer, type Employee } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { EditIcon, TrashIcon } from "@/components/Icons";
 import TopMessage from "@/components/TopMessage";
+import SearchSelect, { type Option } from "@/components/SearchSelect";
 import { Truck } from "lucide-react";
 
 export default function CustomersPage() {
   const { t, dn } = useI18n();
   const [rows, setRows] = useState<Customer[]>([]);
+  const [employees, setEmployees] = useState<Employee[]>([]);
   const [f, setF] = useState<Partial<Customer>>({ type: "INDIVIDUAL" });
   const [editId, setEditId] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
 
   const load = () => endpoints.customers().then(setRows).catch(() => {});
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); endpoints.employees().then(setEmployees).catch(() => {}); }, []);
   function reset() { setF({ type: "INDIVIDUAL" }); setEditId(null); }
   const isParty = f.type === "PARTY";
+  const salespersonOpts: Option[] = useMemo(
+    () => employees.filter((e) => e.active).map((e) => ({ value: e.id, label: dn(e), sublabel: e.code })),
+    [employees, dn]);
+  const byId: Record<string, Customer> = useMemo(() => Object.fromEntries(rows.map((r) => [r.id, r])), [rows]);
+  // the topmost ancestor with no parent — where credit limit/salesperson actually live
+  function rootOf(c: Partial<Customer>): Customer | null {
+    let curId: string | undefined = c.parentId;
+    let result: Customer | null = null;
+    let guard = 0;
+    while (curId && guard++ < 20) {
+      const next: Customer | undefined = byId[curId];
+      if (!next) break;
+      result = next;
+      curId = next.parentId;
+    }
+    return result;
+  }
+  const parentOpts: Option[] = useMemo(
+    () => rows.filter((r) => r.id !== editId).map((r) => ({ value: r.id, label: dn(r), sublabel: r.code })),
+    [rows, editId, dn]);
+  const root = f.parentId ? rootOf(f) : null;
 
   // Switching to INDIVIDUAL must wipe any credit fields left over from a PARTY record,
   // otherwise the next save would re-persist them on the backend.
   function setType(t: "INDIVIDUAL" | "PARTY") {
     if (t === "INDIVIDUAL") {
-      const { creditLimit: _cl, creditDays: _cd, ...rest } = f as Partial<Customer>;
+      const { creditLimit: _cl, creditDays: _cd, salespersonId: _sp, ...rest } = f as Partial<Customer>;
       setF({ ...rest, type: t });
     } else {
       setF({ ...f, type: t });
@@ -33,9 +56,10 @@ export default function CustomersPage() {
   async function save() {
     setMsg(null);
     if (!f.code || !f.name) { setMsg({ kind: "err", text: "Code and name are required." }); return; }
-    // Strip credit fields for INDIVIDUAL customers so they're never persisted.
+    if (isParty && !f.parentId && !f.salespersonId) { setMsg({ kind: "err", text: t("Salesperson is required for party customers.") }); return; }
+    // Strip credit fields for INDIVIDUAL customers, and for anyone with a parent (inherited, not stored).
     const payload: Partial<Customer> = { ...f };
-    if (!isParty) { delete payload.creditLimit; delete payload.creditDays; }
+    if (!isParty || f.parentId) { delete payload.creditLimit; delete payload.creditDays; delete payload.salespersonId; }
     try {
       if (editId) await endpoints.updateCustomer(editId, payload); else await endpoints.saveCustomer(payload);
       setMsg({ kind: "ok", text: t("Saved.") }); reset(); load();
@@ -77,10 +101,24 @@ export default function CustomersPage() {
             </select></div>
           <div className="field"><label>{t("Mobile")}</label>
             <input className="inp" value={f.mobile ?? ""} onChange={(e) => setF({ ...f, mobile: e.target.value })} /></div>
-          {isParty && <div className="field"><label>{t("Credit limit")}</label>
+          <div className="field"><label>{t("Parent (Group / Sister Concern)")}</label>
+            <SearchSelect options={parentOpts} value={f.parentId ?? ""}
+              onChange={(v) => setF({ ...f, parentId: v || undefined })} placeholder={t("None — this is a root")} /></div>
+          {isParty && !f.parentId && <div className="field"><label>{t("Salesperson")} <span className="req">*</span></label>
+            <SearchSelect options={salespersonOpts} value={f.salespersonId ?? ""}
+              onChange={(v) => setF({ ...f, salespersonId: v || undefined })} placeholder={t("Search…")} /></div>}
+          {isParty && !f.parentId && <div className="field"><label>{t("Credit limit")} <span className="req">*</span></label>
             <input className="inp num" type="number" value={f.creditLimit ?? ""} onChange={(e) => setF({ ...f, creditLimit: Number(e.target.value) })} /></div>}
-          {isParty && <div className="field"><label>{t("Credit days")}</label>
+          {isParty && !f.parentId && <div className="field"><label>{t("Credit days")}</label>
             <input className="inp num" type="number" value={f.creditDays ?? ""} onChange={(e) => setF({ ...f, creditDays: Number(e.target.value) })} /></div>}
+          {isParty && f.parentId && (
+            <div className="field" style={{ gridColumn: "span 3" }}>
+              <label>{t("Credit (inherited)")}</label>
+              {root
+                ? <div className="note">{t("Inherited from")} {dn(root)}: {t("limit")} {root.creditLimit ?? 0}, {t("salesperson")} {employees.find((e) => e.id === root.salespersonId) ? dn(employees.find((e) => e.id === root.salespersonId)!) : "—"}, {root.creditDays ?? 0} {t("days")}</div>
+                : <div className="note" style={{ color: "#9a2b22" }}>{t("Parent not found — pick a valid Group/Sister Concern.")}</div>}
+            </div>
+          )}
         </div>
 
         <div className="section-label tone-teal mt-5 mb-3"><Truck size={16} />{t("Delivery details (for driver)")}</div>
@@ -115,7 +153,7 @@ export default function CustomersPage() {
             {paged.map((c) => (
               <tr key={c.id}>
                 <td className="font-mono text-[13px]">{c.code}</td>
-                <td>{dn(c)}</td>
+                <td>{dn(c)}{c.parentId && byId[c.parentId] && <div className="text-[11px] muted">{t("Under")}: {dn(byId[c.parentId])}</div>}</td>
                 <td className="text-xs">{c.type === "PARTY" ? t("Party (credit)") : t("Individual (cash)")}</td>
                 <td className="num">{c.type === "PARTY" ? (c.creditLimit ?? 0) : "—"}</td>
                 <td className="text-right whitespace-nowrap">

@@ -17,4 +17,8 @@ public class CustomerInvoiceController {
 
     @GetMapping
     public List<Map<String, Object>> list(@RequestParam(required = false) UUID customerId) { return soStatus.invoices(customerId); }
+
+    /** Group/Sister Concern/Site outstanding rollup: due, paid, qty pending per customer and per subtree. */
+    @GetMapping("/group-outstanding")
+    public List<SoStatusService.GroupNode> groupOutstanding() { return soStatus.groupOutstanding(); }
 }

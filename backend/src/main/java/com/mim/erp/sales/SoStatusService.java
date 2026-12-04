@@ -104,4 +104,75 @@ public class SoStatusService implements BillService.PartyListener, ApplicationRu
     private static BigDecimal bd(Object o) {
         return o == null ? BigDecimal.ZERO : o instanceof BigDecimal b ? b : new BigDecimal(o.toString());
     }
+
+    /** One customer in the Group/Sister Concern/Site tree: its own figures, plus the combined
+     *  figures for it and everything nested under it (subtreeDue/subtreeQtyPending). */
+    public record GroupNode(UUID id, String name, String nameBn, UUID parentId, String type,
+        BigDecimal ownSales, BigDecimal ownPaid, BigDecimal ownDue, BigDecimal ownQtyPending,
+        BigDecimal subtreeDue, BigDecimal subtreeQtyPending) {}
+
+    /** Due/paid (from customer_invoice) and open order quantity (from so_line), per customer, rolled
+     *  up through the Group/Sister Concern/Site parent chain so a Group's row shows its whole
+     *  combined outstanding and a Site's row shows just its own. */
+    public List<GroupNode> groupOutstanding() {
+        Map<UUID, BigDecimal[]> invoiceTotals = new HashMap<>(); // id -> [sales, due]
+        for (Map<String, Object> r : jdbc.queryForList("""
+                select customer_id, sum(amount) as sales, sum(greatest(open_amount, 0)) as due
+                from customer_invoice group by customer_id
+            """)) {
+            invoiceTotals.put((UUID) r.get("customer_id"), new BigDecimal[]{bd(r.get("sales")), bd(r.get("due"))});
+        }
+        Map<UUID, BigDecimal> qtyPending = new HashMap<>();
+        for (Map<String, Object> r : jdbc.queryForList("""
+                select so.customer_id, sum(sl.qty_pending) as qty
+                from so_line sl join sales_order so on so.id = sl.so_id
+                where so.status in ('PENDING', 'PARTIALLY_DELIVERED')
+                group by so.customer_id
+            """)) {
+            qtyPending.put((UUID) r.get("customer_id"), bd(r.get("qty")));
+        }
+
+        List<Map<String, Object>> customerRows = jdbc.queryForList(
+            "select id, name, name_bn, parent_id, type from customer");
+        Map<UUID, Map<String, Object>> byId = new LinkedHashMap<>();
+        Map<UUID, List<UUID>> children = new HashMap<>();
+        for (Map<String, Object> r : customerRows) {
+            UUID id = (UUID) r.get("id");
+            byId.put(id, r);
+            children.computeIfAbsent((UUID) r.get("parent_id"), k -> new ArrayList<>()).add(id);
+        }
+
+        Map<UUID, BigDecimal> subtreeDue = new HashMap<>();
+        Map<UUID, BigDecimal> subtreeQty = new HashMap<>();
+        for (UUID id : byId.keySet()) computeSubtree(id, children, invoiceTotals, qtyPending, subtreeDue, subtreeQty);
+
+        List<GroupNode> out = new ArrayList<>();
+        for (Map.Entry<UUID, Map<String, Object>> e : byId.entrySet()) {
+            UUID id = e.getKey();
+            Map<String, Object> r = e.getValue();
+            BigDecimal[] own = invoiceTotals.getOrDefault(id, new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO});
+            BigDecimal ownSales = own[0], ownDue = own[1], ownPaid = ownSales.subtract(ownDue);
+            out.add(new GroupNode(id, (String) r.get("name"), (String) r.get("name_bn"), (UUID) r.get("parent_id"),
+                (String) r.get("type"), ownSales, ownPaid, ownDue, qtyPending.getOrDefault(id, BigDecimal.ZERO),
+                subtreeDue.getOrDefault(id, BigDecimal.ZERO), subtreeQty.getOrDefault(id, BigDecimal.ZERO)));
+        }
+        return out;
+    }
+
+    /** Post-order walk, memoised: a node's subtree total = its own + every child's subtree total. */
+    private BigDecimal[] computeSubtree(UUID id, Map<UUID, List<UUID>> children,
+            Map<UUID, BigDecimal[]> invoiceTotals, Map<UUID, BigDecimal> qtyPending,
+            Map<UUID, BigDecimal> subtreeDue, Map<UUID, BigDecimal> subtreeQty) {
+        if (subtreeDue.containsKey(id)) return new BigDecimal[]{subtreeDue.get(id), subtreeQty.get(id)};
+        BigDecimal due = invoiceTotals.getOrDefault(id, new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO})[1];
+        BigDecimal qty = qtyPending.getOrDefault(id, BigDecimal.ZERO);
+        for (UUID child : children.getOrDefault(id, List.of())) {
+            BigDecimal[] sub = computeSubtree(child, children, invoiceTotals, qtyPending, subtreeDue, subtreeQty);
+            due = due.add(sub[0]);
+            qty = qty.add(sub[1]);
+        }
+        subtreeDue.put(id, due);
+        subtreeQty.put(id, qty);
+        return new BigDecimal[]{due, qty};
+    }
 }

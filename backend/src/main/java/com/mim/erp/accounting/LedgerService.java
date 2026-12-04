@@ -157,6 +157,21 @@ public class LedgerService {
             java.math.BigDecimal.class, args.toArray());
     }
 
+    /** Combined receivable across a whole Group/Sister Concern/Site chain — same balance as
+     *  {@link #customerBalance(UUID)}, summed over every customer in the subtree. */
+    public java.math.BigDecimal customerBalance(java.util.Collection<UUID> customerIds) {
+        java.math.BigDecimal total = java.math.BigDecimal.ZERO;
+        for (UUID id : customerIds) total = total.add(customerBalance(id));
+        return total;
+    }
+
+    /** Combined undelivered-credit-order value across a whole Group/Sister Concern/Site chain. */
+    public java.math.BigDecimal undeliveredCreditOrders(java.util.Collection<UUID> customerIds) {
+        java.math.BigDecimal total = java.math.BigDecimal.ZERO;
+        for (UUID id : customerIds) total = total.add(undeliveredCreditOrders(id));
+        return total;
+    }
+
     /**
      * Value of a customer's open credit orders not yet delivered (so not yet in the ledger):
      * order total + transport minus the revenue already booked for each order.

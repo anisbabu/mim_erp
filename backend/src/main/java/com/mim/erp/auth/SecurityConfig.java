@@ -32,6 +32,10 @@ public class SecurityConfig {
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(a -> a
                 .requestMatchers("/api/auth/login").permitAll()
+                // Spring's own error forward: without this, any 5xx on an unauthenticated/anonymous
+                // request re-dispatches to /error, which anyRequest().authenticated() then denies —
+                // turning a real server error into a misleading 403 for the client
+                .requestMatchers("/error").permitAll()
                 // fetched by Meta's WhatsApp servers (no login session); the signed token is the access control
                 .requestMatchers("/public/wa/**").permitAll()
                 // warehouse gate-pass QR scan (no login session on the gate guard's phone); signed token is the access control

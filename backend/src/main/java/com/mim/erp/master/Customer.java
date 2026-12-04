@@ -17,8 +17,18 @@ public class Customer {
     private String type;            // INDIVIDUAL | PARTY
     private String mobile;
     private String address;
-    private BigDecimal creditLimit; // PARTY only
-    private Integer creditDays;     // PARTY only
+    // column is NOT NULL DEFAULT 0 in the DB, same Hibernate-always-sends-explicit-value gotcha as creditDays
+    private BigDecimal creditLimit = BigDecimal.ZERO; // PARTY only, root of the hierarchy only — descendants inherit, not stored
+    // column is NOT NULL DEFAULT 0 in the DB, but Hibernate always sends an explicit value on
+    // INSERT (never relies on the column default) — default it here too, or a new party customer
+    // with the field left blank fails the save with a DB constraint violation.
+    private Integer creditDays = 0; // PARTY only, root only
+    private UUID salespersonId;     // PARTY only, root only — the employee who looks after this account
+
+    // Group / Sister Concern / Site hierarchy: null = this customer is a root (a Group, or a
+    // standalone party with no structure above it). Credit limit/days/salesperson live only on
+    // the root; every descendant (sister concern, site) draws against the root's shared limit.
+    private UUID parentId;
 
     // delivery address details — helps the driver find the drop-off
     private String deliveryAddress;

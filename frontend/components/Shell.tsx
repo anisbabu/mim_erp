@@ -46,6 +46,7 @@ const groups: Group[] = [
     { href: "/sales/consolidate", label: "Day-end consolidate", roles: SALES, icon: CalendarRange },
     { href: "/sales/demo-invoice", label: "Demo invoice", roles: SALES, icon: FilePen },
     { href: "/sales/returns", label: "Sales returns", roles: ["MANAGER", "ADMIN"], icon: Undo2 },
+    { href: "/sales/customer-groups", label: "Customer Groups", roles: SALES, icon: Building2 },
   ]},
   { label: "Accounting", icon: Landmark, color: "#5b8dd9", items: [
     { heading: "Setup" },

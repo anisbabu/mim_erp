@@ -87,7 +87,10 @@ export type Shop      = {
 };
 export type Customer  = {
   id: string; code: string; name: string; nameBn?: string; type: "INDIVIDUAL" | "PARTY";
-  mobile?: string; address?: string; creditLimit?: number; creditDays?: number;
+  mobile?: string; address?: string; creditLimit?: number; creditDays?: number; salespersonId?: string;
+  // Group / Sister Concern / Site: null/undefined = this customer is a root (a Group, or standalone).
+  // Credit limit/days/salesperson live only on the root; a customer with a parentId inherits them.
+  parentId?: string;
   deliveryAddress?: string; deliveryLandmark?: string; deliveryContactName?: string;
   deliveryContactPhone?: string; deliveryNote?: string; deliveryMapLink?: string;
 };
@@ -199,6 +202,13 @@ export type CustomerInvoiceRow = {
   due_date?: string; amount: number; open_amount: number; paid: number; so_id?: string; so_no?: string; dc_no?: string;
   customer_code: string; customer_name: string; customer_name_bn?: string;
   pay_status: "UNPAID" | "PARTIAL" | "PAID";
+};
+/** One customer node in the Group/Sister Concern/Site tree — own figures plus the combined
+ *  (subtree) figures for it and everything nested under it. */
+export type GroupNode = {
+  id: string; name: string; nameBn?: string; parentId?: string; type: "INDIVIDUAL" | "PARTY";
+  ownSales: number; ownPaid: number; ownDue: number; ownQtyPending: number;
+  subtreeDue: number; subtreeQtyPending: number;
 };
 export type UnbilledGrn = {
   grn_id: string; grn_no: string; receipt_date: string; bill_no?: string; bill_date?: string; due_date?: string;
@@ -479,6 +489,7 @@ export const endpoints = {
   soProgress:   () => api.get<SoProgress[]>("/api/sales/orders/progress"),
   customerInvoices: (customerId?: string) =>
     api.get<CustomerInvoiceRow[]>(`/api/accounting/customer-invoices${customerId ? `?customerId=${customerId}` : ""}`),
+  customerGroupOutstanding: () => api.get<GroupNode[]>("/api/accounting/customer-invoices/group-outstanding"),
   salesReturns:  () => api.get<SalesReturnRow[]>("/api/sales/returns"),
   returnable:    (soId: string) => api.get<Returnable>(`/api/sales/returns/returnable/${soId}`),
   createSalesReturn: (b: unknown) => api.post<{ id: string; returnNo: string; creditNoteNo?: string; settlement: string; goodsValue: number }>("/api/sales/returns", b),

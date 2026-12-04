@@ -80,8 +80,7 @@ public class MasterController {
     @PostMapping("/supplier-groups") public SupplierGroup saveSupplierGroup(@RequestBody SupplierGroup g) { g.setName(upper(g.getName())); return supplierGroups.save(g); }
     @CacheEvict(cacheNames = MasterCache.NAME, allEntries = true)
     @PostMapping("/customers") public Customer  saveCustomer(@RequestBody Customer c) {
-        if ("PARTY".equals(c.getType()) && c.getCreditLimit() == null)
-            throw new ApiException("Party customers need a credit limit");
+        checkCustomerHierarchy(c);
         return customers.save(c);
     }
     @CacheEvict(cacheNames = MasterCache.NAME, allEntries = true)
@@ -166,6 +165,7 @@ public class MasterController {
         p.setFullName(in.getFullName());
         p.setComments(in.getComments());
         p.setActive(in.isActive());
+        p.setService(in.isService());
         Product saved = products.save(p);
         if (!sameMoney(oldLower, saved.getPriceLower()) || !sameMoney(oldUpper, saved.getPriceUpper()))
             auditBand(saved.getId(), oldLower, oldUpper, saved.getPriceLower(), saved.getPriceUpper());
@@ -225,14 +225,35 @@ public class MasterController {
         Customer c = customers.findById(id).orElseThrow(() -> new ApiException("Customer not found"));
         c.setCode(in.getCode()); c.setName(in.getName()); c.setNameBn(keepBn(in.getNameBn(), c.getNameBn())); c.setType(in.getType());
         c.setMobile(in.getMobile()); c.setAddress(in.getAddress());
-        c.setCreditLimit(in.getCreditLimit()); c.setCreditDays(in.getCreditDays());
+        c.setParentId(in.getParentId());
+        c.setCreditLimit(in.getCreditLimit()); c.setCreditDays(in.getCreditDays()); c.setSalespersonId(in.getSalespersonId());
         c.setDeliveryAddress(in.getDeliveryAddress());
         c.setDeliveryLandmark(in.getDeliveryLandmark());
         c.setDeliveryContactName(in.getDeliveryContactName());
         c.setDeliveryContactPhone(in.getDeliveryContactPhone());
         c.setDeliveryNote(in.getDeliveryNote());
         c.setDeliveryMapLink(in.getDeliveryMapLink());
+        checkCustomerHierarchy(c);
         return customers.save(c);
+    }
+
+    /** Validates/normalises the Group-Sister Concern-Site chain: a customer can't be its own
+     *  ancestor; credit limit + salesperson live only on the root, a PARTY root must have both,
+     *  and a PARTY descendant inherits them (never stores its own). */
+    private void checkCustomerHierarchy(Customer c) {
+        if (c.getParentId() != null && c.getParentId().equals(c.getId()))
+            throw new ApiException("A customer cannot be its own parent");
+        Customer root = CustomerHierarchy.resolveRoot(customers, c);
+        boolean isRoot = c.getParentId() == null;
+        if (!"PARTY".equals(c.getType())) return;
+        if (isRoot) {
+            if (c.getCreditLimit() == null) throw new ApiException("Party customers need a credit limit");
+            if (c.getSalespersonId() == null) throw new ApiException("Party customers need a salesperson");
+        } else {
+            if (root.getCreditLimit() == null || root.getSalespersonId() == null)
+                throw new ApiException("Set credit limit and salesperson on the top-level group first");
+            c.setCreditLimit(java.math.BigDecimal.ZERO); c.setCreditDays(0); c.setSalespersonId(null); // 0 = not applicable (columns are NOT NULL)
+        }
     }
 
     // ---- delete (guards against rows still referenced by transactions) ----

@@ -1277,13 +1277,16 @@ public class SalesService {
         if (!"PARTY".equals(c.getType()))
             throw new ApiException("Credit sales are only allowed for party/company customers");
 
-        // ledger balance (delivered sales - receipts - returns) + credit orders not yet delivered
-        BigDecimal outstanding = ledgers.customerBalance(customerId).add(ledgers.undeliveredCreditOrders(customerId));
+        // credit limit lives on the Group (root of the Group/Sister Concern/Site chain); outstanding
+        // is checked against the whole group's balance, not just this one site's
+        Customer root = com.mim.erp.master.CustomerHierarchy.resolveRoot(customers, c);
+        List<UUID> subtree = customers.findSubtreeIds(root.getId());
+        BigDecimal outstanding = ledgers.customerBalance(subtree).add(ledgers.undeliveredCreditOrders(subtree));
         BigDecimal projected = outstanding.add(newValue);
-        if (c.getCreditLimit() != null && projected.compareTo(c.getCreditLimit()) > 0
+        if (root.getCreditLimit() != null && projected.compareTo(root.getCreditLimit()) > 0
                 && (overrideBy == null || overrideBy.isBlank())) {
-            throw new ApiException("Credit limit exceeded: outstanding " + outstanding +
-                " + " + newValue + " = " + projected + " > limit " + c.getCreditLimit() +
+            throw new ApiException("Credit limit exceeded for " + root.getName() + ": outstanding " + outstanding +
+                " + " + newValue + " = " + projected + " > limit " + root.getCreditLimit() +
                 " — manager override required");
         }
     }
