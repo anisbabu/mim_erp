@@ -7,6 +7,8 @@ import java.util.UUID;
 
 public interface CustomerRepository extends JpaRepository<Customer, UUID> {
 
+    List<Customer> findAllByOrderByCreatedAtDesc();
+
     /** A root customer plus every descendant under it (sister concerns, sites), any depth. */
     @Query(value = """
         WITH RECURSIVE tree AS (

@@ -61,7 +61,7 @@ export default function SearchSelect({
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [hi, setHi] = useState(0);
-  const [pos, setPos] = useState<{ top: number; left: number; width: number } | null>(null);
+  const [pos, setPos] = useState<{ top: number; left: number; width: number; listH: number } | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const dropRef = useRef<HTMLDivElement>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
@@ -126,7 +126,22 @@ export default function SearchSelect({
     if (disabled) return;
     if (!open && boxRef.current) {
       const r = boxRef.current.getBoundingClientRect();
-      setPos({ top: r.bottom + window.scrollY + 4, left: r.left + window.scrollX, width: r.width });
+      // at least 420px wide so long names/sublabels aren't cramped in a narrow table column,
+      // but never wider than the viewport allows from the field's own left edge
+      const width = Math.min(Math.max(r.width, 420), window.innerWidth - 32);
+      const left = Math.min(r.left + window.scrollX, window.scrollX + window.innerWidth - width - 16);
+
+      // flip above the field when there's more room there — otherwise a field low on screen (like
+      // the last line of a long table) opens a list mostly hidden below the viewport
+      const gap = 4, searchBarH = 54, margin = 8;
+      const spaceBelow = window.innerHeight - r.bottom - gap - margin;
+      const spaceAbove = r.top - gap - margin;
+      const openUp = spaceBelow < 240 && spaceAbove > spaceBelow;
+      const listH = Math.max(120, Math.min(620, (openUp ? spaceAbove : spaceBelow) - searchBarH));
+      const top = openUp
+        ? r.top + window.scrollY - gap - (searchBarH + listH)
+        : r.bottom + window.scrollY + gap;
+      setPos({ top, left, width, listH });
     }
     setOpen((o) => !o);
   }
@@ -181,7 +196,7 @@ export default function SearchSelect({
                 else if (e.key === "Tab") close();
               }} />
           </div>
-          <div ref={listRef} style={{ maxHeight: 240, overflowY: "auto" }}>
+          <div ref={listRef} style={{ maxHeight: pos.listH, overflowY: "auto" }}>
             {filtered.length === 0 && <div className="px-3 py-2 text-sm muted">{t("No matches")}</div>}
             <div style={{ height: virt.getTotalSize(), position: "relative" }}>
               {virt.getVirtualItems().map((v) => (

@@ -37,4 +37,7 @@ public class Customer {
     private String deliveryContactPhone;
     private String deliveryNote;
     private String deliveryMapLink;
+
+    @Column(name = "created_at", insertable = false, updatable = false)
+    private java.time.OffsetDateTime createdAt;
 }

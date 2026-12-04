@@ -47,7 +47,7 @@ public class MasterController {
     @GetMapping("/product-groups") @Cacheable(value = MasterCache.NAME, key = "'product-groups'") public List<ProductGroup> productGroups() { return productGroups.findAllByOrderByNameAsc(); }
     @GetMapping("/supplier-groups") @Cacheable(value = MasterCache.NAME, key = "'supplier-groups'") public List<SupplierGroup> supplierGroups() { return supplierGroups.findAll(); }
     @GetMapping("/shops")      @Cacheable(value = MasterCache.NAME, key = "'shops'")      public List<Shop>      shops()      { return shops.findAll(); }
-    @GetMapping("/customers")  @Cacheable(value = MasterCache.NAME, key = "'customers'")  public List<Customer>  customers()  { return customers.findAll(); }
+    @GetMapping("/customers")  @Cacheable(value = MasterCache.NAME, key = "'customers'")  public List<Customer>  customers()  { return customers.findAllByOrderByCreatedAtDesc(); }
 
     // ---- create ----
     @CacheEvict(cacheNames = MasterCache.NAME, allEntries = true)
