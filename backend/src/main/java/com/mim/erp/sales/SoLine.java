@@ -26,4 +26,16 @@ public class SoLine {
     @Column(name = "qty_pending") private BigDecimal qtyPending = java.math.BigDecimal.ZERO;  // not yet delivered (backorder)
     private String priceOverrideBy;       // audit: who authorised out-of-band price
     private Integer lineNo;
+
+    // Master/Detail grouping: lines sharing groupNo belong to one customer-visible Master row
+    // (e.g. "Board + HPL"); null = standalone line, today's behavior.
+    @Column(name = "group_no") private Integer groupNo;
+    @Column(name = "group_name") private String groupName;
+    @Column(name = "group_name_bn") private String groupNameBn;
+    @Column(name = "group_qty") private BigDecimal groupQty;
+
+    // Service line only (e.g. Pasting): what's owed to the outside vendor, and which vendor — typed in
+    // at order time since there's no FIFO layer to read a cost from later, carried through to Fulfill.
+    @Column(name = "service_cost") private BigDecimal serviceCost;
+    @Column(name = "service_supplier_id") private UUID serviceSupplierId;
 }

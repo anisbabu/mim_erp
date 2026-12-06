@@ -47,6 +47,7 @@ export default function PurchaseReturnsPage() {
   const grnOpts: Option[] = useMemo(() => grns.map((g) => ({
     value: g.id, label: `${g.grn_no} · ${lang === "bn" && g.supplier_name_bn ? g.supplier_name_bn : g.supplier_name}`,
     sublabel: `${fmtDate(g.receipt_date)}${g.bill_no ? " · " + g.bill_no : ""}`,
+    keywords: [g.supplier_name, g.supplier_name_bn].filter(Boolean).join(" "),
   })), [grns, lang]);
 
   useEffect(() => {

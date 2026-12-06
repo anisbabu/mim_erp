@@ -74,6 +74,7 @@ public class SalesService {
     private final VatService vat;
     private final DocLinkSigner linkSigner;
     private final String publicBaseUrl;
+    private final com.mim.erp.accounting.CashService cashService;
 
     public SalesService(SalesOrderRepository orders, DeliveryChallanRepository challans,
                         ProductRepository products, CustomerRepository customers,
@@ -84,6 +85,7 @@ public class SalesService {
                         com.mim.erp.auth.AppUserRepository users,
                         com.mim.erp.master.ShopRepository shops, VatService vat,
                         SoStatusService soStatus, DocLinkSigner linkSigner,
+                        com.mim.erp.accounting.CashService cashService,
                         @Value("${mim.whatsapp.public-base-url}") String publicBaseUrl) {
         this.soStatus = soStatus;
         this.vat = vat;
@@ -94,6 +96,7 @@ public class SalesService {
         this.accounting = accounting; this.docNo = docNo; this.currentUser = currentUser;
         this.ledgers = ledgers; this.warehouses = warehouses;
         this.linkSigner = linkSigner; this.publicBaseUrl = publicBaseUrl;
+        this.cashService = cashService;
     }
 
 
@@ -162,12 +165,6 @@ public class SalesService {
         if ("CREDIT".equals(req.paymentMode()))
             checkCredit(req.customerId(), orderValue, req.creditOverrideBy());
 
-        if (req.discountBy() == null || req.discountBy().isBlank()) {
-            boolean hasDiscount = req.allocations().stream()
-                .anyMatch(a -> a.discountAmt() != null && a.discountAmt().compareTo(BigDecimal.ZERO) > 0);
-            if (hasDiscount) throw new ApiException("Discount requires an authoriser (discountBy)");
-        }
-
         SalesOrder so = new SalesOrder();
         so.setSoNo(docNo.next("SO"));
         so.setShopId(shopId);
@@ -183,6 +180,7 @@ public class SalesService {
         so.setTransportAndLifting(soTransport);
         so.setDeliveryAddress(blankToNull(req.deliveryAddress()));
         so.setDeliveryMobile(blankToNull(req.deliveryMobile()));
+        so.setCashAccount(blankToNull(req.cashAccount()));
         int ln = 1;
         boolean anyPending = false, anyDelivered = false;
         // the part taken today is delivered from its warehouse; the rest stays pending on the same line
@@ -199,7 +197,8 @@ public class SalesService {
             if (now.signum() > 0) {
                 BigDecimal disc = a.discountAmt() == null || now.compareTo(a.qty()) == 0 ? a.discountAmt()
                     : a.discountAmt().multiply(now).divide(a.qty(), 2, RoundingMode.HALF_UP);
-                deliverNow.add(new SalesDtos.Allocation(a.productId(), a.warehouseId(), now, a.unitPrice(), disc));
+                deliverNow.add(new SalesDtos.Allocation(a.productId(), a.warehouseId(), now, a.unitPrice(), disc,
+                    a.groupNo(), a.groupName(), a.groupNameBn(), a.groupQty(), a.serviceCost(), a.serviceSupplierId()));
             }
             SoLine sl = new SoLine();
             sl.setSo(so);
@@ -211,6 +210,12 @@ public class SalesService {
             sl.setVatRate(vat.rateFor(a.productId()));
             sl.setPriceOverrideBy(overrideFor(a.productId(), a.warehouseId(), a.unitPrice(), req.priceOverrideBy()));
             sl.setLineNo(ln++);
+            sl.setGroupNo(a.groupNo());
+            sl.setGroupName(a.groupName());
+            sl.setGroupNameBn(a.groupNameBn());
+            sl.setGroupQty(a.groupQty());
+            sl.setServiceCost(a.serviceCost());
+            sl.setServiceSupplierId(a.serviceSupplierId());
             so.getLines().add(sl);
         }
         orders.save(so);
@@ -219,6 +224,7 @@ public class SalesService {
             .collect(Collectors.groupingBy(SalesDtos.Allocation::warehouseId));
 
         List<UUID> challanIds = new ArrayList<>();
+        List<DcLine> deliveredLines = new ArrayList<>();
         BigDecimal totalCost = BigDecimal.ZERO, deliveredVat = BigDecimal.ZERO, deliveredDiscount = BigDecimal.ZERO;
 
         for (var entry : byWarehouse.entrySet()) {
@@ -230,6 +236,7 @@ public class SalesService {
             for (DcLine dl : dc.getLines()) {
                 totalCost = totalCost.add(dl.getQty().multiply(dl.getUnitCost()));
             }
+            deliveredLines.addAll(dc.getLines());
         }
 
         BigDecimal totalValue = orderValue.add(soTransport);
@@ -238,7 +245,7 @@ public class SalesService {
             .reduce(BigDecimal.ZERO, BigDecimal::add);
         so.setStatus(!anyPending ? "DELIVERED" : anyDelivered ? "PARTIALLY_DELIVERED" : "PENDING");
         postSale(so, totalValue, anyPending ? deliveredValue.add(soTransport) : totalValue, deliveredVat,
-            deliveredDiscount, soTransport, totalCost);
+            deliveredDiscount, soTransport, deliveredLines);
         closeIfPaid(so);
 
         return new SalesDtos.OrderResult(so.getId(), so.getSoNo(), challanIds, totalValue, totalCost);
@@ -250,12 +257,15 @@ public class SalesService {
         SalesOrder so = orders.findById(soId)
             .orElseThrow(() -> new ApiException("Sales order not found"));
         Set<UUID> pids = so.getLines().stream().map(SoLine::getProductId).collect(Collectors.toSet());
-        Map<UUID, String> productNames = new HashMap<>();
-        products.findAllById(pids).forEach(p -> productNames.put(p.getId(), p.getFullName() != null ? p.getFullName() : p.getName()));
+        Map<UUID, Product> byId = new HashMap<>();
+        products.findAllById(pids).forEach(p -> byId.put(p.getId(), p));
         return so.getLines().stream()
-            .map(sl -> new SalesDtos.SoLineView(sl.getId(), sl.getProductId(),
-                productNames.getOrDefault(sl.getProductId(), "—"),
-                sl.getQty(), sl.getQtyPending(), sl.getUnitPrice()))
+            .map(sl -> {
+                Product p = byId.get(sl.getProductId());
+                String name = p != null ? (p.getFullName() != null ? p.getFullName() : p.getName()) : "—";
+                return new SalesDtos.SoLineView(sl.getId(), sl.getProductId(), name,
+                    sl.getQty(), sl.getQtyPending(), sl.getUnitPrice(), p != null && p.isService());
+            })
             .toList();
     }
 
@@ -316,7 +326,9 @@ public class SalesService {
 
             BigDecimal disc = sl.getQty().signum() == 0 ? BigDecimal.ZERO
                 : sl.getDiscountAmt().multiply(fl.qty()).divide(sl.getQty(), 2, RoundingMode.HALF_UP);
-            var alloc = new SalesDtos.Allocation(sl.getProductId(), fl.warehouseId(), fl.qty(), sl.getUnitPrice(), disc);
+            var alloc = new SalesDtos.Allocation(sl.getProductId(), fl.warehouseId(), fl.qty(), sl.getUnitPrice(), disc,
+                sl.getGroupNo(), sl.getGroupName(), sl.getGroupNameBn(), sl.getGroupQty(),
+                sl.getServiceCost(), sl.getServiceSupplierId());
             byWarehouse.computeIfAbsent(fl.warehouseId(), k -> new ArrayList<>()).add(alloc);
             fulfilledBySoLine.merge(fl.soLineId(), fl.qty(), BigDecimal::add);
         }
@@ -333,9 +345,6 @@ public class SalesService {
         for (var entry : byWarehouse.entrySet()) {
             DeliveryChallan dc = buildAndDeliver(so.getId(), so.getShopId(), so.getCustomerId(),
                 so.getSalespersonId(), entry.getKey(), entry.getValue(), so.getDiscountBy(), null);
-            BigDecimal cost = dc.getLines().stream()
-                .map(l -> l.getQty().multiply(l.getUnitCost()))
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
             BigDecimal dcValue = challanValue(dc);
             BigDecimal revenue = --remaining == 0 && completes ? unbooked : dcValue.min(unbooked);
             unbooked = unbooked.subtract(revenue);
@@ -349,10 +358,7 @@ public class SalesService {
                 legs.add(Leg.debit(customerLedger, revenue));   // on a cash order this settles the advance
                 addSale(legs, revenue, vatNow, discNow, BigDecimal.ZERO);
             }
-            if (cost.signum() > 0) {
-                legs.add(Leg.debit("5000", cost));
-                legs.add(Leg.credit("1200", cost));
-            }
+            legs.addAll(costLegs(dc.getLines()));
             if (!legs.isEmpty())
                 accounting.post(dc.getChallanDate(), "Delivery " + dc.getDcNo() + " against " + so.getSoNo(),
                     "SALES_DELIVERY", so.getId(), legs);
@@ -391,29 +397,18 @@ public class SalesService {
                 throw new ApiException("All challan lines must be from the challan's warehouse");
             validatePrice(a.productId(), req.warehouseId(), a.unitPrice(), req.priceOverrideBy());
         }
-        if (req.discountBy() == null || req.discountBy().isBlank()) {
-            boolean hasDiscount = req.allocations().stream()
-                .anyMatch(a -> a.discountAmt() != null && a.discountAmt().compareTo(BigDecimal.ZERO) > 0);
-            if (hasDiscount) throw new ApiException("Discount requires an authoriser (discountBy)");
-        }
         DeliveryChallan dc = buildAndDeliver(null, shopId, req.customerId(), salespersonId,
             req.warehouseId(), req.allocations(), req.discountBy(), req.priceOverrideBy());
 
         // the sale is earned on the challan date: revenue and cost post together, so a challan not yet
         // consolidated at month-end never shows cost without its sale
-        BigDecimal cost = dc.getLines().stream()
-            .map(l -> l.getQty().multiply(l.getUnitCost()))
-            .reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal value = challanValue(dc);
         List<Leg> legs = new ArrayList<>();
         if (value.signum() > 0) {
             legs.add(Leg.debit(ledgers.customerLedger(dc.getCustomerId()).getCode(), value));
             addSale(legs, value, challanVat(dc), challanDiscount(dc), BigDecimal.ZERO);
         }
-        if (cost.signum() > 0) {
-            legs.add(Leg.debit("5000", cost));
-            legs.add(Leg.credit("1200", cost));
-        }
+        legs.addAll(costLegs(dc.getLines()));
         if (!legs.isEmpty())
             accounting.post(dc.getChallanDate(), "Delivery " + dc.getDcNo(), "SALES_DELIVERY", dc.getId(), legs);
 
@@ -463,6 +458,7 @@ public class SalesService {
         so.setSalespersonId(open.get(0).getSalespersonId());
         so.setWorkflow("DC_FIRST");
         so.setPaymentMode(req.paymentMode());
+        so.setCashAccount(blankToNull(req.cashAccount()));
         so.setStatus("INVOICED");
         so.setOrderDate(today);
         so.setCreditOverrideBy(req.creditOverrideBy());
@@ -521,7 +517,8 @@ public class SalesService {
         boolean cash = !"CREDIT".equals(req.paymentMode());
         BigDecimal customerNet = cash ? adjust.subtract(totalValue) : adjust;
         List<Leg> legs = new ArrayList<>();
-        if (cash && totalValue.signum() > 0) legs.add(Leg.debit("1000", totalValue));
+        if (cash && totalValue.signum() > 0)
+            legs.add(Leg.debit(cashService.resolveAccount(req.paymentMode(), req.cashAccount()), totalValue));
         addSale(legs, adjust, vatAdjust, discountAdjust, transport);
         if (customerNet.signum() > 0) legs.add(Leg.debit(customerLedger, customerNet));
         if (customerNet.signum() < 0) legs.add(Leg.credit(customerLedger, customerNet.negate()));
@@ -536,14 +533,24 @@ public class SalesService {
     // ===================================================================
     // reads for the UI
     // ===================================================================
-    public java.util.List<SalesOrder> allOrders() { return orders.findAllByOrderByOrderDateDescSoNoDesc(); }
+    /** A salesperson sees only their own orders; other roles see everything. */
+    public java.util.List<SalesOrder> allOrders() {
+        AppUser u = currentUser.me();
+        return "SALESPERSON".equals(u.getRole())
+            ? orders.findBySalespersonIdOrderByOrderDateDescSoNoDesc(u.getId())
+            : orders.findAllByOrderByOrderDateDescSoNoDesc();
+    }
 
     public java.util.List<DeliveryChallan> openChallans() {
         return challans.findByStatus("ISSUED");
     }
 
+    /** A salesperson sees only their own challans; other roles see everything. */
     public java.util.List<DeliveryChallan> allChallans() {
-        return challans.findAllByOrderByChallanDateDescDcNoDesc();
+        AppUser u = currentUser.me();
+        return "SALESPERSON".equals(u.getRole())
+            ? challans.findBySalespersonIdOrderByChallanDateDescDcNoDesc(u.getId())
+            : challans.findAllByOrderByChallanDateDescDcNoDesc();
     }
 
     // ===================================================================
@@ -556,14 +563,6 @@ public class SalesService {
 
         var custOpt = customers.findById(so.getCustomerId());
         DeliveryInfo delivery = resolveDelivery(so, custOpt.orElse(null));
-
-        Set<UUID> pids = so.getLines().stream().map(SoLine::getProductId).collect(Collectors.toSet());
-        Map<UUID, String> productNames = new HashMap<>();
-        Map<UUID, String> productUnits = new HashMap<>();
-        products.findAllById(pids).forEach(p -> {
-            productNames.put(p.getId(), pname(bn, p));
-            productUnits.put(p.getId(), p.getUnit());
-        });
 
         try {
             return renderSlips(bn, List.of(new SlipPage((doc, writer, kit) -> {
@@ -585,123 +584,14 @@ public class SalesService {
                 doc.add(kit.para(kit.l("Against Ref") + ": " + dcNos, true, false, 9, Color.BLACK, Element.ALIGN_LEFT, 0, 4));
 
             // line items: # | Product | Qty | Unit Price | Total (discount, if any, is one row under the lines)
-            Color teal = PdfKit.TINT;
-            PdfPTable tbl = new PdfPTable(5);
-            tbl.setWidthPercentage(100);
-            // numeric columns sized for qty up to hundreds, unit price to thousands, total to lakhs; product takes the rest
-            tbl.setWidths(new float[]{24f, 186f, 52f, 50f, 60f});   // qty carries its unit ("120 PCS")
-            float[] colW = kit.cols(24f, 186f, 52f, 50f, 60f);
-            tbl.setSpacingAfter(8);
-
-            String[] heads = {"#", "Product", "Qty", "Unit Price", "Gross Total"};
-            // money columns are right-aligned, heading included, so figures line up on the decimal point
-            int[] aligns  = {Element.ALIGN_CENTER, Element.ALIGN_CENTER, Element.ALIGN_CENTER, Element.ALIGN_RIGHT, Element.ALIGN_RIGHT};
-            for (int i = 0; i < heads.length; i++) {
-                String headLabel = i == 4 && kit.bn() ? "মোট" : kit.l(heads[i]);   // invoice has no discount column: plain "মোট"
-                float hPad = i == 0 ? 2f : i == 2 ? 1f : (i == 3 || i == 4) ? 3f : 5f;   // slim side padding keeps the narrow columns' headings (Bangla especially) tidy
-                PdfPCell h = kit.cell(headLabel, true, 9, PdfKit.INK, aligns[i], colW[i], hPad);
-                h.setBackgroundColor(teal);
-                h.setHorizontalAlignment(aligns[i]);
-                h.setVerticalAlignment(Element.ALIGN_MIDDLE);
-                h.setPaddingTop(5); h.setPaddingBottom(5); h.setPaddingLeft(hPad); h.setPaddingRight(hPad);
-                centerInk(h, headLabel);
-                tbl.addCell(h);
-            }
-
-            // group lines by (challan, product) — never blend rates from different challans into
-            // one averaged figure; same product at the same rate within one challan still merges
-            // (that only happens when FIFO split one allocation across cost layers at an unchanged price)
-            record InvLine(String name, BigDecimal qty, BigDecimal grossTotal, BigDecimal disc, UUID dcId, UUID productId) {}
-            java.util.LinkedHashMap<String, InvLine> grouped = new java.util.LinkedHashMap<>();
-            List<SoLine> sortedLines = so.getLines().stream()
-                .sorted(Comparator.comparing(SoLine::getLineNo, Comparator.nullsLast(Integer::compareTo)))
-                .toList();
-            for (SoLine line : sortedLines) {
-                UUID pid = line.getProductId();
-                UUID dcId = line.getDcId();
-                String key = (dcId != null ? dcId : pid) + "|" + pid;
-                BigDecimal qty        = line.getQty();
-                BigDecimal lineGross  = qty.multiply(line.getUnitPrice()).setScale(2, RoundingMode.HALF_UP);
-                BigDecimal lineDisc   = line.getDiscountAmt() != null ? line.getDiscountAmt() : BigDecimal.ZERO;
-                String name           = productNames.getOrDefault(pid, "—");
-                grouped.merge(key, new InvLine(name, qty, lineGross, lineDisc, dcId, pid),
-                    (a, b) -> new InvLine(a.name(), a.qty().add(b.qty()), a.grossTotal().add(b.grossTotal()), a.disc().add(b.disc()), a.dcId(), a.productId()));
-            }
-
-            // light shading per challan group, only when the invoice actually spans more than one challan
-            long distinctDcCount = grouped.values().stream().map(InvLine::dcId).filter(Objects::nonNull).distinct().count();
-            Map<UUID, Color> shadeByDc = new HashMap<>();
-            if (distinctDcCount > 1) {
-                Color light = new Color(238, 240, 246);
-                boolean[] toggle = {false};
-                for (InvLine line : grouped.values()) {
-                    if (line.dcId() != null) {
-                        shadeByDc.computeIfAbsent(line.dcId(), k -> {
-                            Color c = toggle[0] ? light : Color.WHITE;
-                            toggle[0] = !toggle[0];
-                            return c;
-                        });
-                    }
-                }
-            }
-
-            BigDecimal grossSum = BigDecimal.ZERO, discSum = BigDecimal.ZERO;
-            int serial = 0;
-            for (var e : grouped.entrySet()) {
-                InvLine line = e.getValue();
-                BigDecimal unitPrice = line.qty().compareTo(BigDecimal.ZERO) == 0 ? BigDecimal.ZERO
-                    : line.grossTotal().divide(line.qty(), 2, RoundingMode.HALF_UP);
-                grossSum = grossSum.add(line.grossTotal());
-                discSum  = discSum.add(line.disc());
-                Color bg = shadeByDc.get(line.dcId());
-
-                midCell(tbl, kit, String.valueOf(++serial), Element.ALIGN_CENTER, colW[0], bg);
-                midCell(tbl, kit, line.name(), Element.ALIGN_LEFT, colW[1], bg);
-                midCell(tbl, kit, kit.qty(line.qty(), productUnits.get(line.productId())), Element.ALIGN_CENTER, colW[2], bg);
-                midCell(tbl, kit, fmt(unitPrice), Element.ALIGN_RIGHT, colW[3], bg);
-                midCell(tbl, kit, fmt(line.grossTotal()), Element.ALIGN_RIGHT, colW[4], bg);
-            }
-
-            float labelW = colW[0] + colW[1] + colW[2] + colW[3];
-            BigDecimal grandTotal = grossSum.subtract(discSum);
-            // keep the arithmetic visible: discount and transport are part of what was invoiced and posted
-            if (discSum.signum() > 0)
-                summaryRow(tbl, kit, kit.l("Discount"), "-" + fmt(discSum), false, labelW, colW[4]);
+            // grouped by (challan, product) — never blend rates from different challans into one averaged
+            // figure; same product at the same rate within one challan still merges (that only happens when
+            // FIFO split one allocation across cost layers at an unchanged price)
+            List<PricedLine> lines = wholeOrderPricedLines(so, bn);
             BigDecimal transport = so.getTransportAndLifting() != null ? so.getTransportAndLifting() : BigDecimal.ZERO;
-            if (transport.signum() > 0) {
-                summaryRow(tbl, kit, kit.l("Transport & lifting"), fmt(transport), false, labelW, colW[4]);
-                grandTotal = grandTotal.add(transport);
-            }
-            summaryRow(tbl, kit, kit.l("TOTAL"), fmt(grandTotal), true, labelW, colW[4]);
-            tbl.setSpacingAfter(3);
-            doc.add(tbl);
+            BigDecimal grandTotal = pricedLinesTable(doc, kit, lines, transport, true);
 
-            // total in words, just under the table
-            // e.g. "Inword: One Lac Two Thousand Eight Hundred Taka Only."
-            String inWords = bn ? com.mim.erp.accounting.ChequeReceiptPdf.banglaWords(grandTotal) + "।"
-                : invoiceWords(grandTotal);
-            doc.add(kit.para(kit.l("Inword") + ": " + inWords, true, false, 9, Color.BLACK, Element.ALIGN_LEFT, 0, 4));
-
-            // separate account box: what the customer owed before, this sale, and what is due now
-            BigDecimal[] bal = ledgers.customerBalanceAround(so.getCustomerId(), so.getId(), so.getOrderDate());
-            boolean credit = "CREDIT".equals(so.getPaymentMode());
-            float boxW = kit.pageWidth() * 0.6f;
-            PdfPTable acct = new PdfPTable(2);
-            acct.setTotalWidth(boxW);
-            acct.setLockedWidth(true);
-            acct.setWidths(new float[]{3f, 2f});
-            // sits on the right, under the TOTAL column
-            acct.setHorizontalAlignment(Element.ALIGN_RIGHT);
-            acct.setSpacingBefore(6);
-            acct.setSpacingAfter(8);
-            // a negative balance is money of the customer's we hold (cash paid ahead of undelivered goods) —
-            // show it as a credit/advance, never as a negative "Due" figure
-            acctRow(acct, kit, kit.l(bal[0].signum() < 0 ? "Advance Balance" : "Previous Balance"), fmt(bal[0].abs()), true, boxW * 0.6f, boxW * 0.4f);
-            acctRow(acct, kit, kit.l(credit ? "This Invoice (On Credit)" : "Paid In Cash"), fmt(grandTotal), false, boxW * 0.6f, boxW * 0.4f);
-            acctRow(acct, kit, kit.l(bal[1].signum() < 0 ? "Advance Balance" : "Balance Due"), fmt(bal[1].abs()), true, boxW * 0.6f, boxW * 0.4f);
-            doc.add(acct);
-
-            doc.add(kit.para(kit.l("Thank you for your business with us."), false, true, 9, Color.BLACK, Element.ALIGN_CENTER, 18, 0));
+            balanceBox(doc, kit, bn, so.getCustomerId(), so.getId(), so.getOrderDate(), so.getPaymentMode(), grandTotal);
             })));
         } catch (Exception e) {
             log.error("generateInvoicePdf failed for SO {}", soId, e);
@@ -735,17 +625,32 @@ public class SalesService {
             productUnits.put(p.getId(), p.getUnit());
         });
 
-        // group all lines across all challans by productId
-        record ChallanLine(String name, BigDecimal qty) {}
-        java.util.LinkedHashMap<UUID, ChallanLine> grouped = new java.util.LinkedHashMap<>();
+        // group all lines across all challans by (challan, product) — same reasoning as the invoice:
+        // never blend rates from different challans into one averaged figure. A Detail line tagged
+        // with a Master groupNo collapses into that one customer-visible Master row instead.
+        record Key(UUID dcId, UUID productId, Integer groupNo) {}
+        java.util.LinkedHashMap<Key, PricedLine> grouped = new java.util.LinkedHashMap<>();
         for (DeliveryChallan dc : dcList) {
             for (DcLine l : dc.getLines()) {
-                String name = productNames.getOrDefault(l.getProductId(), "—");
-                grouped.merge(l.getProductId(), new ChallanLine(name, l.getQty()),
-                    (a, b) -> new ChallanLine(a.name(), a.qty().add(b.qty())));
+                UUID pid = l.getProductId();
+                Integer gno = l.getGroupNo();
+                BigDecimal lineGross = l.getQty().multiply(l.getUnitPrice()).setScale(2, RoundingMode.HALF_UP);
+                BigDecimal lineDisc  = l.getDiscountAmt() != null ? l.getDiscountAmt() : BigDecimal.ZERO;
+                if (gno != null) {
+                    String name = bn && l.getGroupNameBn() != null && !l.getGroupNameBn().isBlank()
+                        ? l.getGroupNameBn() : l.getGroupName();
+                    String unit = bn ? "সেট" : "Set";
+                    grouped.merge(new Key(null, null, gno),
+                        new PricedLine(name, l.getGroupQty(), unit, lineGross, lineDisc, gno),
+                        (a, b) -> new PricedLine(a.name(), a.qty(), a.unit(), a.grossTotal().add(b.grossTotal()), a.discountAmt().add(b.discountAmt()), a.groupKey()));
+                } else {
+                    grouped.merge(new Key(dc.getId(), pid, null),
+                        new PricedLine(productNames.getOrDefault(pid, "—"), l.getQty(), productUnits.get(pid), lineGross, lineDisc, dc.getId()),
+                        (a, b) -> new PricedLine(a.name(), a.qty().add(b.qty()), a.unit(), a.grossTotal().add(b.grossTotal()), a.discountAmt().add(b.discountAmt()), a.groupKey()));
+                }
             }
         }
-
+        List<PricedLine> pricedLines = new ArrayList<>(grouped.values());
 
         try {
             return renderSlips(bn, List.of(new SlipPage((doc, writer, kit) -> {
@@ -758,46 +663,12 @@ public class SalesService {
                     {"Date", PdfKit.date(so.getOrderDate())}},
                 custOpt.orElse(null), so.getSalespersonId(), so.getShopId(), null, delivery.mobile(), delivery.address()));
 
-            // lines table
-            Color teal = PdfKit.TINT;
-            PdfPTable tbl = new PdfPTable(3);
-            tbl.setWidthPercentage(100);
-            tbl.setWidths(new float[]{24f, 280f, 64f});
-            float[] colW = kit.cols(24f, 280f, 64f);
-            tbl.setSpacingAfter(8);
+            // lines table: just the goods on this challan — transport is an invoice-time charge, not shown here
+            pricedLinesTable(doc, kit, pricedLines, BigDecimal.ZERO, true);
 
-            String[] heads  = {"#", "Product", "Qty"};
-            int[]    aligns = {Element.ALIGN_CENTER, Element.ALIGN_CENTER, Element.ALIGN_CENTER};
-            for (int i = 0; i < heads.length; i++) {
-                PdfPCell h = kit.cell(kit.l(heads[i]), true, 9, PdfKit.INK, aligns[i], colW[i], 5);
-                h.setBackgroundColor(teal);
-                h.setHorizontalAlignment(aligns[i]);
-                h.setPadding(5);
-                h.setVerticalAlignment(Element.ALIGN_MIDDLE);
-                centerInk(h, kit.l(heads[i]));
-                tbl.addCell(h);
-            }
-
-            int serial = 1;
-            BigDecimal totalQty = BigDecimal.ZERO;
-            for (var e : grouped.entrySet()) {
-                ChallanLine line = e.getValue();
-                pdfCell(tbl, kit, String.valueOf(serial++), Element.ALIGN_CENTER, colW[0]);
-                pdfCell(tbl, kit, line.name(), Element.ALIGN_LEFT, colW[1]);
-                pdfCell(tbl, kit, kit.qty(line.qty(), productUnits.get(e.getKey())), Element.ALIGN_CENTER, colW[2]);
-                totalQty = totalQty.add(line.qty());
-            }
-
-            PdfPCell tlabel = kit.cell(kit.l("TOTAL"), true, 9, Color.BLACK, Element.ALIGN_RIGHT, colW[0] + colW[1], 5);
-            tlabel.setColspan(2);
-            tlabel.setHorizontalAlignment(Element.ALIGN_RIGHT);
-            tlabel.setPadding(5);
-            tbl.addCell(tlabel);
-            PdfPCell tval = kit.cell(kit.qty(totalQty, PdfKit.sharedUnit(grouped.keySet(), productUnits)), true, 9, Color.BLACK, Element.ALIGN_CENTER, colW[2], 5);
-            tval.setHorizontalAlignment(Element.ALIGN_CENTER);
-            tval.setPadding(5);
-            tbl.addCell(tval);
-            doc.add(tbl);
+            // balance box: the whole order's figures, same as the invoice, so they always agree
+            balanceBox(doc, kit, bn, so.getCustomerId(), so.getId(), so.getOrderDate(), so.getPaymentMode(),
+                wholeOrderGrandTotal(so, bn));
 
             })));
         } catch (Exception e) {
@@ -830,6 +701,17 @@ public class SalesService {
             productUnits.put(p.getId(), p.getUnit());
         });
 
+        // group lines by product — one DC on this page, so there's nothing to shade by
+        java.util.LinkedHashMap<UUID, PricedLine> grouped = new java.util.LinkedHashMap<>();
+        for (DcLine l : dc.getLines()) {
+            UUID pid = l.getProductId();
+            BigDecimal lineGross = l.getQty().multiply(l.getUnitPrice()).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal lineDisc  = l.getDiscountAmt() != null ? l.getDiscountAmt() : BigDecimal.ZERO;
+            grouped.merge(pid, new PricedLine(productNames.getOrDefault(pid, "—"), l.getQty(), productUnits.get(pid), lineGross, lineDisc, pid),
+                (a, b) -> new PricedLine(a.name(), a.qty().add(b.qty()), a.unit(), a.grossTotal().add(b.grossTotal()), a.discountAmt().add(b.discountAmt()), a.groupKey()));
+        }
+        List<PricedLine> pricedLines = new ArrayList<>(grouped.values());
+
         try {
             return renderSlips(bn, List.of(new SlipPage((doc, writer, kit) -> {
 
@@ -846,56 +728,15 @@ public class SalesService {
                 new String[][]{{"Warehouse", warehouseName}},   // one pickup = one warehouse; the picker needs it
                 delivery.mobile(), delivery.address()));
 
-            // line items table — no prices (delivery document)
-            Color teal = PdfKit.TINT;
-            PdfPTable tbl = new PdfPTable(3);
-            tbl.setWidthPercentage(100);
-            tbl.setWidths(new float[]{24f, 280f, 64f});
-            float[] colW = kit.cols(24f, 280f, 64f);
-            tbl.setSpacingAfter(8);
+            // this pickup's own priced goods — transport is an invoice-time charge, not shown here
+            pricedLinesTable(doc, kit, pricedLines, BigDecimal.ZERO, false);
 
-            String[] heads  = {"#", "Product", "Qty"};
-            int[]    aligns = {Element.ALIGN_CENTER, Element.ALIGN_CENTER, Element.ALIGN_CENTER};
-            for (int i = 0; i < heads.length; i++) {
-                PdfPCell h = kit.cell(kit.l(heads[i]), true, 9, PdfKit.INK, aligns[i], colW[i], 5);
-                h.setBackgroundColor(teal);
-                h.setHorizontalAlignment(aligns[i]);
-                h.setPadding(5);
-                h.setVerticalAlignment(Element.ALIGN_MIDDLE);
-                centerInk(h, kit.l(heads[i]));
-                tbl.addCell(h);
+            // balance box: the whole order's figures, same as the invoice — only when this challan is
+            // already under an order (a DC_FIRST challan not yet consolidated has no order to bracket)
+            if (dcSo != null) {
+                balanceBox(doc, kit, bn, dc.getCustomerId(), dcSo.getId(), dcSo.getOrderDate(), dcSo.getPaymentMode(),
+                    wholeOrderGrandTotal(dcSo, bn));
             }
-
-            // group lines by product
-            record ChallanLine(String name, BigDecimal qty) {}
-            java.util.LinkedHashMap<UUID, ChallanLine> grouped = new java.util.LinkedHashMap<>();
-            for (DcLine l : dc.getLines()) {
-                String name = productNames.getOrDefault(l.getProductId(), "—");
-                grouped.merge(l.getProductId(), new ChallanLine(name, l.getQty()),
-                    (a, b) -> new ChallanLine(a.name(), a.qty().add(b.qty())));
-            }
-
-            int serial = 1;
-            BigDecimal totalQty = BigDecimal.ZERO;
-            for (var e : grouped.entrySet()) {
-                ChallanLine line = e.getValue();
-                pdfCell(tbl, kit, String.valueOf(serial++), Element.ALIGN_CENTER, colW[0]);
-                pdfCell(tbl, kit, line.name(), Element.ALIGN_LEFT, colW[1]);
-                pdfCell(tbl, kit, kit.qty(line.qty(), productUnits.get(e.getKey())), Element.ALIGN_CENTER, colW[2]);
-                totalQty = totalQty.add(line.qty());
-            }
-
-            // total row
-            PdfPCell tlabel = kit.cell(kit.l("TOTAL"), true, 9, Color.BLACK, Element.ALIGN_RIGHT, colW[0] + colW[1], 5);
-            tlabel.setColspan(2);
-            tlabel.setHorizontalAlignment(Element.ALIGN_RIGHT);
-            tlabel.setPadding(5);
-            tbl.addCell(tlabel);
-            PdfPCell tval = kit.cell(kit.qty(totalQty, PdfKit.sharedUnit(grouped.keySet(), productUnits)), true, 9, Color.BLACK, Element.ALIGN_CENTER, colW[2], 5);
-            tval.setHorizontalAlignment(Element.ALIGN_CENTER);
-            tval.setPadding(5);
-            tbl.addCell(tval);
-            doc.add(tbl);
 
             })));
         } catch (Exception e) {
@@ -970,10 +811,22 @@ public class SalesService {
         Map<UUID, String> warehouseNames = new HashMap<>();
         warehouses.findAllById(wids).forEach(w -> warehouseNames.put(w.getId(), nm(bn, w.getNameBn(), w.getName())));
 
+        // group pages by warehouse (all pickups from one warehouse together), oldest pickup first within each
+        dcList = dcList.stream()
+            .sorted(Comparator.comparing((DeliveryChallan dc) ->
+                    warehouseNames.getOrDefault(dc.getWarehouseId(), ""), String.CASE_INSENSITIVE_ORDER)
+                .thenComparing(DeliveryChallan::getChallanDate)
+                .thenComparing(DeliveryChallan::getDcNo))
+            .toList();
+
         var custOpt = customers.findById(so.getCustomerId());
         DeliveryInfo delivery = resolveDelivery(so, custOpt.orElse(null));
 
         try {
+            // the balance box is identical on every pickup's page — the whole order's figures, same as
+            // the invoice — so it's computed once rather than per page
+            BigDecimal wholeTotal = wholeOrderGrandTotal(so, bn);
+
             // one page per warehouse pickup
             List<SlipPage> pages = new ArrayList<>();
             for (DeliveryChallan dc : dcList) {
@@ -1006,54 +859,21 @@ public class SalesService {
                         {"Date", PdfKit.date(dc.getChallanDate())}},
                     custOpt.orElse(null), so.getSalespersonId(), so.getShopId(), null, delivery.mobile(), delivery.address()));
 
-                // product table
-                PdfPTable tbl = new PdfPTable(3);
-                tbl.setWidthPercentage(100);
-                tbl.setWidths(new float[]{24f, 280f, 64f});
-            float[] colW = kit.cols(24f, 280f, 64f);
-                tbl.setSpacingAfter(8);
-
-                String[] heads  = {"#", "Product", "Qty"};
-                int[]    aligns = {Element.ALIGN_CENTER, Element.ALIGN_CENTER, Element.ALIGN_CENTER};
-                for (int i = 0; i < heads.length; i++) {
-                    PdfPCell h = kit.cell(kit.l(heads[i]), true, 9, PdfKit.INK, aligns[i], colW[i], 5);
-                    h.setBackgroundColor(teal);
-                    h.setHorizontalAlignment(aligns[i]);
-                    h.setPadding(5);
-                    h.setVerticalAlignment(Element.ALIGN_MIDDLE);
-                    centerInk(h, kit.l(heads[i]));
-                    tbl.addCell(h);
-                }
-
-                // group lines by product within this DC
-                record DispatchLine(String name, BigDecimal qty) {}
-                java.util.LinkedHashMap<UUID, DispatchLine> grouped = new java.util.LinkedHashMap<>();
+                // group lines by product within this DC — one DC/warehouse per page, so nothing to shade by
+                java.util.LinkedHashMap<UUID, PricedLine> grouped = new java.util.LinkedHashMap<>();
                 for (DcLine l : dc.getLines()) {
-                    String name = productNames.getOrDefault(l.getProductId(), "—");
-                    grouped.merge(l.getProductId(), new DispatchLine(name, l.getQty()),
-                        (a, b) -> new DispatchLine(a.name(), a.qty().add(b.qty())));
+                    UUID pid = l.getProductId();
+                    BigDecimal lineGross = l.getQty().multiply(l.getUnitPrice()).setScale(2, RoundingMode.HALF_UP);
+                    BigDecimal lineDisc  = l.getDiscountAmt() != null ? l.getDiscountAmt() : BigDecimal.ZERO;
+                    grouped.merge(pid, new PricedLine(productNames.getOrDefault(pid, "—"), l.getQty(), productUnits.get(pid), lineGross, lineDisc, pid),
+                        (a, b) -> new PricedLine(a.name(), a.qty().add(b.qty()), a.unit(), a.grossTotal().add(b.grossTotal()), a.discountAmt().add(b.discountAmt()), a.groupKey()));
                 }
 
-                int serial = 1;
-                BigDecimal totalQty = BigDecimal.ZERO;
-                for (var e : grouped.entrySet()) {
-                    DispatchLine line = e.getValue();
-                    pdfCell(tbl, kit, String.valueOf(serial++), Element.ALIGN_CENTER, colW[0]);
-                    pdfCell(tbl, kit, line.name(), Element.ALIGN_LEFT, colW[1]);
-                    pdfCell(tbl, kit, kit.qty(line.qty(), productUnits.get(e.getKey())), Element.ALIGN_CENTER, colW[2]);
-                    totalQty = totalQty.add(line.qty());
-                }
+                // this pickup's own priced goods — transport is an invoice-time charge, not shown here
+                pricedLinesTable(doc, kit, new ArrayList<>(grouped.values()), BigDecimal.ZERO, false);
 
-                PdfPCell tlabel = kit.cell(kit.l("TOTAL ITEMS"), true, 9, Color.BLACK, Element.ALIGN_RIGHT, colW[0] + colW[1], 5);
-                tlabel.setColspan(2);
-                tlabel.setHorizontalAlignment(Element.ALIGN_RIGHT);
-                tlabel.setPadding(5);
-                tbl.addCell(tlabel);
-                PdfPCell tval = kit.cell(kit.qty(totalQty, PdfKit.sharedUnit(grouped.keySet(), productUnits)), true, 9, Color.BLACK, Element.ALIGN_CENTER, colW[2], 5);
-                tval.setHorizontalAlignment(Element.ALIGN_CENTER);
-                tval.setPadding(5);
-                tbl.addCell(tval);
-                doc.add(tbl);
+                // balance box: the whole order's figures, same as the invoice, repeated on every pickup's page
+                balanceBox(doc, kit, bn, so.getCustomerId(), so.getId(), so.getOrderDate(), so.getPaymentMode(), wholeTotal);
 
                 String noteText = bn ? String.format(kit.l("dispatch note"), whName)
                     : "* This token authorises dispatch from " + whName + " only. Do not release without this token.";
@@ -1117,14 +937,44 @@ public class SalesService {
         dc.setWarehouseId(warehouseId);
         dc.setChallanDate(LocalDate.now());
         dc.setDiscountBy(discountBy);
+        dc.setDiscountSale(allocs.stream().anyMatch(a -> a.discountAmt() != null && a.discountAmt().signum() > 0));
         dc = challans.save(dc);   // id first, so stock movements can reference the challan
 
         for (var a : allocs) {
             BigDecimal totalDisc = a.discountAmt() != null ? a.discountAmt() : BigDecimal.ZERO;
             // judged before FIFO consumes the layer, same state validatePrice saw
             String lineOverride = overrideFor(a.productId(), warehouseId, a.unitPrice(), priceOverrideBy);
-            var consumptions = inventory.consumeFifo(a.productId(), warehouseId, a.qty(), "SALE", dc.getId());
             BigDecimal vatRate = vat.rateFor(a.productId());   // the tax point is the delivery
+            Product product = products.findById(a.productId())
+                .orElseThrow(() -> new ApiException("Product not found"));
+
+            if (product.isService()) {
+                // labor/service line (e.g. Pasting): no stock layer, no FIFO. Its cost isn't ours — it's
+                // what we owe the outside vendor who actually does the work, typed in at sale time.
+                if (a.serviceSupplierId() == null)
+                    throw new ApiException("Choose who does the work for " + product.getName());
+                if (a.serviceCost() == null || a.serviceCost().signum() <= 0)
+                    throw new ApiException("Enter what we pay them for " + product.getName());
+                DcLine dl = new DcLine();
+                dl.setDc(dc);
+                dl.setProductId(a.productId());
+                dl.setStockLayerId(null);
+                dl.setQty(a.qty());
+                dl.setUnitCost(a.serviceCost());
+                dl.setUnitPrice(a.unitPrice());
+                dl.setPriceOverrideBy(lineOverride);
+                dl.setDiscountAmt(totalDisc);
+                dl.setVatRate(vatRate);
+                dl.setGroupNo(a.groupNo());
+                dl.setGroupName(a.groupName());
+                dl.setGroupNameBn(a.groupNameBn());
+                dl.setGroupQty(a.groupQty());
+                dl.setServiceSupplierId(a.serviceSupplierId());
+                dc.getLines().add(dl);
+                continue;
+            }
+
+            var consumptions = inventory.consumeFifo(a.productId(), warehouseId, a.qty(), "SALE", dc.getId());
             BigDecimal discAssigned = BigDecimal.ZERO;
             for (int ci = 0; ci < consumptions.size(); ci++) {
                 var c = consumptions.get(ci);
@@ -1146,6 +996,10 @@ public class SalesService {
                 }
                 dl.setDiscountAmt(layerDisc);
                 dl.setVatRate(vatRate);
+                dl.setGroupNo(a.groupNo());
+                dl.setGroupName(a.groupName());
+                dl.setGroupNameBn(a.groupNameBn());
+                dl.setGroupQty(a.groupQty());
                 dc.getLines().add(dl);
             }
         }
@@ -1158,23 +1012,44 @@ public class SalesService {
      * ledger as an advance, which those deliveries then settle.
      */
     private void postSale(SalesOrder so, BigDecimal total, BigDecimal earned, BigDecimal earnedVat,
-                          BigDecimal earnedDiscount, BigDecimal transport, BigDecimal cost) {
+                          BigDecimal earnedDiscount, BigDecimal transport, List<DcLine> deliveredLines) {
         List<Leg> legs = new ArrayList<>();
         if ("CREDIT".equals(so.getPaymentMode())) {
             if (earned.signum() > 0) legs.add(Leg.debit(ledgers.customerLedger(so.getCustomerId()).getCode(), earned));
         } else {
-            if (total.signum() > 0) legs.add(Leg.debit("1000", total));
+            if (total.signum() > 0)
+                legs.add(Leg.debit(cashService.resolveAccount(so.getPaymentMode(), so.getCashAccount()), total));
             BigDecimal advance = total.subtract(earned);
             if (advance.signum() > 0)
                 legs.add(Leg.credit(ledgers.customerLedger(so.getCustomerId()).getCode(), advance));
         }
         addSale(legs, earned, earnedVat, earnedDiscount, transport);
-        if (cost.signum() > 0) {
-            legs.add(Leg.debit("5000", cost));
-            legs.add(Leg.credit("1200", cost));
-        }
+        legs.addAll(costLegs(deliveredLines));
         if (!legs.isEmpty())
             accounting.post(so.getOrderDate(), "Sale " + so.getSoNo(), "SALES_DELIVERY", so.getId(), legs);
+    }
+
+    /** Dr/Cr legs for what a batch of delivered lines cost. A stocked line hits COGS/Inventory as always;
+     *  a Service line (e.g. Pasting) has no stock — its typed cost is owed to whichever outside vendor did
+     *  the work, so it's debited to Subcontract/Service Cost and credited straight to that vendor's own
+     *  payable ledger (the same per-supplier subledger a Purchase supplier bill posts to). */
+    private List<Leg> costLegs(List<DcLine> lines) {
+        List<Leg> legs = new ArrayList<>();
+        BigDecimal stockCost = lines.stream().filter(l -> l.getStockLayerId() != null)
+            .map(l -> l.getQty().multiply(l.getUnitCost())).reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (stockCost.signum() > 0) {
+            legs.add(Leg.debit("5000", stockCost));
+            legs.add(Leg.credit("1200", stockCost));
+        }
+        Map<UUID, BigDecimal> byVendor = lines.stream().filter(l -> l.getServiceSupplierId() != null)
+            .collect(Collectors.groupingBy(DcLine::getServiceSupplierId,
+                Collectors.reducing(BigDecimal.ZERO, l -> l.getQty().multiply(l.getUnitCost()), BigDecimal::add)));
+        BigDecimal serviceCost = byVendor.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (serviceCost.signum() > 0) legs.add(Leg.debit("5050", serviceCost));
+        byVendor.forEach((supplierId, amt) -> {
+            if (amt.signum() > 0) legs.add(Leg.credit(ledgers.supplierLedger(supplierId).getCode(), amt));
+        });
+        return legs;
     }
 
     static final String SALES = "4000", SALES_DISCOUNT = "4010", TRANSPORT_RECOVERED = "4400";
@@ -1340,10 +1215,6 @@ public class SalesService {
         t.addCell(c);
     }
 
-    private static void pdfCell(PdfPTable t, PdfKit kit, String text, int align, float colWidth) {
-        t.addCell(kit.cell(text != null ? text : "", false, 9, Color.BLACK, align, colWidth, 4));
-    }
-
     /** Label/value pairs in a borderless 2-column block; width is the width of the outer cell. */
     /** One label-across-four-columns + amount row at the foot of the invoice table. */
     private static void summaryRow(PdfPTable tbl, PdfKit kit, String label, String amount, boolean bold,
@@ -1379,6 +1250,170 @@ public class SalesService {
         t.addCell(lc);
         t.addCell(vc);
     }
+
+    /** One priced product-table row, shared by the invoice, the challan and the token. {@code groupKey}
+     *  controls shading (same key = same shade) — the originating challan for multi-challan documents,
+     *  or the product id when there is nothing to group by. */
+    private record PricedLine(String name, BigDecimal qty, String unit, BigDecimal grossTotal, BigDecimal discountAmt, Object groupKey) {}
+
+    /**
+     * Priced product table (# | Product | Qty | Unit Price | Gross Total) with discount/transport/TOTAL
+     * rows at the foot — the table every priced document (invoice, challan, token) shares. {@code shade}
+     * alternates background per distinct {@code groupKey} when there is more than one. Returns this
+     * table's own grand total (just the lines passed in, plus {@code transport} — never the whole
+     * order's total for a document that only prints part of it).
+     */
+    private BigDecimal pricedLinesTable(Document doc, PdfKit kit, List<PricedLine> lines, BigDecimal transport, boolean shade) throws DocumentException {
+        Color teal = PdfKit.TINT;
+        PdfPTable tbl = new PdfPTable(5);
+        tbl.setWidthPercentage(100);
+        tbl.setWidths(new float[]{24f, 186f, 52f, 50f, 60f});
+        float[] colW = kit.cols(24f, 186f, 52f, 50f, 60f);
+        tbl.setSpacingAfter(8);
+
+        String[] heads = {"#", "Product", "Qty", "Unit Price", "Gross Total"};
+        int[] aligns  = {Element.ALIGN_CENTER, Element.ALIGN_CENTER, Element.ALIGN_CENTER, Element.ALIGN_RIGHT, Element.ALIGN_RIGHT};
+        for (int i = 0; i < heads.length; i++) {
+            String headLabel = i == 4 && kit.bn() ? "মোট" : kit.l(heads[i]);
+            float hPad = i == 0 ? 2f : i == 2 ? 1f : (i == 3 || i == 4) ? 3f : 5f;
+            PdfPCell h = kit.cell(headLabel, true, 9, PdfKit.INK, aligns[i], colW[i], hPad);
+            h.setBackgroundColor(teal);
+            h.setHorizontalAlignment(aligns[i]);
+            h.setVerticalAlignment(Element.ALIGN_MIDDLE);
+            h.setPaddingTop(5); h.setPaddingBottom(5); h.setPaddingLeft(hPad); h.setPaddingRight(hPad);
+            centerInk(h, headLabel);
+            tbl.addCell(h);
+        }
+
+        // shade alternate groups, only when there's more than one and the caller wants it
+        Map<Object, Color> shadeByGroup = new HashMap<>();
+        if (shade && lines.stream().map(PricedLine::groupKey).distinct().count() > 1) {
+            Color light = new Color(238, 240, 246);
+            boolean[] toggle = {false};
+            for (PricedLine line : lines) {
+                shadeByGroup.computeIfAbsent(line.groupKey(), k -> {
+                    Color c = toggle[0] ? light : Color.WHITE;
+                    toggle[0] = !toggle[0];
+                    return c;
+                });
+            }
+        }
+
+        BigDecimal grossSum = BigDecimal.ZERO, discSum = BigDecimal.ZERO;
+        int serial = 0;
+        for (PricedLine line : lines) {
+            BigDecimal unitPrice = line.qty().compareTo(BigDecimal.ZERO) == 0 ? BigDecimal.ZERO
+                : line.grossTotal().divide(line.qty(), 2, RoundingMode.HALF_UP);
+            grossSum = grossSum.add(line.grossTotal());
+            discSum  = discSum.add(line.discountAmt());
+            Color bg = shadeByGroup.get(line.groupKey());
+
+            midCell(tbl, kit, String.valueOf(++serial), Element.ALIGN_CENTER, colW[0], bg);
+            midCell(tbl, kit, line.name(), Element.ALIGN_LEFT, colW[1], bg);
+            midCell(tbl, kit, kit.qty(line.qty(), line.unit()), Element.ALIGN_CENTER, colW[2], bg);
+            midCell(tbl, kit, fmt(unitPrice), Element.ALIGN_RIGHT, colW[3], bg);
+            midCell(tbl, kit, fmt(line.grossTotal()), Element.ALIGN_RIGHT, colW[4], bg);
+        }
+
+        float labelW = colW[0] + colW[1] + colW[2] + colW[3];
+        BigDecimal grandTotal = grossSum.subtract(discSum);
+        if (discSum.signum() > 0)
+            summaryRow(tbl, kit, kit.l("Discount"), "-" + fmt(discSum), false, labelW, colW[4]);
+        if (transport.signum() > 0) {
+            summaryRow(tbl, kit, kit.l("Transport & lifting"), fmt(transport), false, labelW, colW[4]);
+            grandTotal = grandTotal.add(transport);
+        }
+        summaryRow(tbl, kit, kit.l("TOTAL"), fmt(grandTotal), true, labelW, colW[4]);
+        tbl.setSpacingAfter(3);
+        doc.add(tbl);
+        return grandTotal;
+    }
+
+    /**
+     * In-words line + Previous Balance / This Invoice / Balance Due box + "Thank you" footer — the
+     * invoice's closing section, shared by every priced document so every page for one order shows
+     * the exact same three figures (the order's whole running balance), regardless of which lines that
+     * particular page's own product table shows above it.
+     */
+    private void balanceBox(Document doc, PdfKit kit, boolean bn, UUID customerId, UUID soId, LocalDate orderDate,
+                             String paymentMode, BigDecimal grandTotal) throws DocumentException {
+        String inWords = bn ? com.mim.erp.accounting.ChequeReceiptPdf.banglaWords(grandTotal) + "।"
+            : invoiceWords(grandTotal);
+        doc.add(kit.para(kit.l("Inword") + ": " + inWords, true, false, 9, Color.BLACK, Element.ALIGN_LEFT, 0, 4));
+
+        BigDecimal[] bal = ledgers.customerBalanceAround(customerId, soId, orderDate);
+        boolean credit = "CREDIT".equals(paymentMode);
+        float boxW = kit.pageWidth() * 0.6f;
+        PdfPTable acct = new PdfPTable(2);
+        acct.setTotalWidth(boxW);
+        acct.setLockedWidth(true);
+        acct.setWidths(new float[]{3f, 2f});
+        acct.setHorizontalAlignment(Element.ALIGN_RIGHT);
+        acct.setSpacingBefore(6);
+        acct.setSpacingAfter(8);
+        acctRow(acct, kit, kit.l(bal[0].signum() < 0 ? "Advance Balance" : "Previous Balance"), fmt(bal[0].abs()), true, boxW * 0.6f, boxW * 0.4f);
+        String cashLabel = credit ? kit.l("This Invoice (On Credit)")
+            : PdfKit.date(orderDate) + "  " + kit.l("Cash Deposit");
+        acctRow(acct, kit, cashLabel, fmt(grandTotal), false, boxW * 0.6f, boxW * 0.4f);
+        acctRow(acct, kit, kit.l(bal[1].signum() < 0 ? "Advance Balance" : "Balance Due"), fmt(bal[1].abs()), true, boxW * 0.6f, boxW * 0.4f);
+        doc.add(acct);
+
+        doc.add(kit.para(kit.l("Thank you for your business with us."), false, true, 9, Color.BLACK, Element.ALIGN_CENTER, 18, 0));
+    }
+
+    /** This order's own priced lines, grouped by (challan, product) exactly like the invoice — used to
+     *  get the order's whole grand total for the balance box on documents that only print part of the
+     *  order's lines (one challan, or one pickup's token). */
+    private List<PricedLine> wholeOrderPricedLines(SalesOrder so, boolean bn) {
+        Set<UUID> pids = so.getLines().stream().map(SoLine::getProductId).collect(Collectors.toSet());
+        Map<UUID, String> productNames = new HashMap<>();
+        Map<UUID, String> productUnits = new HashMap<>();
+        products.findAllById(pids).forEach(p -> {
+            productNames.put(p.getId(), pname(bn, p));
+            productUnits.put(p.getId(), p.getUnit());
+        });
+        record Key(UUID dcId, UUID productId, Integer groupNo) {}
+        java.util.LinkedHashMap<Key, PricedLine> grouped = new java.util.LinkedHashMap<>();
+        List<SoLine> sortedLines = so.getLines().stream()
+            .sorted(Comparator.comparing(SoLine::getLineNo, Comparator.nullsLast(Integer::compareTo)))
+            .toList();
+        for (SoLine line : sortedLines) {
+            UUID pid = line.getProductId();
+            UUID dcId = line.getDcId();
+            Integer gno = line.getGroupNo();
+            BigDecimal lineGross = line.getQty().multiply(line.getUnitPrice()).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal lineDisc = line.getDiscountAmt() != null ? line.getDiscountAmt() : BigDecimal.ZERO;
+            if (gno != null) {
+                // Master row: every Detail sharing this groupNo collapses into one customer-visible
+                // line — its own name/qty, but amounts summed from all its real Detail rows.
+                Key key = new Key(null, null, gno);
+                String name = bn && line.getGroupNameBn() != null && !line.getGroupNameBn().isBlank()
+                    ? line.getGroupNameBn() : line.getGroupName();
+                String unit = bn ? "সেট" : "Set";
+                grouped.merge(key, new PricedLine(name, line.getGroupQty(), unit, lineGross, lineDisc, gno),
+                    (a, b) -> new PricedLine(a.name(), a.qty(), a.unit(), a.grossTotal().add(b.grossTotal()), a.discountAmt().add(b.discountAmt()), a.groupKey()));
+            } else {
+                UUID groupKey = dcId != null ? dcId : pid;
+                Key key = new Key(dcId, pid, null);
+                grouped.merge(key, new PricedLine(productNames.getOrDefault(pid, "—"), line.getQty(), productUnits.get(pid), lineGross, lineDisc, groupKey),
+                    (a, b) -> new PricedLine(a.name(), a.qty().add(b.qty()), a.unit(), a.grossTotal().add(b.grossTotal()), a.discountAmt().add(b.discountAmt()), a.groupKey()));
+            }
+        }
+        return new ArrayList<>(grouped.values());
+    }
+
+    /** The whole order's grand total (goods, net of discount, plus transport) — what the invoice bills
+     *  in total, used as the balance box's "This Invoice" figure on every document for this order. */
+    private BigDecimal wholeOrderGrandTotal(SalesOrder so, boolean bn) {
+        BigDecimal grossSum = BigDecimal.ZERO, discSum = BigDecimal.ZERO;
+        for (PricedLine l : wholeOrderPricedLines(so, bn)) {
+            grossSum = grossSum.add(l.grossTotal());
+            discSum  = discSum.add(l.discountAmt());
+        }
+        BigDecimal transport = so.getTransportAndLifting() != null ? so.getTransportAndLifting() : BigDecimal.ZERO;
+        return grossSum.subtract(discSum).add(transport);
+    }
+
     /**
      * Compact header grid shared by the invoice, challans and token. Document facts first (two per row), then
      * customer | salesperson name - mobile, their Bangla lines, customer contact, any extra facts, and the

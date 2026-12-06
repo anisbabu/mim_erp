@@ -8,7 +8,7 @@ import SearchSelect, { type Option } from "@/components/SearchSelect";
 import { Truck } from "lucide-react";
 
 export default function CustomersPage() {
-  const { t, dn } = useI18n();
+  const { t, dn, dnBoth } = useI18n();
   const [rows, setRows] = useState<Customer[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [f, setF] = useState<Partial<Customer>>({ type: "INDIVIDUAL" });
@@ -21,8 +21,8 @@ export default function CustomersPage() {
   function reset() { setF({ type: "INDIVIDUAL" }); setEditId(null); }
   const isParty = f.type === "PARTY";
   const salespersonOpts: Option[] = useMemo(
-    () => employees.filter((e) => e.active).map((e) => ({ value: e.id, label: dn(e), sublabel: e.code })),
-    [employees, dn]);
+    () => employees.filter((e) => e.active).map((e) => ({ value: e.id, label: dn(e), sublabel: e.code, keywords: dnBoth(e) })),
+    [employees, dn, dnBoth]);
   const byId: Record<string, Customer> = useMemo(() => Object.fromEntries(rows.map((r) => [r.id, r])), [rows]);
   // the topmost ancestor with no parent — where credit limit/salesperson actually live
   function rootOf(c: Partial<Customer>): Customer | null {
@@ -38,8 +38,8 @@ export default function CustomersPage() {
     return result;
   }
   const parentOpts: Option[] = useMemo(
-    () => rows.filter((r) => r.id !== editId).map((r) => ({ value: r.id, label: dn(r), sublabel: r.code })),
-    [rows, editId, dn]);
+    () => rows.filter((r) => r.id !== editId).map((r) => ({ value: r.id, label: dn(r), sublabel: r.code, keywords: dnBoth(r) })),
+    [rows, editId, dn, dnBoth]);
   const root = f.parentId ? rootOf(f) : null;
 
   // Switching to INDIVIDUAL must wipe any credit fields left over from a PARTY record,

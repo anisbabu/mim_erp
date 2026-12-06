@@ -94,7 +94,26 @@ public class LedgerService {
      * current balance when the sale posted nothing.
      */
     public java.math.BigDecimal[] customerBalanceAround(UUID customerId, UUID soId, java.time.LocalDate orderDate) {
-        Account a = accounts.findByPartyTypeAndPartyId("CUSTOMER", customerId).orElse(null);
+        return customerBalanceAround(customerId, soId, orderDate, List.of("SALES_DELIVERY", "SALES_INVOICE"));
+    }
+
+    /** Same as {@link #customerBalanceAround(UUID, UUID, java.time.LocalDate)}, for a document posted
+     *  under different source types (e.g. a receipt's own {@code RECEIPT}/{@code PAYMENT} journal). */
+    public java.math.BigDecimal[] customerBalanceAround(UUID customerId, UUID sourceId, java.time.LocalDate orderDate,
+                                                         List<String> sourceTypes) {
+        return partyBalanceAround("CUSTOMER", customerId, sourceId, orderDate, sourceTypes);
+    }
+
+    /** Same idea as {@link #customerBalanceAround(UUID, UUID, java.time.LocalDate, List)}, for a supplier's
+     *  payable (e.g. a payment's own {@code RECEIPT}/{@code PAYMENT} journal). */
+    public java.math.BigDecimal[] supplierBalanceAround(UUID supplierId, UUID sourceId, java.time.LocalDate orderDate,
+                                                         List<String> sourceTypes) {
+        return partyBalanceAround("SUPPLIER", supplierId, sourceId, orderDate, sourceTypes);
+    }
+
+    private java.math.BigDecimal[] partyBalanceAround(String partyType, UUID partyId, UUID sourceId, java.time.LocalDate orderDate,
+                                                        List<String> sourceTypes) {
+        Account a = accounts.findByPartyTypeAndPartyId(partyType, partyId).orElse(null);
         java.math.BigDecimal zero = java.math.BigDecimal.ZERO;
         if (a == null) return new java.math.BigDecimal[]{zero, zero};
         FinancialYear fy = (orderDate == null ? java.util.Optional.<FinancialYear>empty()
@@ -106,7 +125,7 @@ public class LedgerService {
 
         Map<String, Object> posted = jdbc.queryForMap(
             "select min(created_at) as first_at, max(created_at) as last_at from journal_entry "
-          + "where source_id = ? and source_type in ('SALES_DELIVERY','SALES_INVOICE')", soId);
+          + "where source_id = ? and source_type in (" + sourceTypes.stream().map(t -> "'" + t + "'").collect(java.util.stream.Collectors.joining(",")) + ")", sourceId);
         Object first = posted.get("first_at"), last = posted.get("last_at");
 
         String sql = """

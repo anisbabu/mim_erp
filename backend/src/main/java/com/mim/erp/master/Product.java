@@ -34,6 +34,7 @@ public class Product {
     private String fullName;
     private String comments;
     private boolean active = true;
+    @Column(name = "is_service") private boolean service;   // labor/service item: no stock, no FIFO, no inventory GL legs
     @Column(name = "created_at", insertable = false, updatable = false)
     private java.time.OffsetDateTime createdAt;
 }

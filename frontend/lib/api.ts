@@ -219,7 +219,7 @@ export type UnbilledGrn = {
   to_bill: number; po_id: string; po_no: string;
   supplier_id: string; supplier_code: string; supplier_name: string; supplier_name_bn?: string;
 };
-export type PurchaseOrder = { id: string; poNo: string; supplierId: string; status: string; orderDate: string; note?: string };
+export type PurchaseOrder = { id: string; poNo: string; supplierId: string; status: string; orderDate: string; note?: string; createdAt?: string };
 export type SalesOrder = { id: string; soNo: string; customerId: string; shopId: string; workflow: string; status: string; orderDate: string };
 export type DeliveryChallan = { id: string; dcNo: string; customerId: string; warehouseId: string; status: string; challanDate: string; collectedAt?: string | null; discountSale?: boolean };
 export type ChallanLineView = { dcLineId: string; dcNo: string; productId: string; productName: string; warehouseId?: string; qty: number; unitPrice: number; unitCost: number; discountAmt: number; priceLower?: number; priceUpper?: number };
@@ -434,6 +434,7 @@ export const endpoints = {
   allPos:      () => api.get<PurchaseOrder[]>("/api/purchase/orders"),
   openPos:     () => api.get<PurchaseOrder[]>("/api/purchase/orders/open"),
   poProgress:  () => api.get<PoProgress[]>("/api/purchase/orders/progress"),
+  poLastPrices: () => api.get<Record<string, number>>("/api/purchase/orders/last-prices"),
   poDetails:   (poId: string) => api.get<PoDetails>(`/api/purchase/orders/${poId}`),
   receiveView: (poId: string) => api.get<PoView>(`/api/purchase/orders/${poId}/receive-view`),
   receive:     (poId: string, b: unknown) => api.post(`/api/purchase/orders/${poId}/receive`, b),

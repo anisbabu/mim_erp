@@ -297,7 +297,7 @@ final class StatementPdf {
             t.addCell(lab);
             t.addCell(cell(k, money(gl.get("totalDebit")), true, Element.ALIGN_RIGHT, w[3], 0, 0.8f, 2f, 0));
             t.addCell(cell(k, money(gl.get("totalCredit")), true, Element.ALIGN_RIGHT, w[4], 0, 0.8f, 2f, 0));
-            t.addCell(cell(k, drCr(gl.get("closingBalance")), true, Element.ALIGN_RIGHT, w[5], 0, 0.8f, 2f, 0));
+            t.addCell(cell(k, closingBalanceText(gl, bn), true, Element.ALIGN_RIGHT, w[5], 0, 0.8f, 2f, 0));
             x.doc.add(t);
             return x.close();
         } catch (Exception e) {
@@ -310,6 +310,16 @@ final class StatementPdf {
         BigDecimal v = o instanceof BigDecimal b ? b : new BigDecimal(String.valueOf(o));
         if (v.abs().compareTo(new BigDecimal("0.005")) < 0) return "-";
         return MONEY.format(v.abs()) + (v.signum() > 0 ? " Dr" : " Cr");
+    }
+
+    /** The ledger's closing balance, called out as fully settled (not a bare "-") when it nets to zero
+     *  after real activity (both a party's party-statement and the plain general ledger use this). */
+    private static String closingBalanceText(Map<String, Object> gl, boolean bn) {
+        BigDecimal closing = gl.get("closingBalance") instanceof BigDecimal b ? b : new BigDecimal(String.valueOf(gl.get("closingBalance")));
+        BigDecimal debit = gl.get("totalDebit") instanceof BigDecimal b ? b : new BigDecimal(String.valueOf(gl.get("totalDebit")));
+        BigDecimal credit = gl.get("totalCredit") instanceof BigDecimal b ? b : new BigDecimal(String.valueOf(gl.get("totalCredit")));
+        boolean settled = closing.abs().compareTo(new BigDecimal("0.005")) < 0 && (debit.signum() > 0 || credit.signum() > 0);
+        return settled ? "0.00  " + (bn ? "সম্পূর্ণ পরিশোধিত" : "Fully paid") : drCr(gl.get("closingBalance"));
     }
 
     // ------------------------------------------------------------------ receivables / payables aging (landscape)

@@ -61,6 +61,10 @@ public class PurchaseController {
     @GetMapping("/orders")
     public List<PurchaseOrder> allOrders() { return service.allOrders(); }
 
+    /** Every product's unit price on its most recent PO line, for the new-PO form to default to. */
+    @GetMapping("/orders/last-prices")
+    public java.util.Map<UUID, java.math.BigDecimal> lastPrices() { return service.lastPrices(); }
+
     /** Receipt, bill and payment status of every PO (merged into the PO list). */
     @GetMapping("/orders/progress")
     public java.util.Collection<java.util.Map<String, Object>> progress() { return service.progress(); }

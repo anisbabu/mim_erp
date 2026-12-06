@@ -15,14 +15,18 @@ const EMPTY: Partial<Employee> = {
 
 const DESIGNATIONS = [
   "Owner / Proprietor", "Managing Director (MD)", "Director (Operations)", "General Manager (GM)",
-  "Manager (Accounts)", "Manager (Sales)", "Manager (Store/Inventory)", "Manager", "Assistant Manager",
-  "Accountant", "Cashier", "Salesperson", "Marketing Officer", "Purchase Officer", "Office Assistant",
-  "Computer Operator", "Store Incharge", "Store Assistant Incharge", "Delivery Supervisor", "Driver",
+  "Manager (Sales)", "Manager (Accounts)", "Manager (Finance)", "Manager (Store)", "Manager (Store/Inventory)", "Manager",
+  "Deputy Manager (Sales)", "Deputy Manager (Accounts)",
+  "Assistant Manager (Sales)", "Assistant Manager (Store)", "Assistant Manager",
+  "Marketing Manager (Sales)", "Marketing Officer (Sales)", "Marketing Officer",
+  "Officer (Sales)", "Assistant Officer (Sales)", "Executive Officer (Accounts)", "Accounts Assistant",
+  "Accountant", "Cashier", "Salesperson", "Purchase Officer", "Office Assistant", "Computer Operator",
+  "Store Incharge", "Store Assistant Incharge", "Store Assistant", "Delivery Supervisor", "Driver",
   "Labourer (Loader/Unloader)", "Security Guard", "Office Peon / Cleaner",
 ];
 
 export default function EmployeesPage() {
-  const { t, dn } = useI18n();
+  const { t, dn, dnBoth, lang } = useI18n();
   const [rows, setRows] = useState<Employee[]>([]);
   const [shops, setShops] = useState<Shop[]>([]);
   const [f, setF] = useState<Partial<Employee>>({ ...EMPTY });
@@ -36,18 +40,18 @@ export default function EmployeesPage() {
   function reset() { setF({ ...EMPTY }); setEditId(null); }
 
   const shopOpts: Option[] = useMemo(
-    () => shops.map((s) => ({ value: s.id, label: dn(s), sublabel: s.code })), [shops, dn]);
+    () => shops.map((s) => ({ value: s.id, label: dn(s), sublabel: s.code, keywords: dnBoth(s) })), [shops, dn, dnBoth]);
   const shopName = (id?: string) => { const s = shops.find((x) => x.id === id); return s ? dn(s) : "—"; };
   const designationOpts: Option[] = useMemo(
-    () => DESIGNATIONS.map((d) => ({ value: d, label: t(d) })), [t]);
+    () => DESIGNATIONS.map((d) => ({ value: d, label: t(d), keywords: `${DICT[d]?.en ?? d} ${DICT[d]?.bn ?? ""}` })), [t]);
 
   const num = (v: any) => Number(v) || 0;
-  const isMarketing = (f.designation ?? "").trim().toLowerCase() === "marketing officer";
+  const isMarketing = (f.designation ?? "").trim().toLowerCase().startsWith("marketing officer");
   const gross = num(f.basicSalary) + num(f.dailyConveyance) + (isMarketing ? num(f.transport) : 0);
 
   async function save() {
     setMsg(null);
-    if (!f.code || !f.name) { setMsg({ kind: "err", text: "Code and name are required." }); return; }
+    if (!f.code || !f.name) { setMsg({ kind: "err", text: t("Code and name are required.") }); return; }
     const body: Partial<Employee> = {
       ...f,
       basicSalary: num(f.basicSalary), dailyConveyance: num(f.dailyConveyance),
@@ -66,13 +70,15 @@ export default function EmployeesPage() {
   }
   function edit(e: Employee) { setF({ ...e }); setEditId(e.id); window.scrollTo({ top: 0, behavior: "smooth" }); }
   async function downloadPdf(id: string) {
-    try { window.open(URL.createObjectURL(await endpoints.employeePdf(id, "en")), "_blank"); }
+    try { window.open(URL.createObjectURL(await endpoints.employeePdf(id, lang)), "_blank"); }
     catch (e: any) { setMsg({ kind: "err", text: e.message }); }
   }
 
   const filtered = useMemo(() => {
     const s = q.trim().toLowerCase();
-    const byStatus = status === "ALL" ? rows : rows.filter((r) => r.active === (status === "ACTIVE"));
+    const byStatus = status === "ALL"
+      ? [...rows].sort((a, b) => Number(a.active === b.active ? 0 : a.active ? -1 : 1))
+      : rows.filter((r) => r.active === (status === "ACTIVE"));
     if (!s) return byStatus;
     return byStatus.filter((r) => [r.code, r.name, r.nameBn, r.designation, r.mobile]
       .filter(Boolean).some((v) => v!.toLowerCase().includes(s)));
@@ -202,8 +208,8 @@ export default function EmployeesPage() {
                   {e.active ? t("Active") : t("Inactive")}</span></td>
                 <td className="text-right whitespace-nowrap">
                   <button className="btn-icon mr-1" title={t("Download PDF")} onClick={() => downloadPdf(e.id)}><FileText size={14} /></button>
-                  <button className="btn-icon btn-icon-edit mr-1" title="Edit" onClick={() => edit(e)}><EditIcon /></button>
-                  <button className="btn-icon btn-icon-del" title="Delete" onClick={() => remove(e.id)}><TrashIcon /></button>
+                  <button className="btn-icon btn-icon-edit mr-1" title={t("Edit")} onClick={() => edit(e)}><EditIcon /></button>
+                  <button className="btn-icon btn-icon-del" title={t("Delete")} onClick={() => remove(e.id)}><TrashIcon /></button>
                 </td>
               </tr>
             ))}

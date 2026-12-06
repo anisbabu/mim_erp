@@ -61,9 +61,7 @@ public class CashService {
         boolean bank = "BANK".equals(r.method());
         if (bank && (r.bankAccountNo() == null || r.bankAccountNo().isBlank()))
             throw new ApiException("Bank account number is required for bank payments");
-        String account = !bank ? "1000"
-            : r.cashAccount() != null && !r.cashAccount().isBlank() ? bankLedger(r.cashAccount().trim())
-            : accounts.findFirstByDefaultDepositTrue().map(Account::getCode).orElse("1010");
+        String account = resolveAccount(r.method(), r.cashAccount());
         LocalDate date = r.date() == null ? LocalDate.now() : r.date();
         if (date.isAfter(LocalDate.now())) throw new ApiException("A voucher can't be dated in the future");
         Payment p = post(r.direction(), r.partyType(), r.partyId(), date, r.amount(), r.discount(), r.method(),
@@ -76,6 +74,14 @@ public class CashService {
             bills.allocate(journal, r.allocations());
         }
         return p;
+    }
+
+    /** Cash -> 1000. Bank with a chosen ledger -> that ledger. Bank with none chosen -> the default
+     *  deposit bank, else 1010. Shared by receipts/payments (above) and point-of-sale (SalesService). */
+    public String resolveAccount(String method, String ledgerCode) {
+        if (!"BANK".equals(method)) return "1000";
+        if (ledgerCode != null && !ledgerCode.isBlank()) return bankLedger(ledgerCode.trim());
+        return accounts.findFirstByDefaultDepositTrue().map(Account::getCode).orElse("1010");
     }
 
     private String bankLedger(String code) {
@@ -141,7 +147,21 @@ public class CashService {
         }
         Object balance = bills.openItems((String) v.get("party_type"), (UUID) v.get("party_id")).get("balance");
         boolean customerReceipt = "IN".equals(v.get("direction")) && "CUSTOMER".equals(v.get("party_type"));
-        return customerReceipt
+        boolean supplierPayment = "OUT".equals(v.get("direction")) && "SUPPLIER".equals(v.get("party_type"));
+        boolean branded = customerReceipt || supplierPayment;
+        if (branded) {
+            // the party's balance just before/after this voucher's own posting — same "balance as it
+            // stood then" idea as the sales invoice's running-balance box — not today's live balance,
+            // which could have moved since if other receipts/payments posted after this one
+            Object pd = v.get("payment_date");
+            LocalDate paymentDate = pd instanceof java.sql.Date d ? d.toLocalDate() : pd instanceof LocalDate l ? l : null;
+            BigDecimal[] bal = customerReceipt
+                ? ledgers.customerBalanceAround((UUID) v.get("party_id"), paymentId, paymentDate, List.of("RECEIPT", "PAYMENT"))
+                : ledgers.supplierBalanceAround((UUID) v.get("party_id"), paymentId, paymentDate, List.of("RECEIPT", "PAYMENT"));
+            v.put("balance_before", bal[0]);
+            v.put("balance_after", bal[1]);
+        }
+        return branded
             ? MoneyReceiptPdf.render(v, allocs, (BigDecimal) balance, bn)
             : VoucherPdf.render(v, allocs, (BigDecimal) balance, bn);
     }

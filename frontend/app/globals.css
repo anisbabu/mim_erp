@@ -60,6 +60,13 @@
   --st-soon-bg:        #fffbeb;  --st-soon-fg:     #a16207;  --st-soon-bd:    #fcd34d;
   --st-later-bg:       #f0fdfa;  --st-later-fg:    #0f766e;  --st-later-bd:   #99f6e4;
 }
+
+/* Bangla (SolaimanLipi) reads thinner/smaller than Latin (Inter) at the same size and weight —
+   bump both whenever Bangla is the active UI language so it's as legible as the English UI. */
+html[lang="bn"] { font-size: 112%; }
+html[lang="bn"] body,
+html[lang="bn"] body * { font-weight: 700; }
+
 html.dark {
   --st-pending-bg:     #0c4a6e;  --st-pending-fg:  #bae6fd;
   --st-hold-bg:        #4c1d95;  --st-hold-fg:     #ddd6fe;
@@ -304,7 +311,7 @@ html.dark {
   /* ── Tables ─────────────────────────────────────────────────────────────── */
   .tbl { @apply w-full border-collapse; font-size: 13px; }
   .tbl th {
-    @apply font-semibold px-3 py-2 border-b whitespace-nowrap text-[13px];
+    @apply font-semibold px-1 py-2 border-b whitespace-nowrap text-[13px];
     text-align: center;
     color: var(--text);
     border-color: var(--border);
@@ -312,14 +319,14 @@ html.dark {
     vertical-align: middle;
   }
   .tbl td {
-    @apply px-3 py-1.5 border-b align-middle;
+    @apply px-1 py-1.5 border-b align-middle;
     border-color: var(--border-soft);
     color: var(--text);
   }
   .tbl tbody tr { transition: background-color 80ms ease; }
   .tbl tbody tr:hover { background: var(--tbl-tr-hover); }
   .tbl tfoot td {
-    @apply py-1.5 px-3;
+    @apply py-1.5 px-1;
     border-top: 1px solid var(--border);
     background: var(--tbl-tfoot-bg);
     color: var(--text);

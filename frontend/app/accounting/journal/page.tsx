@@ -15,7 +15,7 @@ import { BookOpen } from "lucide-react";
 type Line = { accountId: string; debit: string; credit: string };
 
 export default function JournalPage() {
-  const { t, lang } = useI18n();
+  const { t, lang, dnBoth } = useI18n();
   const [ledgers, setLedgers] = useState<LedgerRow[]>([]);
   const [register, setRegister] = useState<JournalEntryView[]>([]);
   const [entryDate, setEntryDate] = useState(today());
@@ -45,8 +45,8 @@ export default function JournalPage() {
   }
 
   const ledgerOpts: Option[] = useMemo(
-    () => ledgers.map((l) => ({ value: l.id, label: `${l.code} · ${lang === "bn" && l.name_bn ? l.name_bn : l.name}`, sublabel: l.type })),
-    [ledgers, lang]);
+    () => ledgers.map((l) => ({ value: l.id, label: `${l.code} · ${lang === "bn" && l.name_bn ? l.name_bn : l.name}`, sublabel: l.type, keywords: dnBoth(l) })),
+    [ledgers, lang, dnBoth]);
 
   const update = (i: number, patch: Partial<Line>) =>
     setLines((ls) => ls.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));

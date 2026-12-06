@@ -9,6 +9,7 @@ import { savePdf } from "@/components/reports/ReportKit";
 import { useAuth } from "@/lib/auth";
 import { endpoints, fmtDate, type Customer, type DemoInvoiceRow, type Product, type UserView } from "@/lib/api";
 import TopMessage from "@/components/TopMessage";
+import { productKeywords } from "@/lib/productSearch";
 import { History, Printer, UserRound } from "lucide-react";
 
 type Row = { pid: string; custom: boolean; name: string; unit: string; qty: string; price: string; disc: string };
@@ -16,7 +17,7 @@ const blank = (): Row => ({ pid: "", custom: false, name: "", unit: "", qty: "1"
 const money = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export default function DemoInvoicePage() {
-  const { t, dn, lang } = useI18n();
+  const { t, dn, dnBoth, lang } = useI18n();
   const { user } = useAuth();
   const router = useRouter();
   const [people, setPeople] = useState<UserView[]>([]);
@@ -48,7 +49,7 @@ export default function DemoInvoicePage() {
   }, []);
 
   const custOpts: Option[] = useMemo(
-    () => customers.map((c) => ({ value: c.id, label: dn(c), sublabel: c.code })), [customers, dn]);
+    () => customers.map((c) => ({ value: c.id, label: dn(c), sublabel: c.code, keywords: dnBoth(c) })), [customers, dn, dnBoth]);
   const peopleOpts: Option[] = useMemo(
     () => people.map((p) => ({ value: p.id, label: p.fullName || p.username })), [people]);
   // default the seller to whoever is signed in; still changeable
@@ -68,6 +69,7 @@ export default function DemoInvoicePage() {
     () => products.filter((p) => p.active !== false).map((p) => ({
       value: p.id, label: productLabel(p),
       sublabel: [p.sku, p.unit, p.priceLower != null && p.priceUpper != null ? `${p.priceLower}–${p.priceUpper}` : ""].filter(Boolean).join(" · "),
+      keywords: productKeywords(p),
     })), [products, lang]);
   const productById = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
 

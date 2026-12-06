@@ -4,18 +4,20 @@ import DateInput from "@/components/DateInput";
 
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { endpoints, fmtDate, type PoView, type Warehouse, type Product, type ReceiptView, type PurchaseOrder } from "@/lib/api";
+import { endpoints, fmtDate, type PoView, type Warehouse, type Product, type ReceiptView, type PurchaseOrder, type Supplier } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { ReceiveIcon } from "@/components/Icons";
 import SearchSelect, { type Option } from "@/components/SearchSelect";
+import { productKeywords } from "@/lib/productSearch";
 import TopMessage from "@/components/TopMessage";
 import { useStepCheck, type Problem } from "@/lib/useStepCheck";
 import { History, ReceiptText } from "lucide-react";
 
 export default function ReceivePage() {
-  const { t, dn } = useI18n();
+  const { t, dn, dnBoth } = useI18n();
   const searchParams = useSearchParams();
   const [allPosList, setAllPosList] = useState<PurchaseOrder[]>([]);
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [poId, setPoId] = useState(searchParams.get("poId") ?? "");
@@ -32,14 +34,21 @@ export default function ReceivePage() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    endpoints.allPos().then(setAllPosList).catch(() => {});
+    endpoints.allPos()
+      .then((r) => setAllPosList([...r].sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? "") || b.poNo.localeCompare(a.poNo))))
+      .catch(() => {});
     endpoints.warehouses().then(setWarehouses).catch(() => {});
     endpoints.products().then(setProducts).catch(() => {});
+    endpoints.suppliers().then(setSuppliers).catch(() => {});
   }, []);
 
+  const supplierById = useMemo(() => Object.fromEntries(suppliers.map((s) => [s.id, s])), [suppliers]);
   const productOpts: Option[] = useMemo(
-    () => products.map((p) => ({ value: p.id, label: p.fullName || (dn(p) + (p.thicknessMm ? ` (${p.thicknessMm}mm)` : "")), sublabel: p.sku })),
-    [products, dn]);
+    () => products.map((p) => ({
+      value: p.id, label: p.fullName || (dn(p) + (p.thicknessMm ? ` (${p.thicknessMm}mm)` : "")), sublabel: p.sku,
+      keywords: productKeywords(p, p.supplierId ? supplierById[p.supplierId] : undefined),
+    })),
+    [products, dn, supplierById]);
 
   function seed(v: PoView) {
     const sq: Record<string, string> = {}, sp: Record<string, string> = {}, sr: Record<string, boolean> = {}, pr: Record<string, string> = {};
@@ -110,7 +119,9 @@ export default function ReceivePage() {
         : t("Goods received. Stock created and PO balance updated. Enter the supplier bill in Accounting when it arrives.") });
       const v = await endpoints.receiveView(poId); setPo(v); seed(v);
       endpoints.receipts(poId).then(setHistory);
-      endpoints.allPos().then(setAllPosList).catch(() => {});
+      endpoints.allPos()
+        .then((r) => setAllPosList([...r].sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? "") || b.poNo.localeCompare(a.poNo))))
+        .catch(() => {});
     } catch (e: any) { setMsg({ kind: "err", text: e.message }); } finally { setBusy(false); }
   }
 
@@ -125,7 +136,10 @@ export default function ReceivePage() {
       <div className="form-grid cols-2 mb-6">
         <div className="field"><label>{t("Purchase orders")}</label>
           <SearchSelect
-            options={allPosList.map((p) => ({ value: p.id, label: p.poNo, sublabel: p.status }))}
+            options={allPosList.map((p) => {
+              const sup = supplierById[p.supplierId];
+              return { value: p.id, label: sup ? `${p.poNo} · ${dn(sup)}` : p.poNo, sublabel: p.status, keywords: dnBoth(sup) };
+            })}
             value={poId}
             onChange={setPoId}
             placeholder={t("Search…")}

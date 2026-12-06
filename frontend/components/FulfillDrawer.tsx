@@ -17,10 +17,19 @@ function onlyStocked(stock: WarehouseStock[] | undefined): WarehouseStock | null
   return stocked.length === 1 ? stocked[0] : null;
 }
 
-/** Take Now up to the full balance, capped by whatever a single stocked warehouse actually has. */
+/**
+ * Take Now defaults to the full ordered balance. With exactly one stocked warehouse it's picked
+ * automatically and the qty is capped by what's actually on hand there; with more than one (or
+ * none yet stocked) the warehouse is left for the user to choose, but the qty field still starts
+ * at the ordered balance rather than blank/zero.
+ */
 function maxDraft(l: SoLineView, stock: WarehouseStock[] | undefined): Draft {
+  // a Service line (e.g. Pasting) has no stock to cap against — full balance, warehouse picked by hand
+  if (l.service) return { warehouseId: "", qty: String(l.qtyPending) };
   const only = onlyStocked(stock);
-  return only ? { warehouseId: only.warehouseId, qty: String(Math.min(l.qtyPending, only.qty)) } : { warehouseId: "", qty: "0" };
+  return only
+    ? { warehouseId: only.warehouseId, qty: String(Math.min(l.qtyPending, only.qty)) }
+    : { warehouseId: "", qty: String(l.qtyPending) };
 }
 
 /**
@@ -72,6 +81,14 @@ export default function FulfillDrawer({ open, soId, soNo, customerName, warehous
       for (const l of pending) {
         const stock = stockByProduct[l.productId] ?? [];
         const cur = next[l.id] ?? { warehouseId: "", qty: "0" };
+        if (l.service) {
+          // no stock to cap against; auto-pick only when there's exactly one warehouse to choose from
+          const only = Object.keys(warehouseById).length === 1 ? Object.keys(warehouseById)[0] : "";
+          const warehouseId = cur.warehouseId || only;
+          if (!warehouseId) continue;
+          next[l.id] = { warehouseId, qty: String(l.qtyPending) };
+          continue;
+        }
         const warehouseId = cur.warehouseId || onlyStocked(stock)?.warehouseId || "";
         if (!warehouseId) continue; // ambiguous — leave for manual pick
         const onHand = stock.find((s) => s.warehouseId === warehouseId)?.qty ?? 0;
@@ -82,6 +99,7 @@ export default function FulfillDrawer({ open, soId, soNo, customerName, warehous
   }
 
   // first thing missing, in line order: warehouse, then qty vs balance, then qty vs stock on hand
+  // (a Service line has no stock to check — only warehouse-picked and qty-vs-balance apply)
   let problem: Problem = null;
   let anyTake = false;
   for (const l of pending) {
@@ -91,6 +109,7 @@ export default function FulfillDrawer({ open, soId, soNo, customerName, warehous
     anyTake = true;
     if (!d.warehouseId) { problem = { key: `wh-${l.id}`, text: `${l.productName}: ${t("Select the warehouse.")}` }; break; }
     if (take > l.qtyPending) { problem = { key: `qty-${l.id}`, text: `${l.productName}: ${t("Take Now is more than the balance")}` }; break; }
+    if (l.service) continue;
     const onHand = (stockByProduct[l.productId] ?? []).find((s) => s.warehouseId === d.warehouseId)?.qty ?? 0;
     if (take > onHand) { problem = { key: `qty-${l.id}`, text: `${l.productName}: ${t("More than the stock on hand.")}` }; break; }
   }
@@ -153,7 +172,15 @@ export default function FulfillDrawer({ open, soId, soNo, customerName, warehous
                 {t("Ordered")} {l.qty} · {t("Delivered")} {l.qty - l.qtyPending} · {t("Balance")} {l.qtyPending}
               </div>
               <div className="flex items-end gap-2 mt-2">
-                {stocked.length > 1 ? (
+                {l.service ? (
+                  <select className={`inp text-[12px] ${check.bad(`wh-${l.id}`)}`} value={draft.warehouseId}
+                          onChange={(e) => set(l.id, { warehouseId: e.target.value })}>
+                    <option value="">{t("Select warehouse…")}</option>
+                    {Object.entries(warehouseById).map(([id, w]) => (
+                      <option key={id} value={id}>{dn(w)}</option>
+                    ))}
+                  </select>
+                ) : stocked.length > 1 ? (
                   <select className={`inp text-[12px] ${check.bad(`wh-${l.id}`)}`} value={draft.warehouseId}
                           onChange={(e) => set(l.id, { warehouseId: e.target.value })}>
                     <option value="">{t("Select warehouse…")}</option>
@@ -169,7 +196,7 @@ export default function FulfillDrawer({ open, soId, soNo, customerName, warehous
                   <span className="text-[12px]" style={{ color: "#9a2b22" }}>{t("still no stock")}</span>
                 )}
                 <input className={`inp text-right tabular-nums ${check.bad(`qty-${l.id}`)}`} style={{ width: 70, marginLeft: "auto" }}
-                       type="number" min={0} disabled={!stocked.length}
+                       type="number" min={0} disabled={!l.service && !stocked.length}
                        value={draft.qty} onFocus={(e) => e.target.select()}
                        onChange={(e) => set(l.id, { qty: e.target.value })} />
               </div>

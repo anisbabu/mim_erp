@@ -26,4 +26,15 @@ public class DcLine {
     private BigDecimal discountAmt = java.math.BigDecimal.ZERO;  // flat line discount amount
     private BigDecimal vatRate = java.math.BigDecimal.ZERO;      // VAT % inside the price, captured at sale
     private String priceOverrideBy;    // audit: who authorised out-of-band price (null when in band)
+
+    // Master/Detail grouping: lines sharing groupNo belong to one customer-visible Master row
+    // (e.g. "Board + HPL"); null = standalone line, today's behavior.
+    @Column(name = "group_no") private Integer groupNo;
+    @Column(name = "group_name") private String groupName;
+    @Column(name = "group_name_bn") private String groupNameBn;
+    @Column(name = "group_qty") private BigDecimal groupQty;
+
+    // Service line only (e.g. Pasting): the outside vendor unitCost is actually owed to — null for a
+    // stocked line, where cost is the FIFO layer and owed to nobody in particular.
+    @Column(name = "service_supplier_id") private UUID serviceSupplierId;
 }

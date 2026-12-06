@@ -69,7 +69,7 @@ final class SalesReturnPdf {
             PdfPTable t = new PdfPTable(ratio);
             t.setWidthPercentage(100);
             t.setSpacingBefore(6);
-            String[] heads = bn ? new String[]{"পণ্য", "পরিমাণ", "একক দাম", "টাকা"} : new String[]{"Product", "Qty", "Unit price", "Amount"};
+            String[] heads = bn ? new String[]{"পণ্য", "পরিমাণ", "রেট", "টাকা"} : new String[]{"Product", "Qty", "Unit price", "Amount"};
             for (int i = 0; i < 4; i++) {
                 PdfPCell c = k.cell(heads[i], true, 8, Color.BLACK, i == 0 ? Element.ALIGN_LEFT : Element.ALIGN_RIGHT, w[i], 3);
                 c.setBackgroundColor(PdfKit.TINT);

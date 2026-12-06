@@ -6,14 +6,23 @@ import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import SearchSelect, { type Option } from "@/components/SearchSelect";
 import { TrashIcon } from "@/components/Icons";
+import { productKeywords } from "@/lib/productSearch";
 import TopMessage from "@/components/TopMessage";
 import { useStepCheck, type Problem } from "@/lib/useStepCheck";
 
-type Line = { productId: string; warehouseId: string; qty: string; unitPrice: string };
+type Line = { productId: string; warehouseId: string; qty: string; unitPrice: string; discount: string };
+
+/** discount is a % of the line's gross (qty × unit price) — the flat amount the backend expects. */
+function lineDiscountAmt(l: Line): number {
+  const gross = Number(l.qty) * Number(l.unitPrice) || 0;
+  const pct = Number(l.discount) || 0;
+  return gross * pct / 100;
+}
 
 export default function ChallanPage() {
   const { user, activeShopId } = useAuth();
-  const { t, lang, dn } = useI18n();
+  const { t, lang, dn, dnBoth } = useI18n();
+  const [mode, setMode] = useState<"normal" | "discount">("normal");
   const [products, setProducts]     = useState<Product[]>([]);
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [shops, setShops]           = useState<Shop[]>([]);
@@ -23,10 +32,9 @@ export default function ChallanPage() {
   const [customerId, setCustomerId]     = useState("");
   const [salespersonId, setSalespersonId] = useState("");
   const [localShopId, setLocalShopId]   = useState("");
-  const [lines, setLines] = useState<Line[]>([{ productId: "", warehouseId: "", qty: "", unitPrice: "" }]);
+  const [lines, setLines] = useState<Line[]>([{ productId: "", warehouseId: "", qty: "", unitPrice: "", discount: "" }]);
   const [msg, setMsg]   = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [overrideBy, setOverrideBy] = useState("");
   const [stockPanel, setStockPanel]       = useState<WarehouseStock[]>([]);
   const [panelProductId, setPanelProductId] = useState("");
   const [panelLineIndex, setPanelLineIndex] = useState<number | null>(null);
@@ -60,12 +68,15 @@ export default function ChallanPage() {
       const supplierName = p.supplierId && supplierById[p.supplierId] ? dn(supplierById[p.supplierId]) : undefined;
       const thickness = p.thicknessLabel ?? (p.thicknessMm != null ? `${p.thicknessMm}mm` : undefined);
       const sub = [p.sku, supplierName, thickness].filter(Boolean).join(" · ");
-      return { value: p.id, label: lang === "bn" && p.nameBn ? p.nameBn : p.fullName || p.name, sublabel: sub };
+      return {
+        value: p.id, label: lang === "bn" && p.nameBn ? p.nameBn : p.fullName || p.name, sublabel: sub,
+        keywords: productKeywords(p, p.supplierId ? supplierById[p.supplierId] : undefined),
+      };
     }),
     [products, supplierById, lang]);
   const customerOpts: Option[] = useMemo(
-    () => customers.map((c) => ({ value: c.id, label: `${dn(c)} (${t(c.type)})`, sublabel: c.mobile })),
-    [customers, lang]);
+    () => customers.map((c) => ({ value: c.id, label: `${dn(c)} (${t(c.type)})`, sublabel: c.mobile, keywords: dnBoth(c) })),
+    [customers, lang, dn, dnBoth, t]);
   const needsSalesperson = user?.role !== "SALESPERSON";
   const salespersonOpts: Option[] = useMemo(
     () => salespeople.map((s) => ({ value: s.id, label: s.fullName || s.username })),
@@ -92,8 +103,13 @@ export default function ChallanPage() {
 
   const update = (i: number, patch: Partial<Line>) =>
     setLines((ls) => ls.map((l, idx) => idx === i ? { ...l, ...patch } : l));
-  const addLine    = () => setLines((ls) => [...ls, { productId: "", warehouseId: "", qty: "", unitPrice: "" }]);
+  const addLine    = () => setLines((ls) => [...ls, { productId: "", warehouseId: "", qty: "", unitPrice: "", discount: "" }]);
   const removeLine = (i: number) => setLines((ls) => ls.filter((_, idx) => idx !== i));
+
+  function selectMode(m: "normal" | "discount") {
+    setMode(m);
+    if (m === "normal") setLines((ls) => ls.map((l) => ({ ...l, discount: "" })));
+  }
 
   function bandStatus(l: Line): "out" | "ok" | "none" {
     if (!l.productId || !l.unitPrice) return "none";
@@ -105,7 +121,9 @@ export default function ChallanPage() {
     return "ok";
   }
 
-  const grandGross = lines.reduce((s, l) => s + Number(l.qty) * Number(l.unitPrice), 0);
+  const grandGross    = lines.reduce((s, l) => s + Number(l.qty) * Number(l.unitPrice), 0);
+  const grandDiscount = lines.reduce((s, l) => s + lineDiscountAmt(l), 0);
+  const grandNet      = grandGross - grandDiscount;
 
   const shopId = activeShopId || localShopId;
 
@@ -131,7 +149,10 @@ export default function ChallanPage() {
     if (check.stop()) return;
     const allocations = lines
       .filter((l) => l.productId && l.warehouseId && Number(l.qty) > 0)
-      .map((l) => ({ productId: l.productId, warehouseId: l.warehouseId, qty: Number(l.qty), unitPrice: Number(l.unitPrice), discountAmt: 0 }));
+      .map((l) => ({
+        productId: l.productId, warehouseId: l.warehouseId, qty: Number(l.qty), unitPrice: Number(l.unitPrice),
+        discountAmt: mode === "discount" ? lineDiscountAmt(l) : 0,
+      }));
     if (!allocations.length) { setMsg({ kind: "err", text: t("Add at least one line with product, warehouse and quantity.") }); return; }
 
     // A single delivery challan ships from one warehouse (DB constraint) — lines can
@@ -149,12 +170,14 @@ export default function ChallanPage() {
       for (const [warehouseId, allocs] of byWarehouse) {
         const dc: any = await endpoints.issueChallan({
           shopId, customerId, salespersonId: needsSalesperson ? salespersonId : null, warehouseId, allocations: allocs,
-          priceOverrideBy: overrideBy.trim() || "(not authorised)", discountBy: null,
+          priceOverrideBy: "(not authorised)",
+          discountBy: allocs.some((a) => a.discountAmt > 0) ? "MIM Enterprise" : null,
         });
         dcNos.push(dc.dcNo);
       }
-      setMsg({ kind: "ok", text: `${t(dcNos.length > 1 ? "Challans" : "Challan")} ${dcNos.join(", ")} ${t("issued.")}` });
-      setLines([{ productId: "", warehouseId: "", qty: "", unitPrice: "" }]);
+      const noun = mode === "discount" ? (dcNos.length > 1 ? "Discount sales" : "Discount sale") : (dcNos.length > 1 ? "Challans" : "Challan");
+      setMsg({ kind: "ok", text: `${t(noun)} ${dcNos.join(", ")} ${t("issued.")}` });
+      setLines([{ productId: "", warehouseId: "", qty: "", unitPrice: "", discount: "" }]);
     } catch (e: any) { setMsg({ kind: "err", text: e.message }); }
     finally { setBusy(false); }
   }
@@ -163,7 +186,23 @@ export default function ChallanPage() {
     <div>
       {/* Header row: title + stock panel */}
       <div className="flex items-start justify-between gap-4 mb-5">
-        <h1 className="page-title">{t("Challan")}</h1>
+        <div className="flex items-center gap-3 flex-wrap">
+          <h1 className="page-title">{t("Challan")}</h1>
+          <div role="tablist" aria-label="Sale mode"
+            className="flex items-center rounded-md overflow-hidden text-[12px] leading-none"
+            style={{ border: "1px solid var(--border)" }}>
+            {([["normal", "Normal Sales"], ["discount", "Discount Sales"]] as const).map(([m, label]) => (
+              <button key={m} type="button" role="tab" aria-selected={mode === m}
+                onClick={() => selectMode(m)}
+                className="px-2.5 py-1.5 font-medium transition-colors"
+                style={mode === m
+                  ? { background: "var(--brand)", color: "#fff" }
+                  : { color: "var(--muted)" }}>
+                {t(label)}
+              </button>
+            ))}
+          </div>
+        </div>
         {panelProductId && (
           <div className="card overflow-hidden" style={{ minWidth: 200 }}>
             <table className="w-full text-sm">
@@ -199,7 +238,7 @@ export default function ChallanPage() {
       </div>
 
       {/* Header fields */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 mb-5">
         {!activeShopId && (
           <div className={`field ${check.bad("shop")}`}>
             <label>{t("Shop")} <span className="req">*</span></label>
@@ -235,6 +274,8 @@ export default function ChallanPage() {
                 <th style={{ width: 150 }}>{t("Warehouse")}</th>
                 <th className="text-right" style={{ width: 100 }}>{t("Qty")}</th>
                 <th className="text-right" style={{ width: 130 }}>{t("Unit price")}</th>
+                {mode === "discount" && <th className="text-right" style={{ width: 110 }}>{t("Discount")} %</th>}
+                {mode === "discount" && <th className="text-right" style={{ width: 120 }}>{t("New Price")}</th>}
                 <th className="text-right" style={{ width: 130 }}>{t("Gross total")}</th>
                 <th style={{ width: 40 }}></th>
               </tr>
@@ -245,6 +286,8 @@ export default function ChallanPage() {
                 const band = bandStatus(l);
                 const hasBand = p && (p.priceLower != null || p.priceUpper != null);
                 const grossTotal = (Number(l.qty) * Number(l.unitPrice)) || 0;
+                const discountAmt = lineDiscountAmt(l);
+                const newPrice = Number(l.qty) > 0 ? Math.max(0, grossTotal - discountAmt) / Number(l.qty) : Number(l.unitPrice) || 0;
                 const lineStock = l.productId ? stockByProduct[l.productId] : undefined;
                 const qtyByWarehouse = Object.fromEntries((lineStock ?? []).map((s) => [s.warehouseId, s.qty]));
                 const stockedWarehouses = lineStock ? warehouses.filter((w) => qtyByWarehouse[w.id] > 0) : warehouses;
@@ -290,6 +333,20 @@ export default function ChallanPage() {
                         {band === "out" ? "✕" : ""}
                       </div>
                     </td>
+                    {mode === "discount" && (
+                      <td className="text-right align-top">
+                        <input className="inp text-right tabular-nums" style={{ width: 90, marginLeft: "auto" }}
+                          type="number" min={0} max={100} value={l.discount}
+                          onChange={(e) => update(i, { discount: e.target.value })} />
+                        <div className="h-4 mt-1" />
+                      </td>
+                    )}
+                    {mode === "discount" && (
+                      <td className="text-right tabular-nums align-top">
+                        {newPrice > 0 ? newPrice.toFixed(2) : ""}
+                        <div className="h-4 mt-1" />
+                      </td>
+                    )}
                     <td className="text-right tabular-nums font-medium align-top">
                       {grossTotal > 0 ? grossTotal.toFixed(2) : ""}
                     </td>
@@ -314,6 +371,8 @@ export default function ChallanPage() {
             const band = bandStatus(l);
             const hasBand = p && (p.priceLower != null || p.priceUpper != null);
             const grossTotal = (Number(l.qty) * Number(l.unitPrice)) || 0;
+            const discountAmt = lineDiscountAmt(l);
+            const newPrice = Number(l.qty) > 0 ? Math.max(0, grossTotal - discountAmt) / Number(l.qty) : Number(l.unitPrice) || 0;
             const lineStock = l.productId ? stockByProduct[l.productId] : undefined;
             const qtyByWarehouse = Object.fromEntries((lineStock ?? []).map((s) => [s.warehouseId, s.qty]));
             const stockedWarehouses = lineStock ? warehouses.filter((w) => qtyByWarehouse[w.id] > 0) : warehouses;
@@ -372,6 +431,21 @@ export default function ChallanPage() {
                     </div>
                   </div>
                 </div>
+                {mode === "discount" && (
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-xs muted block mb-1">{t("Discount")} %</label>
+                      <input className="inp text-right tabular-nums w-full" type="number" min={0} max={100}
+                        value={l.discount} onChange={(e) => update(i, { discount: e.target.value })} />
+                    </div>
+                    <div>
+                      <label className="text-xs muted block mb-1">{t("New Price")}</label>
+                      <div className="inp text-right tabular-nums font-medium bg-transparent border-transparent">
+                        {newPrice > 0 ? newPrice.toFixed(2) : "—"}
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             );
           })}
@@ -383,24 +457,31 @@ export default function ChallanPage() {
       </div>
 
       {grandGross > 0 && (
-        <div className="mb-4 flex justify-end">
+        <div className="mb-4 flex flex-col items-end gap-1">
           <div className="flex items-center gap-6">
             <span className="text-sm muted font-semibold">{t("Total")}</span>
             <span className="tabular-nums font-semibold text-lg">{grandGross.toFixed(2)}</span>
           </div>
+          {mode === "discount" && grandDiscount > 0 && (
+            <>
+              <div className="flex items-center gap-6">
+                <span className="text-sm muted">{t("Total discount")}</span>
+                <span className="tabular-nums" style={{ color: "#b3261e" }}>-{grandDiscount.toFixed(2)}</span>
+              </div>
+              <div className="flex items-center gap-6">
+                <span className="text-sm muted font-semibold">{t("Net total")}</span>
+                <span className="tabular-nums font-semibold text-lg">{grandNet.toFixed(2)}</span>
+              </div>
+            </>
+          )}
         </div>
       )}
 
-      <div className="mb-4">
-        <label className="text-xs muted">{t("Authoriser (required for out-of-band price or over-limit credit)")}</label>
-        <input className="inp mt-1" style={{ maxWidth: 320 }}
-          placeholder={t("Manager / authority name")}
-          value={overrideBy} onChange={(e) => setOverrideBy(e.target.value)} />
-      </div>
-
       <div className="flex flex-col sm:flex-row sm:items-center gap-3">
         <button className="btn w-full sm:w-auto shrink-0" onClick={submit} disabled={busy}>
-          {busy ? t("Issuing…") : t("Issue challan")}
+          {mode === "discount"
+            ? (busy ? t("Issuing discount sale…") : t("Issue discount sale"))
+            : (busy ? t("Issuing…") : t("Issue challan"))}
         </button>
         <TopMessage msg={check.msg ?? msg} />
       </div>

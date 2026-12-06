@@ -47,7 +47,9 @@ export default function NewSupplierBillPage() {
   const sname = (g: UnbilledGrn) => (lang === "bn" && g.supplier_name_bn ? g.supplier_name_bn : g.supplier_name);
   const supplierOpts: Option[] = useMemo(() => {
     const seen = new Map<string, Option>();
-    for (const g of grns) if (!seen.has(g.supplier_id)) seen.set(g.supplier_id, { value: g.supplier_id, label: sname(g), sublabel: g.supplier_code });
+    for (const g of grns) if (!seen.has(g.supplier_id))
+      seen.set(g.supplier_id, { value: g.supplier_id, label: sname(g), sublabel: g.supplier_code,
+        keywords: [g.supplier_name, g.supplier_name_bn].filter(Boolean).join(" ") });
     return Array.from(seen.values());
   }, [grns, lang]);   // eslint-disable-line react-hooks/exhaustive-deps
 

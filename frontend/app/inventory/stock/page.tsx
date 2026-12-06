@@ -38,7 +38,7 @@ type WarehouseRow = { warehouseId: string; qty: number; value: number };
 type SupplierRow  = { supplierId: string | null; productId: string; qty: number; value: number };
 
 export default function StockPage() {
-  const { t, lang, dn } = useI18n();
+  const { t, lang, dn, dnBoth } = useI18n();
   const [detail, setDetail]         = useState<DetailStockRow[]>([]);
   const [statusRows, setStatusRows] = useState<StockStatusRow[]>([]);
   const [summaryRows, setSummaryRows] = useState<StockSummaryRow[]>([]);
@@ -108,7 +108,7 @@ export default function StockPage() {
   }, [detail, suppliers, fProduct, fWarehouse, lang]);
   const warehouseOpts: Option[] = useMemo(() => {
     const ids = Array.from(new Set(inStock("w").map((r) => r.warehouseId)));
-    return [allOpt, ...ids.map((id) => ({ value: id, label: wName(id), sublabel: warehouses[id]?.code }))
+    return [allOpt, ...ids.map((id) => ({ value: id, label: wName(id), sublabel: warehouses[id]?.code, keywords: dnBoth(warehouses[id]) }))
       .sort((a, b) => a.label.localeCompare(b.label))];
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [detail, warehouses, fProduct, fSupplier, lang]);

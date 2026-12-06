@@ -308,6 +308,20 @@ public class PurchaseService {
     /** Newest POs first for the list view. */
     public List<PurchaseOrder> allOrders()  { return pos.findAllByOrderByStatusDescPoNoDesc(); }
 
+    /** Every product's unit price on its most recent purchase order line (free lines excluded), so a new
+     *  PO can default to what was last paid for it. */
+    public java.util.Map<UUID, java.math.BigDecimal> lastPrices() {
+        java.util.Map<UUID, java.math.BigDecimal> out = new java.util.LinkedHashMap<>();
+        for (java.util.Map<String, Object> r : jdbc.queryForList("""
+                select distinct on (l.product_id) l.product_id, l.unit_price
+                from po_line l join purchase_order po on po.id = l.po_id
+                where not l.free_product
+                order by l.product_id, po.order_date desc, po.created_at desc
+            """))
+            out.put((UUID) r.get("product_id"), (java.math.BigDecimal) r.get("unit_price"));
+        return out;
+    }
+
     /** Full details for the PO details page — header, supplier name, lines and totals. */
     @Transactional(readOnly = true)
     public PurchaseDtos.PoDetails viewDetails(UUID poId) {

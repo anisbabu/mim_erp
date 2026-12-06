@@ -96,7 +96,7 @@ class SalesPostingTest {
 
     private SalesDtos.OrderResult order(UUID customer, String mode, String transport, SalesDtos.Allocation... a) {
         return sales.createOrder(new SalesDtos.CreateOrderRequest(shop, customer, user, mode, List.of(a),
-            null, "test", "test", transport == null ? null : bd(transport), null, null));
+            null, "test", "test", transport == null ? null : bd(transport), null, null, null));
     }
 
     private void fulfil(UUID soId, String qty) {
@@ -166,7 +166,7 @@ class SalesPostingTest {
         jdbc.update("update customer set credit_limit = 1000 where id = ?", c);
         order(c, "CREDIT", null, later("8", "100", null));          // nothing delivered: 800 still owed on order
         assertThatThrownBy(() -> sales.createOrder(new SalesDtos.CreateOrderRequest(shop, c, user, "CREDIT",
-                List.of(later("3", "100", null)), null, "test", "test", null, null, null)))
+                List.of(later("3", "100", null)), null, "test", "test", null, null, null, null)))
             .isInstanceOf(ApiException.class).hasMessageContaining("Credit limit exceeded");
     }
 
@@ -210,7 +210,7 @@ class SalesPostingTest {
         assertThat(booked).isEqualByComparingTo("500");
         assertThat(ledgers.customerBalance(c)).isEqualByComparingTo("500");
 
-        var inv = sales.consolidate(new SalesDtos.ConsolidateRequest(c, "CASH", null, null, null, bd("20"), null));
+        var inv = sales.consolidate(new SalesDtos.ConsolidateRequest(c, "CASH", null, null, null, bd("20"), null, null));
         assertThat(revenue(inv.soId())).isEqualByComparingTo("520");
         assertThat(ledgers.customerBalance(c)).isEqualByComparingTo("0");
         Map<String, Object> open = bills.openItems("CUSTOMER", c);

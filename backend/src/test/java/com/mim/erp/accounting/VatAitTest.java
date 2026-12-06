@@ -113,7 +113,7 @@ class VatAitTest {
         var r = sales.createOrder(new SalesDtos.CreateOrderRequest(shop, c, user, "CREDIT", List.of(
                 new SalesDtos.Allocation(product15, warehouse, bd("1"), bd("115"), null),
                 new SalesDtos.Allocation(productDefault, warehouse, bd("1"), bd("105"), null)),
-            null, "t", "t", null, null, null));
+            null, "t", "t", null, null, null, null));
 
         assertThat(net("4000", "SALES_DELIVERY", r.soId())).isEqualByComparingTo("200");
         assertThat(net("2100", "SALES_DELIVERY", r.soId())).isEqualByComparingTo("20");   // 15 + 5

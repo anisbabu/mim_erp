@@ -11,15 +11,35 @@ public class SalesDtos {
      * Sales orders: `deliverQty` is the part the customer takes at order time (like a partial goods receipt on a
      * purchase order); the rest stays pending on the line and is delivered later from the orders screen.
      * deliverQty null = the whole qty when a warehouse is set; with no warehouse everything stays pending.
+     * groupNo/groupName/groupNameBn/groupQty tag this allocation as a Detail row of one customer-visible Master
+     * row (e.g. "Board + HPL"); null = standalone line, today's behavior.
+     * serviceCost/serviceSupplierId apply only to a Service product (e.g. Pasting): what's owed to the
+     * outside vendor who actually does the work, and which vendor — there's no FIFO layer to read a cost
+     * from later, so it's typed in at sale time and carried on the line until it's posted/delivered.
      */
     public record Allocation(UUID productId, UUID warehouseId, BigDecimal qty, BigDecimal unitPrice,
-                             BigDecimal discountAmt, BigDecimal deliverQty) {
+                             BigDecimal discountAmt, BigDecimal deliverQty,
+                             Integer groupNo, String groupName, String groupNameBn, BigDecimal groupQty,
+                             BigDecimal serviceCost, UUID serviceSupplierId) {
 
         @com.fasterxml.jackson.annotation.JsonCreator
         public Allocation {}
 
         public Allocation(UUID productId, UUID warehouseId, BigDecimal qty, BigDecimal unitPrice, BigDecimal discountAmt) {
-            this(productId, warehouseId, qty, unitPrice, discountAmt, null);
+            this(productId, warehouseId, qty, unitPrice, discountAmt, null, null, null, null, null, null, null);
+        }
+
+        public Allocation(UUID productId, UUID warehouseId, BigDecimal qty, BigDecimal unitPrice, BigDecimal discountAmt, BigDecimal deliverQty) {
+            this(productId, warehouseId, qty, unitPrice, discountAmt, deliverQty, null, null, null, null, null, null);
+        }
+
+        /** Same product/qty/discount as another allocation, carrying its group tag and service cost/vendor
+         *  forward (e.g. a partial take-now split, or rebuilding from a persisted SoLine on Fulfill). */
+        public Allocation(UUID productId, UUID warehouseId, BigDecimal qty, BigDecimal unitPrice, BigDecimal discountAmt,
+                          Integer groupNo, String groupName, String groupNameBn, BigDecimal groupQty,
+                          BigDecimal serviceCost, UUID serviceSupplierId) {
+            this(productId, warehouseId, qty, unitPrice, discountAmt, null, groupNo, groupName, groupNameBn, groupQty,
+                serviceCost, serviceSupplierId);
         }
 
         /** Quantity delivered at order time. */
@@ -31,14 +51,15 @@ public class SalesDtos {
 
     /** SO_FIRST: create order, then system splits into per-warehouse challans. */
     public record CreateOrderRequest(
-        UUID shopId, UUID customerId, UUID salespersonId, String paymentMode,   // CASH | CREDIT
+        UUID shopId, UUID customerId, UUID salespersonId, String paymentMode,   // CASH | BANK | CREDIT
         List<Allocation> allocations,
         String creditOverrideBy,                            // set when over limit, authorised
         String priceOverrideBy,                             // set when out-of-band price, authorised
         String discountBy,                                  // set when any line has a discount, authorised
         BigDecimal transportAndLifting,
         String deliveryAddress,                             // overrides customer address for this order only
-        String deliveryMobile
+        String deliveryMobile,
+        String cashAccount                                  // bank ledger code when paymentMode = BANK; null = default deposit bank
     ) {}
 
     /** DC_FIRST: issue one challan now (single warehouse). */
@@ -54,7 +75,8 @@ public class SalesDtos {
 
     /** DC_FIRST consolidation at day end: roll a customer's challans into one SO. */
     public record ConsolidateRequest(UUID customerId, String paymentMode, String creditOverrideBy,
-        String priceOverrideBy, String discountBy, BigDecimal transportAndLifting, List<LineOverride> lineOverrides) {}
+        String priceOverrideBy, String discountBy, BigDecimal transportAndLifting, List<LineOverride> lineOverrides,
+        String cashAccount) {}   // bank ledger code when paymentMode = BANK; null = default deposit bank
 
     /** One challan line surfaced for the consolidation review form. */
     public record ChallanLineView(UUID dcLineId, String dcNo, UUID productId, String productName,
@@ -68,9 +90,10 @@ public class SalesDtos {
     public record FulfillLine(UUID soLineId, UUID warehouseId, BigDecimal qty) {}
     public record FulfillRequest(List<FulfillLine> lines) {}
 
-    /** One sales-order line surfaced for the orders list / fulfillment screen. */
+    /** One sales-order line surfaced for the orders list / fulfillment screen. `service` = a Service
+     *  product (e.g. Pasting): no stock to check, Fulfill just needs any warehouse picked to deliver it. */
     public record SoLineView(UUID id, UUID productId, String productName,
-        BigDecimal qty, BigDecimal qtyPending, BigDecimal unitPrice) {}
+        BigDecimal qty, BigDecimal qtyPending, BigDecimal unitPrice, boolean service) {}
 
     /** One pickup (delivery challan) under an order, for the pickup-history view. */
     public record PickupLine(UUID productId, String productName, BigDecimal qty) {}

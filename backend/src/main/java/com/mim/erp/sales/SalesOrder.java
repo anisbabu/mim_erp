@@ -20,7 +20,8 @@ public class SalesOrder {
     @Column(name = "customer_id") private UUID customerId;
     @Column(name = "salesperson_id") private UUID salespersonId;
     private String workflow;       // SO_FIRST | DC_FIRST
-    private String paymentMode;     // CASH | CREDIT
+    private String paymentMode;     // CASH | BANK | CREDIT
+    @Column(name = "cash_account") private String cashAccount;   // bank ledger code when paymentMode = BANK; null = default deposit bank
     private String status = "DRAFT";
     private LocalDate orderDate;
     private String creditOverrideBy;  // audit: who authorised an over-limit credit sale

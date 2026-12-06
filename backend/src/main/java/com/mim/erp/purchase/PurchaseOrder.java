@@ -20,6 +20,9 @@ public class PurchaseOrder {
     private String status = "OPEN";   // OPEN | CLOSED | CANCELLED
     private String note;
 
+    @Column(name = "created_at", insertable = false, updatable = false)
+    private java.time.OffsetDateTime createdAt;
+
     @JsonIgnore
     @OneToMany(mappedBy = "po", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<PoLine> lines = new ArrayList<>();

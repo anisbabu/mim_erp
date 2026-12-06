@@ -101,7 +101,7 @@ class ProfitLossLedgersTest {
         // 10 x 100 = 1000 list, 80 discount, 120 transport -> customer owes 1040
         var r = sales.createOrder(new SalesDtos.CreateOrderRequest(shop, c, user, "CREDIT", List.of(
                 new SalesDtos.Allocation(product, warehouse, bd("10"), bd("100"), bd("80"))),
-            null, "t", "t", bd("120"), null, null));
+            null, "t", "t", bd("120"), null, null, null));
 
         assertThat(net("4000", "SALES_DELIVERY", r.soId())).isEqualByComparingTo("1000");
         assertThat(net("4010", "SALES_DELIVERY", r.soId())).isEqualByComparingTo("-80");
@@ -186,7 +186,7 @@ class ProfitLossLedgersTest {
         UUID c = customer();
         var r = sales.createOrder(new SalesDtos.CreateOrderRequest(shop, c, user, "CREDIT", List.of(
                 new SalesDtos.Allocation(product, warehouse, bd("10"), bd("100"), bd("80"))),
-            null, "t", "t", bd("120"), null, null));
+            null, "t", "t", bd("120"), null, null, null));
         // make it look like a sale booked before 4010 / 4400 existed: everything on Sales 4000
         // posted lines can't be edited, so fold the split back into Sales with a journal of the same source
         accounting.post(TODAY, "legacy", "SALES_DELIVERY", r.soId(), List.of(

@@ -1,0 +1,23 @@
+{
+  "name": "mim-erp-mobile",
+  "version": "1.0.0",
+  "description": "MIM ERP native app shell (Capacitor) around https://mimerpbd.com",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "sync": "cap sync",
+    "open:android": "cap open android",
+    "open:ios": "cap open ios"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/splash-screen": "^8.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.6.3",
+    "typescript": "^7.0.2"
+  }
+}

@@ -40,6 +40,7 @@ export const DICT: Record<string, { en: string; bn: string }> = {
   "To (paid into)": { en: "To (paid into)", bn: "প্রতি (যেখানে জমা হবে)" },
   "From and To must be different ledgers.": { en: "From and To must be different ledgers.", bn: "থেকে ও প্রতি আলাদা খতিয়ান হতে হবে।" },
   "Fully matched": { en: "Fully matched", bn: "সম্পূর্ণ মিলানো" },
+  "Fully paid": { en: "Fully paid", bn: "সম্পূর্ণ পরিশোধিত" },
   "Give a reason for rejecting.": { en: "Give a reason for rejecting.", bn: "প্রত্যাখ্যানের কারণ লিখুন।" },
   "Match": { en: "Match", bn: "মিলান" },
   "Match advance": { en: "Match advance", bn: "অগ্রিম মিলান" },
@@ -569,6 +570,25 @@ export const DICT: Record<string, { en: string; bn: string }> = {
   "Other allowance": { en: "Other allowance", bn: "অন্যান্য ভাতা" },
   "Overtime rate / hour": { en: "Overtime rate / hour", bn: "ওভারটাইম রেট / ঘণ্টা" },
   "Gross salary": { en: "Gross salary", bn: "মোট বেতন" },
+  "Daily Conveyance / Tiffin (Per Day)": { en: "Daily Conveyance / Tiffin (Per Day)", bn: "দৈনিক যাতায়াত/টিফিন (প্রতিদিন)" },
+  "Transport allowance": { en: "Transport allowance", bn: "যাতায়াত ভাতা" },
+  "Marketing Officer designation only": { en: "Marketing Officer designation only", bn: "শুধু মার্কেটিং অফিসার পদবির জন্য" },
+  "NID": { en: "NID", bn: "জাতীয় পরিচয়পত্র নম্বর" },
+  "Date of birth": { en: "Date of birth", bn: "জন্ম তারিখ" },
+  "Blood group": { en: "Blood group", bn: "রক্তের গ্রুপ" },
+  "Emergency contact": { en: "Emergency contact", bn: "জরুরী যোগাযোগ" },
+  "Present address": { en: "Present address", bn: "বর্তমান ঠিকানা" },
+  "Permanent address": { en: "Permanent address", bn: "স্থায়ী ঠিকানা" },
+  "Exit date": { en: "Exit date", bn: "ত্যাগের তারিখ" },
+  "Bio-data": { en: "Bio-data", bn: "জীবন বৃত্তান্ত" },
+  "Father's name": { en: "Father's name", bn: "পিতার নাম" },
+  "Mother's name": { en: "Mother's name", bn: "মাতার নাম" },
+  "Religion": { en: "Religion", bn: "ধর্ম" },
+  "Nationality": { en: "Nationality", bn: "জাতীয়তা" },
+  "Height": { en: "Height", bn: "উচ্চতা" },
+  "Educational qualification": { en: "Educational qualification", bn: "শিক্ষাগত যোগ্যতা" },
+  "Job experience": { en: "Job experience", bn: "চাকরির অভিজ্ঞতা" },
+  "Code and name are required.": { en: "Code and name are required.", bn: "কোড এবং নাম আবশ্যক।" },
   "Shop": { en: "Shop", bn: "দোকান" },
   "Chart of accounts": { en: "Chart of accounts", bn: "হিসাব তালিকা" },
   "Financial year": { en: "Financial year", bn: "অর্থবছর" },
@@ -950,6 +970,19 @@ export const DICT: Record<string, { en: string; bn: string }> = {
   "Labourer (Loader/Unloader)": { en: "Labourer (Loader/Unloader)", bn: "শ্রমিক (লোডার/আনলোডার)" },
   "Security Guard": { en: "Security Guard", bn: "নিরাপত্তা প্রহরী" },
   "Office Peon / Cleaner": { en: "Office Peon / Cleaner", bn: "অফিস পিয়ন / পরিচ্ছন্নতা কর্মী" },
+  "Manager (Finance)": { en: "Manager (Finance)", bn: "ম্যানেজার (অর্থ)" },
+  "Manager (Store)": { en: "Manager (Store)", bn: "ম্যানেজার (স্টোর)" },
+  "Deputy Manager (Sales)": { en: "Deputy Manager (Sales)", bn: "ডেপুটি ম্যানেজার (বিক্রয়)" },
+  "Deputy Manager (Accounts)": { en: "Deputy Manager (Accounts)", bn: "ডেপুটি ম্যানেজার (হিসাব)" },
+  "Assistant Manager (Sales)": { en: "Assistant Manager (Sales)", bn: "সহকারী ম্যানেজার (বিক্রয়)" },
+  "Assistant Manager (Store)": { en: "Assistant Manager (Store)", bn: "সহকারী ম্যানেজার (স্টোর)" },
+  "Marketing Manager (Sales)": { en: "Marketing Manager (Sales)", bn: "মার্কেটিং ম্যানেজার (বিক্রয়)" },
+  "Marketing Officer (Sales)": { en: "Marketing Officer (Sales)", bn: "মার্কেটিং অফিসার (বিক্রয়)" },
+  "Officer (Sales)": { en: "Officer (Sales)", bn: "অফিসার (বিক্রয়)" },
+  "Assistant Officer (Sales)": { en: "Assistant Officer (Sales)", bn: "সহকারী অফিসার (বিক্রয়)" },
+  "Executive Officer (Accounts)": { en: "Executive Officer (Accounts)", bn: "এক্সিকিউটিভ অফিসার (হিসাব)" },
+  "Accounts Assistant": { en: "Accounts Assistant", bn: "হিসাব সহকারী" },
+  "Store Assistant": { en: "Store Assistant", bn: "স্টোর সহকারী" },
   "Assigned shop (pick one)": { en: "Assigned shop (pick one)", bn: "নির্ধারিত দোকান (একটি বাছাই করুন)" },
   "Assigned shops (pick one or more)": { en: "Assigned shops (pick one or more)", bn: "নির্ধারিত দোকান (এক বা একাধিক বাছাই করুন)" },
   "Admins": { en: "Admins", bn: "অ্যাডমিনদের" },
@@ -1240,6 +1273,7 @@ type I18n = {
   setLang: (l: Lang) => void;
   t: (key: string) => string;
   dn: (rec: { name?: string; nameBn?: string } | null | undefined) => string;
+  dnBoth: (rec: { name?: string; nameBn?: string; name_bn?: string } | null | undefined) => string;
 };
 const Ctx = createContext<I18n | null>(null);
 
@@ -1279,5 +1313,12 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     return rec.name ?? "";
   }
 
-  return <Ctx.Provider value={{ lang, setLang, t, dn }}>{children}</Ctx.Provider>;
+  // both names together (English and Bangla), for a SearchSelect's hidden `keywords`: whichever
+  // language dn() shows as the label, the other still matches a typed search
+  function dnBoth(rec: { name?: string; nameBn?: string; name_bn?: string } | null | undefined): string {
+    if (!rec) return "";
+    return [rec.name, rec.nameBn ?? rec.name_bn].filter(Boolean).join(" ");
+  }
+
+  return <Ctx.Provider value={{ lang, setLang, t, dn, dnBoth }}>{children}</Ctx.Provider>;
 }

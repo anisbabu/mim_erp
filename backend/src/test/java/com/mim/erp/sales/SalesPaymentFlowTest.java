@@ -97,7 +97,7 @@ class SalesPaymentFlowTest {
 
     private SalesDtos.OrderResult order(UUID customer, String mode, String transport, SalesDtos.Allocation... a) {
         return sales.createOrder(new SalesDtos.CreateOrderRequest(shop, customer, user, mode, List.of(a),
-            null, "test", "test", transport == null ? null : bd(transport), null, null));
+            null, "test", "test", transport == null ? null : bd(transport), null, null, null));
     }
 
     private void fulfil(UUID soId, String qty) {
@@ -165,7 +165,7 @@ class SalesPaymentFlowTest {
     void dayEndInvoiceClosesWhenPaidAndReopensAsInvoiced() {
         UUID c = customer();
         sales.issueChallan(new SalesDtos.IssueChallanRequest(shop, c, user, warehouse, List.of(now("5", "100", null)), "test", null));
-        var inv = sales.consolidate(new SalesDtos.ConsolidateRequest(c, "CREDIT", null, null, null, bd("20"), null));
+        var inv = sales.consolidate(new SalesDtos.ConsolidateRequest(c, "CREDIT", null, null, null, bd("20"), null, null));
         assertThat(status(inv.soId())).isEqualTo("INVOICED");
         assertThat((BigDecimal) progress(inv.soId()).get("invoiced")).isEqualByComparingTo("520");
 
@@ -180,7 +180,7 @@ class SalesPaymentFlowTest {
     void cashDayEndInvoiceClosesAtOnce() {
         UUID c = customer();
         sales.issueChallan(new SalesDtos.IssueChallanRequest(shop, c, user, warehouse, List.of(now("2", "100", null)), "test", null));
-        var inv = sales.consolidate(new SalesDtos.ConsolidateRequest(c, "CASH", null, null, null, null, null));
+        var inv = sales.consolidate(new SalesDtos.ConsolidateRequest(c, "CASH", null, null, null, null, null, null));
         assertThat(status(inv.soId())).isEqualTo("CLOSED");
     }
 }

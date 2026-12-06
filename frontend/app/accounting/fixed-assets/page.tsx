@@ -18,7 +18,7 @@ const ASSET_CATEGORIES = [
 ];
 
 export default function FixedAssetsPage() {
-  const { t, lang } = useI18n();
+  const { t, lang, dnBoth } = useI18n();
   const [assets, setAssets] = useState<FixedAsset[]>([]);
   const [ledgers, setLedgers] = useState<LedgerRow[]>([]);
   const [f, setF] = useState(blank);
@@ -33,8 +33,8 @@ export default function FixedAssetsPage() {
 
   const opts: Option[] = useMemo(
     () => ledgers.filter((l) => l.type === "ASSET" || l.type === "LIABILITY").map((l) => ({
-      value: l.id, label: `${l.code} · ${lang === "bn" && l.name_bn ? l.name_bn : l.name}`, sublabel: l.type })),
-    [ledgers, lang]);
+      value: l.id, label: `${l.code} · ${lang === "bn" && l.name_bn ? l.name_bn : l.name}`, sublabel: l.type, keywords: dnBoth(l) })),
+    [ledgers, lang, dnBoth]);
 
   async function run<T>(fn: () => Promise<T>, ok: (r: T) => string) {
     setMsg(null); setBusy(true);

@@ -205,7 +205,7 @@ public class DemoInvoice {
             t.setWidthPercentage(100);
             t.setSpacingBefore(8);
             t.setHeaderRows(1);
-            String[] heads = bn ? new String[]{"#", "পণ্য", "পরিমাণ", "একক দাম", "টাকা"} : new String[]{"#", "Item", "Qty", "Unit price", "Amount"};
+            String[] heads = bn ? new String[]{"#", "পণ্য", "পরিমাণ", "রেট", "টাকা"} : new String[]{"#", "Item", "Qty", "Unit price", "Amount"};
             for (int i = 0; i < 5; i++) {
                 PdfPCell c = k.cell(heads[i], true, 8, Color.BLACK, i < 2 ? Element.ALIGN_LEFT : Element.ALIGN_RIGHT, w[i], 3);
                 c.setBackgroundColor(PdfKit.TINT);
@@ -227,8 +227,8 @@ public class DemoInvoice {
             }
             float lab = w[0] + w[1] + w[2] + w[3];
             String[][] totals = disc.signum() > 0
-                ? new String[][]{{bn ? "মোট (ছাড়ের আগে)" : "Subtotal", money(gross), "0"},
-                                 {bn ? "ছাড়" : "Discount", "- " + money(disc), "0"},
+                ? new String[][]{{bn ? "মোট (ডিসকাউন্টের আগে)" : "Subtotal", money(gross), "0"},
+                                 {bn ? "ডিসকাউন্ট" : "Discount", "- " + money(disc), "0"},
                                  {bn ? "সর্বমোট" : "Total", money(gross.subtract(disc)), "1"}}
                 : new String[][]{{bn ? "সর্বমোট" : "Total", money(gross), "1"}};
             for (String[] row : totals) {

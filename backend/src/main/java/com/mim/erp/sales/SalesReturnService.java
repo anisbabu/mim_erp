@@ -94,10 +94,10 @@ public class SalesReturnService {
         String payMode = String.valueOf(so.get("payment_mode"));
 
         String settlement = req.settlement() == null || req.settlement().isBlank()
-            ? ("CASH".equals(payMode) ? "CASH_REFUND" : "CREDIT_NOTE") : req.settlement();
+            ? (!"CREDIT".equals(payMode) ? "CASH_REFUND" : "CREDIT_NOTE") : req.settlement();
         if (!"CREDIT_NOTE".equals(settlement) && !"CASH_REFUND".equals(settlement))
             throw new ApiException("Settlement must be CREDIT_NOTE or CASH_REFUND");
-        if ("CASH_REFUND".equals(settlement) && !"CASH".equals(payMode))
+        if ("CASH_REFUND".equals(settlement) && "CREDIT".equals(payMode))
             throw new ApiException("This was a credit sale - settle the return with a credit note");
 
         // the return is booked on the day the goods came back, which may be before it is keyed in

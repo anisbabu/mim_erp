@@ -16,7 +16,8 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 
-/** Branded "Money Receipt" slip handed to a customer when cash/cheque is received from them. */
+/** Branded slip, same layout both ways: "Money Receipt" when cash/cheque is received from a customer,
+ *  "Payment Voucher" when cash/cheque is paid out to a supplier. */
 public final class MoneyReceiptPdf {
 
     private MoneyReceiptPdf() {}
@@ -93,6 +94,7 @@ public final class MoneyReceiptPdf {
                 PAGE_W - 2 * (OUTER_INSET + innerGap), PAGE_H - 2 * (OUTER_INSET + innerGap));
             canvas.stroke();
 
+            boolean isReceipt = "IN".equals(v.get("direction"));
             String voucherNo = (String) v.get("voucher_no");
             String shortVoucherNo = shortNo(voucherNo);
             String partyName = kit.name((String) v.get("party_name_bn"), (String) v.get("party_name"))
@@ -123,11 +125,13 @@ public final class MoneyReceiptPdf {
             doc.add(line(kit, kit.l("Mim Enterprise is always with you."), true, true, 9f, Color.DARK_GRAY, Element.ALIGN_CENTER, 0, 1));
             doc.add(line(kit, "1 No. City Corporation Market. Kawran Bazar, Tejgoan, Dhaka-1215.",
                 false, false, 8.5f, Color.DARK_GRAY, Element.ALIGN_CENTER, 0, 0));
-            String spName = blank(v.get("salesperson_name"));
-            String spMobile = blank(v.get("salesperson_mobile"));
-            String spValue = spName.isEmpty() ? "" : spName + (spMobile.isEmpty() ? "" : " (" + spMobile + ")");
-            doc.add(line(kit, kit.l("Salesperson") + " : " + spValue, false, false, 8.5f, Color.DARK_GRAY, Element.ALIGN_CENTER, 0, 0));
-            Image moneyReceiptImg = BanglaPdf.ovalRing(writer.getDirectContent(), kit.l("Money Receipt"),
+            if (isReceipt) {
+                String spName = blank(v.get("salesperson_name"));
+                String spMobile = blank(v.get("salesperson_mobile"));
+                String spValue = spName.isEmpty() ? "" : spName + (spMobile.isEmpty() ? "" : " (" + spMobile + ")");
+                doc.add(line(kit, kit.l("Salesperson") + " : " + spValue, false, false, 8.5f, Color.DARK_GRAY, Element.ALIGN_CENTER, 0, 0));
+            }
+            Image moneyReceiptImg = BanglaPdf.ovalRing(writer.getDirectContent(), kit.l(isReceipt ? "Money Receipt" : "Payment Voucher"),
                 true, 12, Color.BLACK, GREEN, 16f, 4f, 1.2f);
             moneyReceiptImg.setAlignment(Element.ALIGN_CENTER);
             moneyReceiptImg.setSpacingBefore(4f);
@@ -139,7 +143,7 @@ public final class MoneyReceiptPdf {
             PdfPTable mrRow = new PdfPTable(new float[]{1f, 1f});
             mrRow.setWidthPercentage(100);
             mrRow.setSpacingBefore(0f);
-            PdfPCell mrNoCell = kit.cell(kit.l("MR NO") + ": " + shortVoucherNo, true, false, 9.5f, Color.BLACK, Element.ALIGN_LEFT, mrW[0], 1f);
+            PdfPCell mrNoCell = kit.cell(kit.l(isReceipt ? "MR NO" : "PV NO") + ": " + shortVoucherNo, true, false, 9.5f, Color.BLACK, Element.ALIGN_LEFT, mrW[0], 1f);
             mrNoCell.setBorder(Rectangle.NO_BORDER);
             String displayDate = PdfKit.date(day(v.get("payment_date"))).replace('/', '-');
             PdfPCell mrDateCell = kit.cell(kit.l("Date") + ": " + displayDate,
@@ -158,35 +162,31 @@ public final class MoneyReceiptPdf {
             ruleT.addCell(ruleCell);
             doc.add(ruleT);
 
-            // ---- received-from line — amount/Taka/party bold, "from" the only regular-weight word ----
-            String fromLabel = kit.l("Alhamdulillah. Received with thanks");
-            float fromLabelW = textW(fromLabel, true, 9.5f) + 2 * 1.5f + 4f;
-            float[] fromW = {fromLabelW, kit.pageWidth() - fromLabelW};
-            PdfPTable from = new PdfPTable(fromW);
-            from.setTotalWidth(kit.pageWidth());
-            from.setLockedWidth(true);
-            from.setSpacingBefore(0f);
-            PdfPCell fl = kit.cell(fromLabel, true, false, 9.5f, Color.BLACK, Element.ALIGN_LEFT, fromW[0], 1.5f);
-            fl.setBorder(Rectangle.NO_BORDER);
+            // ---- received-from / paid-to line — one centred, all-caps line: amount/Taka/party bold,
+            // the preposition the only regular-weight word ----
+            String fromLabel = kit.l(isReceipt ? "Alhamdulillah. Received with thanks" : "Alhamdulillah. Paid with thanks").toUpperCase();
             List<BanglaPdf.Run> fromRuns = bn
                 ? List.of(
+                    new BanglaPdf.Run(fromLabel + " ", true),
                     new BanglaPdf.Run(money(v.get("amount")) + " ", true),
-                    new BanglaPdf.Run(kit.l("Taka") + ", ", true),
-                    new BanglaPdf.Run(partyName + " ", true),
-                    new BanglaPdf.Run("থেকে পেয়ে।", false))
+                    new BanglaPdf.Run(kit.l("Taka").toUpperCase() + ", ", true),
+                    new BanglaPdf.Run(partyName.toUpperCase() + " ", true),
+                    new BanglaPdf.Run(isReceipt ? "থেকে পেয়ে।" : "কে প্রদান করা হলো।", false))
                 : List.of(
+                    new BanglaPdf.Run(fromLabel + " ", true),
                     new BanglaPdf.Run(money(v.get("amount")) + " ", true),
-                    new BanglaPdf.Run(kit.l("Taka") + " ", true),
-                    new BanglaPdf.Run(kit.l("from") + " ", false),
-                    new BanglaPdf.Run(partyName, true));
+                    new BanglaPdf.Run(kit.l("Taka").toUpperCase() + " ", true),
+                    new BanglaPdf.Run(kit.l(isReceipt ? "from" : "to").toUpperCase() + " ", false),
+                    new BanglaPdf.Run(partyName.toUpperCase(), true));
             Image fromImg = BanglaPdf.mixedLine(writer.getDirectContent(), new BanglaPdf.Cache(), fromRuns, 9.5f, Color.BLACK);
-            PdfPCell fv = new PdfPCell(fromImg, false);
-            fv.setPadding(1.5f);
-            fv.setHorizontalAlignment(Element.ALIGN_LEFT);
-            fv.setVerticalAlignment(Element.ALIGN_MIDDLE);
-            fv.setBorder(Rectangle.NO_BORDER);
-            from.addCell(fl); from.addCell(fv);
-            doc.add(from);
+            // a long party name can make this line wider than the slip — shrink it to fit rather than
+            // spill past the border
+            if (fromImg.getScaledWidth() > kit.pageWidth())
+                fromImg.scaleToFit(kit.pageWidth(), fromImg.getScaledHeight());
+            fromImg.setAlignment(Element.ALIGN_CENTER);
+            fromImg.setSpacingBefore(1.5f);
+            fromImg.setSpacingAfter(1.5f);
+            doc.add(fromImg);
 
             // a real cheque receipt (ChequeService.post) books the Payment with no reference/bank_branch of
             // its own — the actual cheque no./bank/branch live on the linked `cheque` row instead. A plain
@@ -271,15 +271,17 @@ public final class MoneyReceiptPdf {
             // bordered 2-column x 3-row table, left column left-aligned, amounts right-aligned, with
             // CASH/CHEQUE called out in bold on the deposit row (nested borderless row inside that one
             // label cell, since a single rasterised Bangla cell can't mix bold and normal text itself). ----
-            BigDecimal before = v.get("balance_before") instanceof BigDecimal b ? b : BigDecimal.ZERO;
-            BigDecimal after = v.get("balance_after") instanceof BigDecimal b ? b : BigDecimal.ZERO;
+            // the supplier's ledger account is a liability (credit-normal), the opposite of the
+            // customer's receivable (debit-normal) — flip so "owed to the party" is positive either way
+            BigDecimal before = v.get("balance_before") instanceof BigDecimal b ? (isReceipt ? b : b.negate()) : BigDecimal.ZERO;
+            BigDecimal after = v.get("balance_after") instanceof BigDecimal b ? (isReceipt ? b : b.negate()) : BigDecimal.ZERO;
             Color GRID = Color.GRAY;
             float pad = 1.8f;
 
             String prevText = kit.l(before.signum() < 0 ? "Advance Balance" : "Previous Balance");
             String dueText = kit.l(after.signum() < 0 ? "Advance Balance" : "Balance Due");
             String depositWord = bank ? (bn ? "চেক" : "CHEQUE") : (bn ? "ক্যাশ" : "CASH");
-            String restText = " " + kit.l("Deposit");
+            String restText = " " + kit.l(isReceipt ? "Deposit" : "Payment");
             List<BanglaPdf.Run> depRuns = List.of(
                 new BanglaPdf.Run(displayDate + " ", false), new BanglaPdf.Run(depositWord, true), new BanglaPdf.Run(restText, false));
             float depRowW = textW(displayDate + " ", false, 9.5f) + textW(depositWord, true, 9.5f) + textW(restText, false, 9.5f) + 1.5f;
@@ -367,7 +369,8 @@ public final class MoneyReceiptPdf {
             // Document.add() corrupt this slip's content stream, dropping everything drawn that way).
             // Pinned just above the border when the content above leaves room; when a long bill table
             // pushes the balance box further down, the whole block follows it instead of overlapping ----
-            String noteText = kit.l("This Money Receipt Is Computer-Generated. Therefore, No Signature Is Required.");
+            String noteText = kit.l(isReceipt ? "This Money Receipt Is Computer-Generated. Therefore, No Signature Is Required."
+                : "This Payment Voucher Is Computer-Generated. Therefore, No Signature Is Required.");
             Image noteImg = kit.paraAt(noteText, false, 7.5f, Color.GRAY, Element.ALIGN_CENTER, MARGIN, 0);
             String[] footerLines = {
                 kit.l("Speak the truth, Establish Namaz (Salah), and pay Zakat.")

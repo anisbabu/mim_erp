@@ -55,11 +55,11 @@ final class EmployeeProfilePdf {
             doc.open();
             PdfKit kit = new PdfKit(bn, doc, writer);
 
-            doc.add(kit.title("MIM ENTERPRISE", 15, Color.BLACK, Element.ALIGN_CENTER, 0, 4));
-            doc.add(kit.para(kit.l("Employee's Profile of"), true, false, 14, Color.BLACK, Element.ALIGN_CENTER, 0, 2));
+            doc.add(kit.title("MIM ENTERPRISE", 15, Color.BLACK, Element.ALIGN_CENTER, 0, 0));
+            doc.add(kit.title(kit.l("Employee's Profile of"), 14, Color.BLACK, Element.ALIGN_CENTER, 0, 2));
 
             String name = kit.name(e.getNameBn(), e.getName());
-            doc.add(kit.para(name, true, false, 12.5f, Color.BLACK, Element.ALIGN_CENTER, 0, 12));
+            doc.add(kit.title(name, false, 12.5f, Color.BLACK, Element.ALIGN_CENTER, 0, 10));
             String[][] bioRows = {
                 {"Name", name},
                 {"Father's name", e.getFatherName()},
@@ -80,8 +80,9 @@ final class EmployeeProfilePdf {
             float[] colW = kit.cols(1.6f, 3.6f);
             int n = 1;
             for (String[] r : bioRows) {
-                if (r[1] == null || r[1].isBlank()) continue;
-                numberedRow(doc, kit, n++, kit.l(r[0]), r[1], colW);
+                boolean blank = r[1] == null || r[1].isBlank();
+                if (blank && !r[0].equals("Mobile")) continue;
+                numberedRow(doc, kit, n++, kit.l(r[0]), blank ? "" : r[1], colW);
             }
 
             // ---- employment & salary (company-side info, not part of the hand-filled bio-data) ----
@@ -103,19 +104,6 @@ final class EmployeeProfilePdf {
                 if (r[1] == null || r[1].isBlank()) continue;
                 numberedRow(doc, kit, n++, kit.l(r[0]), r[1], colW);
             }
-
-            PdfPTable sign = new PdfPTable(new float[]{1f, 1f});
-            sign.setWidthPercentage(100);
-            sign.setSpacingBefore(40);
-            PdfPCell sigCell = kit.cell(kit.l("Employee signature & date"), true, 9, Color.BLACK, Element.ALIGN_CENTER, kit.pageWidth() / 2, 0);
-            sigCell.setBorder(Rectangle.TOP);
-            sigCell.setBorderColor(Color.BLACK);
-            sigCell.setPaddingTop(4);
-            PdfPCell blank = new PdfPCell();
-            blank.setBorder(Rectangle.NO_BORDER);
-            sign.addCell(sigCell);
-            sign.addCell(blank);
-            doc.add(sign);
 
             doc.close();
             return out.toByteArray();

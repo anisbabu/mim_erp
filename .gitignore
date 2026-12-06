@@ -9,6 +9,21 @@ next-env.d.ts
 .env
 # IDE
 .idea/
+.vscode/
+.zed/
+# aider
+.aider.*
+# local data dumps/backups, not source (see CLAUDE.md)
+document/
 # local dev process artifacts
 *.pid
 *.out.log
+# mobile (Capacitor/Android/iOS build output)
+mobile/android/local.properties
+mobile/android/.gradle/
+mobile/android/build/
+mobile/android/app/build/
+mobile/android/capacitor-cordova-android-plugins/build/
+mobile/ios/App/Pods/
+mobile/ios/App/build/
+mobile/ios/App/.xcode.env.local

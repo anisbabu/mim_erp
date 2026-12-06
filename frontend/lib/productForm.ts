@@ -173,7 +173,9 @@ export function genFullName(
   suppliers: { id: string; name: string }[],
 ): string {
   if (f.type === "BOARD") {
-    const supWord = suppliers.find((s) => s.id === f.supplierId)?.name?.trim().split(/\s+/)[0];
+    const supWords = suppliers.find((s) => s.id === f.supplierId)?.name?.trim().split(/\s+/) ?? [];
+    // a 9-letter-or-shorter first word (e.g. an initialism) isn't descriptive alone — tack on the next word
+    const supWord = supWords.length > 1 && supWords[0].length <= 9 ? `${supWords[0]} ${supWords[1]}` : supWords[0];
     const supPart = supWord ? `(${supWord})` : "";
     const thicknessPart = f.category === "EDGING"
       ? (f.edgingSize ?? "")

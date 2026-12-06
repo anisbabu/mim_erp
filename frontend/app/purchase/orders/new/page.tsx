@@ -15,9 +15,10 @@ import { useStepCheck, type Problem } from "@/lib/useStepCheck";
 type Line = { productId: string; qty: string; unitPrice: string; free: boolean };
 
 export default function NewPoPage() {
-  const { t, dn } = useI18n();
+  const { t, dn, dnBoth } = useI18n();
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [products, setProducts]   = useState<Product[]>([]);
+  const [lastPrices, setLastPrices] = useState<Record<string, number>>({});
   const [supplierId, setSupplierId] = useState("");
   const [note, setNote]   = useState("");
   const [poNo, setPoNo]   = useState("");
@@ -31,11 +32,12 @@ export default function NewPoPage() {
   useEffect(() => {
     endpoints.suppliers().then(setSuppliers).catch(() => {});
     endpoints.products().then(setProducts).catch(() => {});
+    endpoints.poLastPrices().then(setLastPrices).catch(() => {});
   }, []);
 
   const productById  = useMemo(() => Object.fromEntries(products.map((p) => [p.id, p])), [products]);
   const supplierOpts: Option[] = useMemo(
-    () => suppliers.map((s) => ({ value: s.id, label: dn(s), sublabel: s.code })), [suppliers, dn]);
+    () => suppliers.map((s) => ({ value: s.id, label: dn(s), sublabel: s.code, keywords: dnBoth(s) })), [suppliers, dn, dnBoth]);
   const supplierById = useMemo(() => Object.fromEntries(suppliers.map((s) => [s.id, s])), [suppliers]);
   const productOpts: Option[] = useMemo(
     () => products
@@ -59,6 +61,7 @@ export default function NewPoPage() {
    * product -> qty -> unit price. A line left completely empty is skipped (unless it is the only one).
    */
   const problem = useMemo((): Problem => {
+    if (!poNo.trim()) return { key: "poNo", text: t("Enter the PO number.") };
     if (!supplierId) return { key: "supplier", text: t("Select a supplier.") };
     if (!orderDate) return { key: "date", text: t("Enter the purchase date.") };
     if (orderDate > today()) return { key: "date", text: t("The purchase date can't be in the future") };
@@ -71,7 +74,7 @@ export default function NewPoPage() {
       if (!l.free && !(Number(l.unitPrice) > 0)) return { key: `price-${i}`, text: t("Enter the unit price (or tick Free).") + row };
     }
     return null;
-  }, [supplierId, orderDate, lines, t]);
+  }, [poNo, supplierId, orderDate, lines, t]);
 
   const check = useStepCheck(problem);
   const bad = check.bad;
@@ -102,9 +105,9 @@ export default function NewPoPage() {
       <h1 className="page-title mb-5">{t("New purchase order")}</h1>
 
       <div className="form-grid cols-3 mb-5">
-        <div className="field"><label>{t("PO no")}</label>
+        <div className={`field ${bad("poNo")}`}><label>{t("PO no")} <span className="req">*</span></label>
           <input className="inp" value={poNo} onChange={(e) => setPoNo(e.target.value)}
-            placeholder={t("Manual / Auto-generated")} /></div>
+            placeholder={t("Supplier's PO number")} /></div>
         <div className="field"><label>{t("Purchase date")} <span className="req">*</span></label>
           <DateInput className={`inp ${bad("date")}`} max={today()} value={orderDate} onChange={(e) => setOrderDate(e.target.value)} /></div>
         <div className={`field ${bad("supplier")}`}>
@@ -137,7 +140,10 @@ export default function NewPoPage() {
                       <div className="flex items-center gap-1">
                         <div className="flex-1 min-w-0">
                           <SearchSelect options={productOpts} value={l.productId}
-                            onChange={(v) => update(i, { productId: v })} placeholder={t("Search…")} /></div>
+                            onChange={(v) => update(i, {
+                              productId: v,
+                              unitPrice: l.unitPrice ? l.unitPrice : (lastPrices[v] != null ? String(lastPrices[v]) : l.unitPrice),
+                            })} placeholder={t("Search…")} /></div>
                         <button type="button" className="btn-ghost h-8 w-8 px-0 text-base leading-none" title={t("New product")}
                           aria-label={t("New product")} onClick={() => setNewProductLine(i)}>+</button>
                       </div>

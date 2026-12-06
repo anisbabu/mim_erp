@@ -15,6 +15,9 @@ import {
   FilePen, ShoppingCart, Store, Truck, Undo2, UserCog, Users, Wallet, Warehouse, type LucideIcon,
 } from "lucide-react";
 
+// menu text only, all languages: capitalises the first letter of every word (no-op on Bangla, which has no case)
+const cap = (s: string) => s.replace(/\b\p{L}/gu, (c) => c.toUpperCase());
+
 type Item = { href: string; label: string; roles: Role[]; icon: LucideIcon; also?: string[]; hidden?: boolean; superOnly?: boolean };   // superOnly = super admin only   // hidden = left out of every menu; page and data stay
 type Heading = { heading: string; inline?: boolean };   // caption that splits a group into sub-sections; inline = links straight in the navbar, no dropdown
 type Entry = Item | Heading;
@@ -40,12 +43,14 @@ const groups: Group[] = [
   ]},
   { label: "Sales", icon: ReceiptText, color: "#e46e78", items: [
     { href: "/sales/new", label: "Sales Order", roles: SALES, icon: ReceiptText },
-    { href: "/sales/orders", label: "Sales Orders List", roles: SALES, icon: ClipboardList },
+    { href: "/sales/orders", label: "Sales List", roles: SALES, icon: ClipboardList },
     { href: "/sales/challan", label: "Challan", roles: SALES, icon: Truck },
     { href: "/sales/challans", label: "Challan list", roles: SALES, icon: FileText },
     { href: "/sales/consolidate", label: "Day-end consolidate", roles: SALES, icon: CalendarRange },
     { href: "/sales/demo-invoice", label: "Demo invoice", roles: SALES, icon: FilePen },
     { href: "/sales/returns", label: "Sales returns", roles: ["MANAGER", "ADMIN"], icon: Undo2 },
+    { heading: "Reports" },
+    { href: "/sales/customer-report", label: "Customer wise report", roles: SALES, icon: Contact },
     { href: "/sales/customer-groups", label: "Customer Groups", roles: SALES, icon: Building2 },
   ]},
   { label: "Accounting", icon: Landmark, color: "#5b8dd9", items: [
@@ -58,9 +63,9 @@ const groups: Group[] = [
     { href: "/accounting/journal", label: "Journal", roles: BOOKS, icon: BookOpen },
     { href: "/accounting/supplier-bills", label: "Supplier bills", roles: ["ACCOUNTANT", "MANAGER", "ADMIN"], icon: FileText,
       also: ["/purchase/bills"] },
+    { href: "/accounting/payments", label: "Payments", roles: BOOKS, icon: Banknote },
     { href: "/accounting/customer-invoices", label: "Customer invoices", roles: ["ACCOUNTANT", "MANAGER", "ADMIN"], icon: ReceiptText },
     { href: "/accounting/receipts", label: "Receipts", roles: BOOKS, icon: HandCoins },
-    { href: "/accounting/payments", label: "Payments", roles: BOOKS, icon: Banknote },
     { href: "/accounting/cheques", label: "Cheques received", roles: BOOKS, icon: Landmark },
     { href: "/accounting/approvals", label: "Voucher approvals", roles: ["ACCOUNTANT", "MANAGER", "ADMIN"], icon: ClipboardList, hidden: true },
     { href: "/accounting/contra", label: "Contra voucher", roles: ["ACCOUNTANT", "ADMIN"], icon: ArrowLeftRight },
@@ -271,7 +276,7 @@ export default function Shell({ children }: { children: ReactNode }) {
                   return (
                     <Link key={a.label} href={a.href} className="o-app" onClick={() => setMenu(null)}>
                       <span className="o-app-icon" style={{ background: a.color }}><Icon size={24} strokeWidth={1.8} /></span>
-                      <span className="o-app-label">{t(a.label)}</span>
+                      <span className="o-app-label">{cap(t(a.label))}</span>
                     </Link>
                   );
                 })}
@@ -280,22 +285,26 @@ export default function Shell({ children }: { children: ReactNode }) {
           )}
         </div>
 
-        <Link href={appHref} className="o-nav-brand">{isHome ? "MIM ERP" : t(app.label)}</Link>
+        <Link href={appHref} className="o-nav-brand">{isHome ? "MIM ERP" : cap(t(app.label))}</Link>
 
         {/* current app's menu */}
         <nav className={`hidden md:flex items-center min-w-0 flex-1 ${flat ? "o-nav-scroll" : ""}`}>
-          {!isHome && flat && sections[0].items.map((n) => (
-            <Link key={n.href} href={n.href} aria-current={isActive(n) ? "page" : undefined}
-              className={`o-nav-btn ${isActive(n) ? "is-active" : ""}`}>{t(n.label)}</Link>
-          ))}
-          {!isHome && !flat && sections.map((s) => {
+          {!isHome && sections.map((s) => {
             const id = `sec:${s.heading}`;
             const has = s.items.some(isActive);
+            if (s.heading === null) return (
+              <div key={id} className="flex items-center min-w-0 o-nav-scroll">
+                {s.items.map((n) => (
+                  <Link key={n.href} href={n.href} aria-current={isActive(n) ? "page" : undefined}
+                    className={`o-nav-btn ${isActive(n) ? "is-active" : ""}`}>{cap(t(n.label))}</Link>
+                ))}
+              </div>
+            );
             if (s.inline) return (
               <div key={id} className="flex items-center min-w-0 o-nav-scroll">
                 {s.items.map((n) => (
                   <Link key={n.href} href={n.href} aria-current={isActive(n) ? "page" : undefined}
-                    className={`o-nav-btn ${isActive(n) ? "is-active" : ""}`} style={{ padding: "0 9px" }}>{t(n.label)}</Link>
+                    className={`o-nav-btn ${isActive(n) ? "is-active" : ""}`} style={{ padding: "0 9px" }}>{cap(t(n.label))}</Link>
                 ))}
               </div>
             );
@@ -303,7 +312,7 @@ export default function Shell({ children }: { children: ReactNode }) {
               <div key={id} className="relative shrink-0" data-menu>
                 <button className={`o-nav-btn ${menu === id ? "is-open" : ""} ${has ? "is-active" : ""}`}
                   onClick={() => toggleMenu(id)} aria-expanded={menu === id}>
-                  {t(s.heading ?? app.label)} <ChevronDown size={13} />
+                  {cap(t(s.heading ?? app.label))} <ChevronDown size={13} />
                 </button>
                 {menu === id && (
                   <div className="o-menu" style={{ left: 0 }}>
@@ -313,7 +322,7 @@ export default function Shell({ children }: { children: ReactNode }) {
                         <Link key={n.href} href={n.href} onClick={() => setMenu(null)}
                           aria-current={isActive(n) ? "page" : undefined}
                           className={`o-menu-item ${isActive(n) ? "is-active" : ""}`}>
-                          <Icon size={15} strokeWidth={1.8} className="shrink-0" />{t(n.label)}
+                          <Icon size={15} strokeWidth={1.8} className="shrink-0" />{cap(t(n.label))}
                         </Link>
                       );
                     })}
@@ -384,11 +393,11 @@ export default function Shell({ children }: { children: ReactNode }) {
             <div className="o-nav flex items-center px-4 text-[15px] font-medium">MIM ERP</div>
             {visible.map((g, i) => (
               <div key={i}>
-                {g.label && <div className="o-menu-head">{t(g.label)}</div>}
+                {g.label && <div className="o-menu-head">{cap(t(g.label))}</div>}
                 {g.items.map((n) => isHeading(n) ? null : (
                   <Link key={n.href} href={n.href} onClick={() => setOpenNav(false)}
                     className={`o-menu-item ${isActive(n) ? "is-active" : ""}`}>
-                    <n.icon size={15} strokeWidth={1.8} className="shrink-0" />{t(n.label)}
+                    <n.icon size={15} strokeWidth={1.8} className="shrink-0" />{cap(t(n.label))}
                   </Link>
                 ))}
               </div>

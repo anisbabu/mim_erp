@@ -15,7 +15,7 @@ type PT = "CUSTOMER" | "SUPPLIER";
 
 /** Customer / supplier statement: running ledger with voucher references, plus open bills and advances. */
 export default function PartyStatementPage() {
-  const { t, dn, lang } = useI18n();
+  const { t, dn, dnBoth, lang } = useI18n();
   const [type, setType] = useState<PT>("CUSTOMER");
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
@@ -41,8 +41,8 @@ export default function PartyStatementPage() {
   }, []);
 
   const opts: Option[] = useMemo(
-    () => (type === "CUSTOMER" ? customers : suppliers).map((x: any) => ({ value: x.id, label: dn(x), sublabel: x.code })),
-    [type, customers, suppliers, dn]);
+    () => (type === "CUSTOMER" ? customers : suppliers).map((x: any) => ({ value: x.id, label: dn(x), sublabel: x.code, keywords: dnBoth(x) })),
+    [type, customers, suppliers, dn, dnBoth]);
 
   useEffect(() => {
     setGl(null); setItems(null); setAccountId(null); setErr("");
@@ -149,14 +149,18 @@ export default function PartyStatementPage() {
               <tfoot><tr>
                 <td colSpan={4} className="l">{t("Total / closing balance")}</td>
                 <td className="n">{fmtMoney(gl.totalDebit)}</td><td className="n">{fmtMoney(gl.totalCredit)}</td>
-                <td className="n">{fmtDrCr(gl.closingBalance)}</td>
+                <td className="n">
+                  {Math.abs(gl.closingBalance) < 0.005 && (gl.totalDebit > 0 || gl.totalCredit > 0)
+                    ? <>0.00 <span className="chip ml-1">{t("Fully paid")}</span></>
+                    : fmtDrCr(gl.closingBalance)}
+                </td>
               </tr></tfoot>
             </table>
           </div>
         </div>
       )}
 
-      {items && (items.bills.length > 0 || items.advances.length > 0 || (items.matched?.length ?? 0) > 0) && (
+      {items && (items.bills.length > 0 || items.advances.length > 0) && (
         <div className="card table-wrap">
           <table className="tbl" style={{ minWidth: 700 }}>
             <thead><tr>

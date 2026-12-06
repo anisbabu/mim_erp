@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useI18n } from "@/lib/i18n";
-import { endpoints, type DeliveryChallan, type Customer, type ChallanLineView, type UserView, type Warehouse } from "@/lib/api";
+import { endpoints, type DeliveryChallan, type Customer, type ChallanLineView, type UserView, type Warehouse, type Account } from "@/lib/api";
 import TopMessage from "@/components/TopMessage";
 
 type LineEdit = { unitPrice: string };
@@ -23,7 +23,9 @@ export default function ConsolidatePage() {
   const [warehouseById, setWarehouseById] = useState<Record<string, Warehouse>>({});
   const [authorisers, setAuthorisers] = useState<UserView[]>([]);
   const [customerId, setCustomerId]   = useState("");
-  const [paymentMode, setPaymentMode] = useState<"CASH" | "CREDIT">("CASH");
+  const [paymentMode, setPaymentMode] = useState<"CASH" | "BANK" | "CREDIT">("CASH");
+  const [banks, setBanks]             = useState<Account[]>([]);
+  const [bankLedger, setBankLedger]   = useState("");
   const [overrideBy, setOverrideBy]   = useState("");
   const [discount, setDiscount]       = useState("");
   const [transport, setTransport]     = useState("");
@@ -47,6 +49,7 @@ export default function ConsolidatePage() {
     endpoints.users()
       .then((u) => setAuthorisers(u.filter((x) => x.active && (x.role === "MANAGER" || x.role === "ADMIN"))))
       .catch(() => {});
+    endpoints.chequeBankAccounts().then((b) => { setBanks(b); if (b[0]) setBankLedger(b[0].code); }).catch(() => {});
   }, []);
 
   async function selectCustomer(cid: string) {
@@ -98,6 +101,7 @@ export default function ConsolidatePage() {
     try {
       const r: any = await endpoints.consolidate({
         customerId, paymentMode,
+        cashAccount: paymentMode === "BANK" ? (bankLedger || null) : null,
         creditOverrideBy: overrideBy || null,
         priceOverrideBy:  anyOut ? (overrideBy.trim() || "(not authorised)") : null,
         discountBy:       totalDiscount > 0 ? (overrideBy || null) : null,
@@ -255,11 +259,20 @@ export default function ConsolidatePage() {
           <div className="flex flex-wrap items-end gap-4 mb-4">
             <div className="field">
               <label>{t("Payment")}</label>
-              <select className="inp mt-1" value={paymentMode} onChange={(e) => setPaymentMode(e.target.value as "CASH" | "CREDIT")}>
+              <select className="inp mt-1" value={paymentMode} onChange={(e) => setPaymentMode(e.target.value as "CASH" | "BANK" | "CREDIT")}>
                 <option value="CASH">{t("Cash")}</option>
+                <option value="BANK">{t("Bank")}</option>
                 <option value="CREDIT">{t("Credit (party)")}</option>
               </select>
             </div>
+            {paymentMode === "BANK" && (
+              <div className="field">
+                <label>{t("Bank ledger")}</label>
+                <select className="inp mt-1" value={bankLedger} onChange={(e) => setBankLedger(e.target.value)}>
+                  {banks.map((b) => <option key={b.id} value={b.code}>{dn(b as any)} ({b.code})</option>)}
+                </select>
+              </div>
+            )}
             {(anyOut || paymentMode === "CREDIT") && (
               <div className="field flex-1" style={{ minWidth: 200 }}>
                 <label>{t("Authoriser")} {anyOut ? t("(price out of band)") : t("(credit limit)")}</label>

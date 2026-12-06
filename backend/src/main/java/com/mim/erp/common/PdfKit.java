@@ -78,8 +78,13 @@ public final class PdfKit {
      * not one line-spacing lower, so the measured 3.5 cm is where the print starts.
      */
     public Element title(String text, float size, Color color, int align, float before, float after) {
-        if (BanglaPdf.hasBengali(text)) return para(text, true, false, size, color, align, before, after);
-        Paragraph p = new Paragraph(text, font(true, false, size, color));
+        return title(text, true, size, color, align, before, after);
+    }
+
+    /** Like {@link #title}, with the weight (bold/regular) under the caller's control. */
+    public Element title(String text, boolean bold, float size, Color color, int align, float before, float after) {
+        if (BanglaPdf.hasBengali(text)) return para(text, bold, false, size, color, align, before, after);
+        Paragraph p = new Paragraph(text, font(bold, false, size, color));
         p.setLeading(size * 0.72f);   // Helvetica cap height: baseline sits one cap height below the margin
         p.setAlignment(align);
         p.setSpacingBefore(before);
@@ -322,6 +327,13 @@ public final class PdfKit {
         Map.entry("Narration", "বিবরণ"),
         Map.entry("This Money Receipt Is Computer-Generated. Therefore, No Signature Is Required.",
             "এই মানি রিসিটটি কম্পিউটার জেনারেটেড। তাই স্বাক্ষরের প্রয়োজন নেই।"),
+        // payment voucher (supplier cash/cheque payment slip — same branded layout, money going out)
+        Map.entry("PV NO", "পি ভি নং"),
+        Map.entry("Payment Voucher", "পরিশোধ ভাউচার"),
+        Map.entry("Alhamdulillah. Paid with thanks", "আলহামদুলিল্লাহ। ধন্যবাদসহ পরিশোধ করা হলো"),
+        Map.entry("to", "কে"),
+        Map.entry("This Payment Voucher Is Computer-Generated. Therefore, No Signature Is Required.",
+            "এই পরিশোধ ভাউচারটি কম্পিউটার জেনারেটেড। তাই স্বাক্ষরের প্রয়োজন নেই।"),
         // employee profile
         Map.entry("Employee Profile", "কর্মচারী জীবন বৃত্তান্ত"),
         Map.entry("Employee's Profile of", "কর্মচারীর প্রোফাইল"),
@@ -347,11 +359,9 @@ public final class PdfKit {
         Map.entry("Exit date", "অব্যাহতির তারিখ"),
         Map.entry("Active", "সক্রিয়"),
         Map.entry("Inactive", "নিষ্ক্রিয়"),
-        Map.entry("Salary profile", "বেতন প্রোফাইল"),
         Map.entry("Basic salary", "মূল বেতন"),
         Map.entry("Daily Conveyance / Tiffin (Per Day)", "দৈনিক যাতায়াত/টিফিন (প্রতিদিন)"),
         Map.entry("Transport allowance", "যাতায়াত ভাতা"),
-        Map.entry("Gross salary", "মোট বেতন"),
-        Map.entry("Employee signature & date", "কর্মচারীর স্বাক্ষর ও তারিখ")
+        Map.entry("Gross salary", "মোট বেতন")
     );
 }

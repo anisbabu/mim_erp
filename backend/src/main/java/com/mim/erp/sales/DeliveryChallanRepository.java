@@ -14,6 +14,7 @@ public interface DeliveryChallanRepository extends JpaRepository<DeliveryChallan
     List<DeliveryChallan> findByStatus(String status);
     List<DeliveryChallan> findByCustomerIdAndStatus(UUID customerId, String status);
     List<DeliveryChallan> findAllByOrderByChallanDateDescDcNoDesc();
+    List<DeliveryChallan> findBySalespersonIdOrderByChallanDateDescDcNoDesc(UUID salespersonId);
     @Query("SELECT DISTINCT dc FROM DeliveryChallan dc LEFT JOIN FETCH dc.lines WHERE dc.soId = :soId")
     List<DeliveryChallan> findBySoIdWithLines(@Param("soId") UUID soId);
 

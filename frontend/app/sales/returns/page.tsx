@@ -17,7 +17,7 @@ const money = (n: number) => Number(n).toLocaleString("en-US", { minimumFraction
 const DELIVERED = ["DELIVERED", "PARTIALLY_DELIVERED", "INVOICED", "CLOSED"];
 
 export default function SalesReturnsPage() {
-  const { t, dn, lang } = useI18n();
+  const { t, dn, dnBoth, lang } = useI18n();
   const [rows, setRows] = useState<SalesReturnRow[]>([]);
   const [orders, setOrders] = useState<SalesOrder[]>([]);
   const [customers, setCustomers] = useState<Record<string, Customer>>({});
@@ -46,8 +46,8 @@ export default function SalesReturnsPage() {
   const orderOpts: Option[] = useMemo(
     () => orders.filter((o) => DELIVERED.includes(o.status)).map((o) => ({
       value: o.id, label: `${o.soNo} · ${customers[o.customerId] ? dn(customers[o.customerId]) : ""}`,
-      sublabel: fmtDate(o.orderDate),
-    })), [orders, customers, dn]);
+      sublabel: fmtDate(o.orderDate), keywords: dnBoth(customers[o.customerId]),
+    })), [orders, customers, dn, dnBoth]);
 
   useEffect(() => {
     setData(null); setQty({}); setMsg(null);

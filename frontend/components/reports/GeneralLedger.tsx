@@ -10,7 +10,7 @@ import { ReportTitle, Toolbar, readSaved, savePdf, useSaved } from "./ReportKit"
 import TopMessage from "@/components/TopMessage";
 
 export default function GeneralLedgerReport() {
-  const { t, lang } = useI18n();
+  const { t, lang, dnBoth } = useI18n();
   const [ledgers, setLedgers] = useState<LedgerRow[]>([]);
   const [accountId, setAccountId] = useSaved("ledger", "");
   const [from, setFrom, setFromDefault] = useSaved("from", "");
@@ -25,8 +25,8 @@ export default function GeneralLedgerReport() {
   }, [setFromDefault]);
 
   const opts: Option[] = useMemo(
-    () => ledgers.map((l) => ({ value: l.id, label: `${l.code} · ${lang === "bn" && l.name_bn ? l.name_bn : l.name}`, sublabel: l.type })),
-    [ledgers, lang]);
+    () => ledgers.map((l) => ({ value: l.id, label: `${l.code} · ${lang === "bn" && l.name_bn ? l.name_bn : l.name}`, sublabel: l.type, keywords: dnBoth(l) })),
+    [ledgers, lang, dnBoth]);
 
   useEffect(() => {
     if (!accountId || !from || !to) return;
@@ -80,7 +80,11 @@ export default function GeneralLedgerReport() {
               <tfoot><tr>
                 <td colSpan={3} className="l">{t("Total / closing balance")}</td>
                 <td className="n">{fmtMoney(gl.totalDebit)}</td><td className="n">{fmtMoney(gl.totalCredit)}</td>
-                <td className="n">{fmtDrCr(gl.closingBalance)}</td>
+                <td className="n">
+                  {Math.abs(gl.closingBalance) < 0.005 && (gl.totalDebit > 0 || gl.totalCredit > 0)
+                    ? <>0.00 <span className="chip ml-1">{t("Fully paid")}</span></>
+                    : fmtDrCr(gl.closingBalance)}
+                </td>
               </tr></tfoot>
             </table>
           </div>

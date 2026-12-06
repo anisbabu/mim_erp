@@ -21,7 +21,9 @@ export default function PoListPage() {
   const router = useRouter();
 
   useEffect(() => {
-    endpoints.allPos().then(setPos).catch(() => {});
+    endpoints.allPos()
+      .then((r) => setPos([...r].sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? "") || b.poNo.localeCompare(a.poNo))))
+      .catch(() => {});
     endpoints.poProgress().then((r) => setProgress(Object.fromEntries(r.map((x) => [x.poId, x])))).catch(() => {});
     endpoints.suppliers()
       .then((s) => setSuppliers(Object.fromEntries(s.map((x) => [x.id, x]))))

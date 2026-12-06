@@ -56,7 +56,7 @@ const EMPTY_GF: GroupForm = { code: "", name: "", nameBn: "", description: "", p
 const EMPTY_LF: LedgerForm = { code: "", name: "", nameBn: "", description: "", groupId: "", active: true, defaultDeposit: false };
 
 export default function ChartOfAccountsPage() {
-  const { t, lang } = useI18n();
+  const { t, lang, dnBoth } = useI18n();
   const [groups, setGroups] = useState<AccountGroup[]>([]);
   const [ledgers, setLedgers] = useState<LedgerRow[]>([]);
   const [q, setQ] = useState("");
@@ -160,7 +160,7 @@ export default function ChartOfAccountsPage() {
   }, [childrenOf]);
   const groupOptions = (exclude?: Set<string>): Option[] =>
     orderedGroups.filter(({ g }) => !exclude?.has(g.id) && g.active !== false)
-      .map(({ g, depth }) => ({ value: g.id, label: `${" ".repeat(depth)}${g.code} · ${gname(g)}`, sublabel: pathOf(g.id) }));
+      .map(({ g, depth }) => ({ value: g.id, label: `${" ".repeat(depth)}${g.code} · ${gname(g)}`, sublabel: pathOf(g.id), keywords: dnBoth(g) }));
 
   // ---- drawer open/close ----
   function openNewGroup(parentId = "") {

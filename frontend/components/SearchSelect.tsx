@@ -131,16 +131,12 @@ export default function SearchSelect({
       const width = Math.min(Math.max(r.width, 420), window.innerWidth - 32);
       const left = Math.min(r.left + window.scrollX, window.scrollX + window.innerWidth - width - 16);
 
-      // flip above the field when there's more room there — otherwise a field low on screen (like
-      // the last line of a long table) opens a list mostly hidden below the viewport
-      const gap = 4, searchBarH = 54, margin = 8;
-      const spaceBelow = window.innerHeight - r.bottom - gap - margin;
-      const spaceAbove = r.top - gap - margin;
-      const openUp = spaceBelow < 240 && spaceAbove > spaceBelow;
-      const listH = Math.max(120, Math.min(620, (openUp ? spaceAbove : spaceBelow) - searchBarH));
-      const top = openUp
-        ? r.top + window.scrollY - gap - (searchBarH + listH)
-        : r.bottom + window.scrollY + gap;
+      // pinned near the top of the current viewport, full height — not anchored under the field,
+      // so it's always a big panel regardless of where the field sits on the page (the last row of
+      // a long table used to open a list mostly hidden below the screen)
+      const margin = 16, searchBarH = 54;
+      const top = window.scrollY + margin;
+      const listH = Math.max(200, window.innerHeight - margin * 2 - searchBarH);
       setPos({ top, left, width, listH });
     }
     setOpen((o) => !o);
@@ -158,7 +154,7 @@ export default function SearchSelect({
       }`}
       style={o.tone ? { boxShadow: `inset 3px 0 0 ${TONE[o.tone].bar}`,
                         ...(i === hic ? {} : { background: TONE[o.tone].bg }) } : undefined}>
-      <div className="truncate">{o.label}</div>
+      <div className={`truncate ${i === hic ? "font-semibold" : ""}`}>{o.label}</div>
       {o.sublabel && <div className="text-[12px] muted truncate">{o.sublabel}</div>}
     </button>
   );

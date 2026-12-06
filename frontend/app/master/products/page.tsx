@@ -5,6 +5,8 @@ import { useI18n } from "@/lib/i18n";
 import { CopyIcon, EditIcon, TrashIcon } from "@/components/Icons";
 import TopMessage from "@/components/TopMessage";
 import GroupField from "@/components/GroupField";
+import SearchSelect, { type Option } from "@/components/SearchSelect";
+import QuickSupplier from "@/components/QuickSupplier";
 import {
   CATEGORIES, EDGING_SIZES, VENEER_THICKNESSES, SIDES, SIDE_APPLICABLE_THICKNESSES, HW_UNITS,
   thicknessOptionsFor, colorOptionsFor, unitForCategory, genBoardSku, genHardwareSku, genFullName,
@@ -14,7 +16,7 @@ import {
 const R = () => <span className="text-red-500 ml-0.5">*</span>;
 
 export default function ProductsPage() {
-  const { t, dn } = useI18n();
+  const { t, dn, dnBoth } = useI18n();
   const [rows, setRows]         = useState<Product[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [groups, setGroups]    = useState<ProductGroup[]>([]);
@@ -25,6 +27,7 @@ export default function ProductsPage() {
   const [q, setQ]              = useState("");
   const [page, setPage]         = useState(1);
   const [msg, setMsg]           = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const [newSupplier, setNewSupplier] = useState(false);
 
   const load = () => endpoints.products().then(setRows).catch(() => {});
   useEffect(() => { load(); endpoints.suppliers().then(setSuppliers).catch(() => {}); endpoints.productGroups().then(setGroups).catch(() => {}); }, []);
@@ -98,6 +101,8 @@ export default function ProductsPage() {
   }
 
   const supplierName = useMemo(() => new Map(suppliers.map((s) => [s.id, s.name])), [suppliers]);
+  const supplierOpts: Option[] = useMemo(
+    () => suppliers.map((s) => ({ value: s.id, label: dn(s), sublabel: s.code, keywords: dnBoth(s) })), [suppliers, dn, dnBoth]);
 
   const filtered = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -191,11 +196,10 @@ export default function ProductsPage() {
             {/* row 3 */}
             <div className="field"><label>{t("Unit")}</label>
               <input className="inp" value={f.unit ?? unitForCategory(f.category)} disabled /></div>
-            <div className="field"><label>{t("Supplier")} <R /></label>
-              <select className="inp" value={f.supplierId ?? ""} onChange={(e) => setF({ ...f, supplierId: e.target.value || undefined })}>
-                <option value="">— {t("Select")} —</option>
-                {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select></div>
+            <div className="field"><label className="flex items-center justify-between"><span>{t("Supplier")} <R /></span>
+                <button type="button" className="text-[12px] font-medium" style={{ color: "var(--brand)" }} onClick={() => setNewSupplier(true)}>+ {t("New supplier")}</button></label>
+              <SearchSelect options={supplierOpts} value={f.supplierId ?? ""}
+                onChange={(v) => setF({ ...f, supplierId: v || undefined })} placeholder={t("Search…")} /></div>
             <div className="field"><label>{t("Price")} ({t("low")}) <R /></label>
               <input className="inp num" type="number" value={f.priceLower ?? ""}
                 onChange={(e) => setF({ ...f, priceLower: e.target.value ? Number(e.target.value) : undefined })} /></div>
@@ -232,11 +236,10 @@ export default function ProductsPage() {
               <input className="inp" value={f.name ?? ""} onChange={(e) => setF({ ...f, name: e.target.value })} /></div>
             <div className="field"><label>{t("Name (Bangla)")} <R /></label>
               <input className="inp" value={f.nameBn ?? ""} onChange={(e) => setF({ ...f, nameBn: e.target.value })} /></div>
-            <div className="field"><label>{t("Supplier")}</label>
-              <select className="inp" value={f.supplierId ?? ""} onChange={(e) => setF({ ...f, supplierId: e.target.value || undefined })}>
-                <option value="">— {t("None")} —</option>
-                {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select></div>
+            <div className="field"><label className="flex items-center justify-between"><span>{t("Supplier")}</span>
+                <button type="button" className="text-[12px] font-medium" style={{ color: "var(--brand)" }} onClick={() => setNewSupplier(true)}>+ {t("New supplier")}</button></label>
+              <SearchSelect options={supplierOpts} value={f.supplierId ?? ""}
+                onChange={(v) => setF({ ...f, supplierId: v || undefined })} placeholder={t("Search…")} /></div>
             <div className="field"><label>{t("Unit")} <R /></label>
               <select className="inp" value={f.unit ?? ""} onChange={(e) => setF({ ...f, unit: e.target.value || undefined })}>
                 <option value="">— {t("Select")} —</option>
@@ -264,6 +267,9 @@ export default function ProductsPage() {
             <div className="field"><label>{t("Supplier Tag")}</label>
               <input className="inp" value={f.supplierTag ?? ""}
                 onChange={(e) => setF((prev) => ({ ...prev, supplierTag: e.target.value || undefined }))} /></div>
+            <div className="field"><label>&nbsp;</label>
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.service ?? false}
+                onChange={(e) => setF((prev) => ({ ...prev, service: e.target.checked }))} /> {t("Service item (no stock tracking)")}</label></div>
           </div>
         )}
 
@@ -331,6 +337,9 @@ export default function ProductsPage() {
           </div>
         </div>
       )}
+
+      <QuickSupplier open={newSupplier} onClose={() => setNewSupplier(false)}
+        onCreated={(s) => { setSuppliers((ss) => [...ss, s]); setF((prev) => ({ ...prev, supplierId: s.id })); }} />
     </div>
   );
 }

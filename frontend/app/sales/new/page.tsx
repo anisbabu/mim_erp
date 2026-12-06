@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import { Fragment, useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import {
-  endpoints, type Product, type Warehouse, type Shop, type Customer, type Supplier, type WarehouseStock, type UserView, type StockStatusRow,
+  endpoints, type Product, type Warehouse, type Shop, type Customer, type Supplier, type WarehouseStock, type UserView, type StockStatusRow, type Account,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { TrashIcon } from "@/components/Icons";
@@ -14,17 +14,59 @@ import { useI18n } from "@/lib/i18n";
 import TopMessage from "@/components/TopMessage";
 import { useStepCheck, type Problem } from "@/lib/useStepCheck";
 
-type Line = { productId: string; qty: string; unitPrice: string };
+/** serviceCost/serviceSupplierId only apply when the chosen product is a Service (e.g. Pasting): what
+ *  we pay the outside vendor who actually does the work, and which vendor — there's no stock/FIFO cost
+ *  to fall back on, so both are typed in on the line itself, every time (the rate isn't fixed). */
+type DetailLine = { productId: string; qty: string; unitPrice: string; discount: string; serviceCost: string; serviceSupplierId: string };
+/**
+ * One product line on the order. Most lines are plain (`custom: false`) — a single Detail, shown and
+ * behaving exactly like the form always has. Checking "Custom" on a line expands it into a Set: more
+ * Detail rows (e.g. Board + HPL + Pasting) plus its own Qty/Name fields. Standard and Custom lines sit
+ * in the same list, submit together, and land on the same Sales Order / Invoice / Challan / Token — a
+ * line only becomes a named bundle on those documents once it actually holds 2+ real Details.
+ */
+type MasterLine = { key: string; custom: boolean; qty: string; name: string; nameBn: string; nameTouched: boolean; details: DetailLine[] };
+
+function blankDetail(): DetailLine { return { productId: "", qty: "", unitPrice: "", discount: "", serviceCost: "", serviceSupplierId: "" }; }
+function blankMaster(): MasterLine {
+  return { key: Math.random().toString(36).slice(2), custom: false, qty: "1", name: "", nameBn: "", nameTouched: false, details: [blankDetail()] };
+}
+
+/** discount is a % of the line's gross (qty × unit price) — the flat amount the backend expects. */
+function lineDiscountAmt(l: DetailLine): number {
+  const gross = Number(l.qty) * Number(l.unitPrice) || 0;
+  const pct = Number(l.discount) || 0;
+  return gross * pct / 100;
+}
+
+// Category -> short, meaningful token used to auto-build a Set's name (e.g. "Board + HPL"). Service
+// items (Pasting/labor) never appear in the auto-name — they're priced but not a "facing material".
+const BOARD_CATEGORIES = new Set(["PLY", "MDF", "MELAMINE", "PLAIN BOARD", "VENEER", "LOOSE VENEER", "ELEGANT", "WPC"]);
+const TOKEN_BN: Record<string, string> = { "Board": "বোর্ড", "HPL/Acrylic": "এইচপিএল/অ্যাক্রিলিক", "Formica": "ফরমিকা" };
+function shortToken(p?: Product): string | null {
+  if (!p || p.service) return null;
+  if (BOARD_CATEGORIES.has(p.category || "")) return "Board";
+  if (p.category === "HPL" || p.category === "ACRYLIC SHEET") return "HPL/Acrylic";
+  if (p.category === "FORMICA") return "Formica";
+  return p.category || p.name || null;
+}
+function autoName(details: DetailLine[], products: Product[], bn: boolean): string {
+  const tokens: string[] = [];
+  for (const d of details) {
+    const tok = shortToken(products.find((p) => p.id === d.productId));
+    if (tok && !tokens.includes(tok)) tokens.push(tok);
+  }
+  return tokens.map((tk) => bn ? (TOKEN_BN[tk] ?? tk) : tk).join(" + ");
+}
 
 export default function NewSalePage() {
   const { user, activeShopId } = useAuth();
-  const { t, lang, dn } = useI18n();
+  const { t, lang, dn, dnBoth } = useI18n();
   const [products, setProducts]     = useState<Product[]>([]);
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [shops, setShops]           = useState<Shop[]>([]);
   const [customers, setCustomers]   = useState<Customer[]>([]);
   const [suppliers, setSuppliers]   = useState<Supplier[]>([]);
-  const [authorisers, setAuthorisers] = useState<UserView[]>([]);
   const [salespeople, setSalespeople] = useState<UserView[]>([]);
 
   const [customerId, setCustomerId]     = useState("");
@@ -32,18 +74,18 @@ export default function NewSalePage() {
   const [deliveryMobile, setDeliveryMobile]   = useState("");
   const [salespersonId, setSalespersonId] = useState("");
   const [localShopId, setLocalShopId]   = useState("");
-  const [paymentMode, setPaymentMode]   = useState<"CASH" | "CREDIT">("CASH");
-  const [lines, setLines] = useState<Line[]>([{ productId: "", qty: "", unitPrice: "" }]);
-  const [overrideBy, setOverrideBy] = useState("");
-  const [discountBy, setDiscountBy] = useState("");
-  const [discount, setDiscount]     = useState("");
+  const [mode, setMode] = useState<"normal" | "discount">("normal");
+  const [paymentMode, setPaymentMode]   = useState<"CASH" | "BANK" | "CREDIT">("CASH");
+  const [banks, setBanks]               = useState<Account[]>([]);
+  const [bankLedger, setBankLedger]     = useState("");
+  const [masters, setMasters] = useState<MasterLine[]>([blankMaster()]);
+  const [focusTarget, setFocusTarget] = useState<{ mi: number; di: number } | null>(null);
   const [transport, setTransport]   = useState("");
   const [msg, setMsg]   = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [demo, setDemo] = useState<{ id: string; code: string; skipped: string[] } | null>(null);
   const [newCust, setNewCust] = useState(false);
   const [demoLoaded, setDemoLoaded] = useState(false);
-  const [focusLine, setFocusLine] = useState<number | null>(null);
 
   // stock-by-warehouse reference panel for whichever line's product was picked last — informational only;
   // delivery (which warehouse, how much now vs pending) is decided later on Sales orders → Fulfill.
@@ -57,9 +99,9 @@ export default function NewSalePage() {
     endpoints.shops().then(setShops).catch(() => {});
     endpoints.customers().then(setCustomers).catch(() => {});
     endpoints.suppliers().then(setSuppliers).catch(() => {});
+    endpoints.chequeBankAccounts().then((b) => { setBanks(b); if (b[0]) setBankLedger(b[0].code); }).catch(() => {});
     endpoints.users()
       .then((u) => {
-        setAuthorisers(u.filter((x) => x.active && (x.role === "MANAGER" || x.role === "ADMIN")));
         // admins and managers sell too; only accountants are left out
         setSalespeople(u.filter((x) => x.active && x.role !== "ACCOUNTANT")
           .sort((p, q) => (p.fullName || p.username).localeCompare(q.fullName || q.username)));
@@ -74,7 +116,8 @@ export default function NewSalePage() {
     if (me) setSalespersonId(me.id);
   }, [salespeople, user, salespersonId]);
 
-  // arriving from a demo invoice (?demo=id): prefill customer, salesperson and lines once master data is in
+  // arriving from a demo invoice (?demo=id): prefill customer, salesperson and lines once master data is
+  // in. Each demo line lands as its own plain (non-Custom) line — a demo slip has no bundling concept.
   useEffect(() => {
     if (demoLoaded || !products.length || !customers.length || !salespeople.length) return;
     const id = new URLSearchParams(window.location.search).get("demo");
@@ -92,24 +135,32 @@ export default function NewSalePage() {
       const sp = salespeople.find((x) => (x.fullName || x.username) === r.salesperson);
       if (sp) setSalespersonId(sp.id);
       const skipped: string[] = [];
-      const next: Line[] = [];
-      let disc = 0;
+      const next: MasterLine[] = [];
+      let anyLineDiscount = false;
       for (const l of r.lines) {
         const p = (l.productId && products.find((x) => x.id === l.productId)) || products.find((x) => x.name === l.name || x.fullName === l.name || x.nameBn === l.name);
         if (!p) { skipped.push(l.name); continue; }
-        disc += Number(l.discount) || 0;
-        next.push({ productId: p.id, qty: String(l.qty), unitPrice: String(l.unitPrice) });
+        const lineGross = Number(l.qty) * Number(l.unitPrice) || 0;
+        const lineDisc = Number(l.discount) || 0;
+        const pct = lineGross > 0 && lineDisc > 0 ? (lineDisc / lineGross) * 100 : 0;
+        if (pct > 0) anyLineDiscount = true;
+        const detail: DetailLine = { productId: p.id, qty: String(l.qty), unitPrice: String(l.unitPrice), discount: pct > 0 ? String(pct) : "", serviceCost: "", serviceSupplierId: "" };
+        next.push({ key: Math.random().toString(36).slice(2), custom: false, qty: String(l.qty), name: "", nameBn: "", nameTouched: false, details: [detail] });
       }
-      if (next.length) setLines(next);
-      if (disc > 0) setDiscount(String(disc));
+      if (next.length) setMasters(next);
+      if (anyLineDiscount) setMode("discount");
       setDemo({ id: d.id, code: d.code, skipped: [...skipped, ...(cust ? [] : [t("Customer not found - pick one")])] });
     }).catch((e: any) => setMsg({ kind: "err", text: e.message }));
   }, [products, customers, salespeople, demoLoaded]);
 
   const supplierById  = useMemo(() => Object.fromEntries(suppliers.map((s) => [s.id, s])), [suppliers]);
+  // who does a Service line's actual work (e.g. a pasting shop) — same Supplier list as Purchase uses
+  const supplierOpts: Option[] = useMemo(
+    () => suppliers.map((s) => ({ value: s.id, label: dn(s), keywords: dnBoth(s) })),
+    [suppliers, lang]);   // eslint-disable-line react-hooks/exhaustive-deps
   const warehouseById = useMemo(() => Object.fromEntries(warehouses.map((w) => [w.id, w])), [warehouses]);
   const customerOpts: Option[] = useMemo(
-    () => customers.map((c) => ({ value: c.id, label: `${dn(c)} (${t(c.type)})`, sublabel: c.mobile })),
+    () => customers.map((c) => ({ value: c.id, label: `${dn(c)} (${t(c.type)})`, sublabel: c.mobile, keywords: dnBoth(c) })),
     [customers, lang]);
   const needsSalesperson = user?.role !== "SALESPERSON";
   const salespersonOpts: Option[] = useMemo(
@@ -126,8 +177,10 @@ export default function NewSalePage() {
       const thickness = p.thicknessLabel ?? (p.thicknessMm != null ? `${p.thicknessMm}mm` : undefined);
       const st = stockStatus[p.id];
       const onHand = Number(st?.onHand ?? 0), avail = Number(st?.available ?? 0);
-      const tone: Option["tone"] = avail > 0 ? "ok" : onHand > 0 ? "warn" : "bad";
-      const stockText = tone === "ok" ? `${t("In stock")} ${avail}`
+      // a Service item (e.g. Pasting) never carries stock — always sellable, nothing to warn about
+      const tone: Option["tone"] = p.service ? "ok" : avail > 0 ? "ok" : onHand > 0 ? "warn" : "bad";
+      const stockText = p.service ? t("Service")
+        : tone === "ok" ? `${t("In stock")} ${avail}`
         : tone === "warn" ? `${t("All sold, awaiting pickup")} ${onHand}` : t("Out of stock");
       const sub = [stockText, p.sku, supplierName, thickness].filter(Boolean).join(" · ");
       return { value: p.id, label: lang === "bn" && p.nameBn ? p.nameBn : p.fullName || (p.name + (p.thicknessMm ? ` (${p.thicknessMm}mm)` : "")), sublabel: sub,
@@ -145,8 +198,9 @@ export default function NewSalePage() {
     setPaymentMode(c?.type === "PARTY" ? "CREDIT" : "CASH");
   }
 
-  async function selectProduct(i: number, productId: string) {
-    update(i, { productId });
+  async function selectDetailProduct(mi: number, di: number, productId: string) {
+    updateDetail(mi, di, { productId });
+    recomputeName(mi);
     if (!productId) return;
     setPanelProductId(productId);
     try {
@@ -154,106 +208,158 @@ export default function NewSalePage() {
       setStockPanel(s);
       // unit price defaults to the FIFO cost of whichever warehouse has it first — just a starting point
       const first = s.filter((x) => x.qty > 0)[0];
-      if (first?.unitCost != null) update(i, { unitPrice: String(first.unitCost) });
+      if (first?.unitCost != null) updateDetail(mi, di, { unitPrice: String(first.unitCost) });
     } catch { setStockPanel([]); }
   }
 
-  function update(i: number, patch: Partial<Line>) {
-    setLines((ls) => ls.map((l, idx) => idx === i ? { ...l, ...patch } : l));
+  /** Recompute a line's auto-name from its own Details — unless the user has already hand-edited it.
+   *  Queued as a functional update right after the Detail's own productId change, so it always sees
+   *  that change applied first. */
+  function recomputeName(mi: number) {
+    setMasters((ms) => ms.map((m, idx) => idx !== mi || m.nameTouched ? m
+      : { ...m, name: autoName(m.details, products, false), nameBn: autoName(m.details, products, true) }));
   }
-  const addLine    = () => setLines((ls) => [...ls, { productId: "", qty: "", unitPrice: "" }]);
-  const removeLine = (i: number) => setLines((ls) => ls.filter((_, idx) => idx !== i));
 
-  // Enter in a line's qty / price / total goes to the next line's product, adding the line
-  // when this is the last one. The product search handles its own Enter (it is rendered outside the row).
-  function lineEnter(e: KeyboardEvent<HTMLElement>, i: number) {
+  function updateDetail(mi: number, di: number, patch: Partial<DetailLine>) {
+    setMasters((ms) => ms.map((m, i) => i !== mi ? m
+      : { ...m, details: m.details.map((d, j) => j === di ? { ...d, ...patch } : d) }));
+  }
+  function updateMasterQty(mi: number, qty: string) {
+    setMasters((ms) => ms.map((m, i) => i !== mi ? m
+      : { ...m, qty, details: m.details.map((d) => ({ ...d, qty })) }));
+  }
+  function updateMasterName(mi: number, patch: { name?: string; nameBn?: string }) {
+    setMasters((ms) => ms.map((m, i) => i !== mi ? m : { ...m, ...patch, nameTouched: true }));
+  }
+  /** Checking Custom just unlocks more Detail rows under this line; unchecking it collapses back to a
+   *  plain single-product line, dropping any extra Details that were added while it was checked. */
+  function setCustom(mi: number, custom: boolean) {
+    setMasters((ms) => ms.map((m, i) => i !== mi ? m
+      : { ...m, custom, details: custom ? m.details : m.details.slice(0, 1) }));
+  }
+  const addLine      = () => setMasters((ms) => [...ms, blankMaster()]);
+  const removeLine   = (mi: number) => setMasters((ms) => ms.filter((_, i) => i !== mi));
+  const addDetail    = (mi: number) => setMasters((ms) => ms.map((m, i) => i !== mi ? m : { ...m, details: [...m.details, blankDetail()] }));
+  const removeDetail = (mi: number, di: number) => setMasters((ms) => ms.map((m, i) => i !== mi ? m : { ...m, details: m.details.filter((_, j) => j !== di) }));
+
+  function selectMode(m: "normal" | "discount") {
+    setMode(m);
+    if (m === "normal") setMasters((ms) => ms.map((mm) => ({ ...mm, details: mm.details.map((d) => ({ ...d, discount: "" })) })));
+  }
+
+  // Enter in a Detail's qty / price / total moves to the next Detail (same line, then the next line's
+  // first Detail), adding a new Detail to the current line once there's nowhere left to go.
+  function detailEnter(e: KeyboardEvent<HTMLElement>, mi: number, di: number) {
     const el = e.target as HTMLElement;
     if (e.key !== "Enter" || !e.currentTarget.contains(el) || (el.tagName !== "INPUT" && el.tagName !== "SELECT")) return;
     e.preventDefault();
-    if (i === lines.length - 1) {
-      if (!lines[i].productId) return;   // nothing entered yet: no point stacking empty lines
-      addLine();
-    }
-    setFocusLine(i + 1);
+    const m = masters[mi];
+    if (di < m.details.length - 1) { setFocusTarget({ mi, di: di + 1 }); return; }
+    if (mi < masters.length - 1) { setFocusTarget({ mi: mi + 1, di: 0 }); return; }
+    if (!m.details[di].productId) return;   // nothing entered yet: no point stacking empty lines
+    if (m.custom) { addDetail(mi); setFocusTarget({ mi, di: di + 1 }); return; }
+    addLine();
+    setFocusTarget({ mi: mi + 1, di: 0 });
   }
 
-  // focus the product field of a line once it is on screen (desktop row or mobile card, whichever shows)
+  // focus the product field of a detail once it is on screen (desktop row or mobile card, whichever shows)
   useEffect(() => {
-    if (focusLine == null || focusLine >= lines.length) return;
-    const btn = Array.from(document.querySelectorAll<HTMLElement>(`[data-line="${focusLine}"] button.inp`))
+    if (!focusTarget) return;
+    const { mi, di } = focusTarget;
+    if (mi >= masters.length || di >= masters[mi].details.length) return;
+    const btn = Array.from(document.querySelectorAll<HTMLElement>(`[data-mi="${mi}"][data-di="${di}"] button.inp`))
       .find((b) => b.offsetParent !== null);
     btn?.focus();
-    setFocusLine(null);
-  }, [focusLine, lines.length]);
+    setFocusTarget(null);
+  }, [focusTarget, masters]);
 
-  const grandGross    = lines.reduce((s, l) => s + Number(l.qty) * Number(l.unitPrice), 0);
-  const totalDiscount = Math.min(Number(discount) || 0, grandGross);
+  function masterNetTotal(m: MasterLine): number {
+    return m.details.reduce((s, d) => s + (Number(d.qty) * Number(d.unitPrice) || 0) - lineDiscountAmt(d), 0);
+  }
+
+  const allDetails = useMemo(() => masters.flatMap((m) => m.details), [masters]);
+  const grandGross    = allDetails.reduce((s, l) => s + Number(l.qty) * Number(l.unitPrice), 0);
+  const totalDiscount = allDetails.reduce((s, l) => s + lineDiscountAmt(l), 0);
   const totalTransport = Number(transport) || 0;
   const netTotal      = grandGross - totalDiscount + totalTransport;
   const anyDiscount   = totalDiscount > 0;
 
   const shopId = activeShopId || localShopId;
 
-  /** First thing missing, in form order: shop, customer, salesperson, then line by line product -> qty -> price, then discount authoriser. */
+  /** First thing missing, in form order: shop, customer, salesperson, then line by line, detail by detail. */
   const problem = useMemo((): Problem => {
     if (!shopId) return { key: "shop", text: t("Select a shop.") };
     if (!customerId) return { key: "customer", text: t("Select a customer.") };
     if (needsSalesperson && !salespersonId) return { key: "salesperson", text: t("Select a salesperson.") };
-    const used = lines.map((l, i) => ({ l, i })).filter(({ l }) => l.productId || l.qty || l.unitPrice);
-    const check = used.length ? used : [{ l: lines[0], i: 0 }];
-    for (const { l, i } of check) {
-      const row = lines.length > 1 ? ` (${t("line")} ${i + 1})` : "";
-      if (!l.productId) return { key: `product-${i}`, text: t("Select a product.") + row };
-      if (!(Number(l.qty) > 0)) return { key: `qty-${i}`, text: t("Enter the quantity.") + row };
-      if (!(Number(l.unitPrice) > 0)) return { key: `price-${i}`, text: t("Enter the unit price.") + row };
+    const used = masters.flatMap((m, mi) => m.details.map((d, di) => ({ d, mi, di })))
+      .filter(({ d }) => d.productId || d.qty || d.unitPrice);
+    const check = used.length ? used : [{ d: masters[0].details[0], mi: 0, di: 0 }];
+    for (const { d, mi, di } of check) {
+      const row = allDetails.length > 1 ? ` (${t("line")} ${mi + 1}.${di + 1})` : "";
+      if (!d.productId) return { key: `product-${mi}-${di}`, text: t("Select a product.") + row };
+      if (!(Number(d.qty) > 0)) return { key: `qty-${mi}-${di}`, text: t("Enter the quantity.") + row };
+      if (!(Number(d.unitPrice) > 0)) return { key: `price-${mi}-${di}`, text: t("Enter the unit price.") + row };
+      if (products.find((p) => p.id === d.productId)?.service) {
+        if (!d.serviceSupplierId) return { key: `vendor-${mi}-${di}`, text: t("Select who does the work.") + row };
+        if (!(Number(d.serviceCost) > 0)) return { key: `cost-${mi}-${di}`, text: t("Enter what we pay them.") + row };
+      }
     }
-    if (anyDiscount && !discountBy.trim()) return { key: "discountBy", text: t("Discount requires an authoriser — enter their name.") };
     return null;
-  }, [shopId, customerId, needsSalesperson, salespersonId, lines, anyDiscount, discountBy, t]);
+  }, [shopId, customerId, needsSalesperson, salespersonId, masters, allDetails.length, products, t]);
   const check = useStepCheck(problem);
 
   async function submit() {
     setMsg(null);
     if (check.stop()) return;
-    const validLines = lines.filter((l) => l.productId && Number(l.qty) > 0);
-    const sumGross = validLines.reduce((s, l) => s + Number(l.qty) * Number(l.unitPrice), 0);
-    let assigned = 0;
     // a sales order only — nothing is delivered here; warehouse, Take now and the resulting
     // token/challan all happen later on Sales orders → Fulfill (full or partial, as the customer takes it)
-    const allocations = validLines.map((l, i) => {
-      const lineGross = Number(l.qty) * Number(l.unitPrice);
-      const isLast = i === validLines.length - 1;
-      const lineDisc = sumGross > 0
-        ? isLast
-          ? Math.round((totalDiscount - assigned) * 100) / 100
-          : Math.round((totalDiscount * lineGross / sumGross) * 100) / 100
-        : 0;
-      if (!isLast) assigned += lineDisc;
-      return { productId: l.productId, warehouseId: null, qty: Number(l.qty),
-               unitPrice: Number(l.unitPrice), discountAmt: lineDisc, deliverQty: null };
-    });
+    const allocations: any[] = [];
+    let groupNo = 0;
+    for (const m of masters) {
+      const validDetails = m.details.filter((d) => d.productId && Number(d.qty) > 0);
+      if (!validDetails.length) continue;
+      // only a real bundle (2+ Details) becomes a named line on the invoice/challan — a lone product
+      // stays a plain line, showing its own real product name exactly as it always has, Custom or not
+      const isBundle = validDetails.length > 1;
+      const gno = isBundle ? ++groupNo : null;
+      for (const d of validDetails) {
+        const isService = products.find((p) => p.id === d.productId)?.service;
+        allocations.push({
+          productId: d.productId, warehouseId: null, qty: Number(d.qty),
+          unitPrice: Number(d.unitPrice), discountAmt: mode === "discount" ? lineDiscountAmt(d) : 0, deliverQty: null,
+          groupNo: gno, groupName: isBundle ? (m.name || autoName(validDetails, products, false)) : null,
+          groupNameBn: isBundle ? (m.nameBn || autoName(validDetails, products, true)) : null,
+          groupQty: isBundle ? Number(m.qty) || validDetails.length : null,
+          serviceCost: isService ? Number(d.serviceCost) : null,
+          serviceSupplierId: isService ? d.serviceSupplierId : null,
+        });
+      }
+    }
     // no price band on a new sales order: any price saves; the placeholder authoriser keeps the
     // backend's band / below-cost check from blocking and marks such lines in the audit column
     setBusy(true);
     try {
       const res: any = await endpoints.createOrder({
         shopId, customerId, salespersonId: needsSalesperson ? salespersonId : null, paymentMode, allocations,
-        creditOverrideBy:    overrideBy || null,
-        priceOverrideBy:     overrideBy.trim() || "(not authorised)",   // server keeps it only on lines that need it (band or below FIFO cost)
-        discountBy:          anyDiscount  ? discountBy : null,
+        creditOverrideBy:    null,
+        priceOverrideBy:     "(not authorised)",   // server keeps it only on lines that need it (band or below FIFO cost)
+        discountBy:          anyDiscount ? "MIM Enterprise" : null,
         transportAndLifting: totalTransport || null,
         deliveryAddress:     deliveryAddress.trim() || null,
         deliveryMobile:      deliveryMobile.trim() || null,
+        cashAccount:         paymentMode === "BANK" ? (bankLedger || null) : null,
       });
       if (demo) { endpoints.linkDemoInvoice(demo.id, res.soId).catch(() => {}); setDemo(null); }
       setMsg({ kind: "ok", text: `${t("Sale")} ${res.soNo} ${t("created")} — ${t("fulfill it from Sales orders to deliver")}` });
-      setLines([{ productId: "", qty: "", unitPrice: "" }]);
-      setDiscount(""); setTransport(""); setDeliveryAddress(""); setDeliveryMobile("");
+      setMasters([blankMaster()]);
+      setTransport(""); setDeliveryAddress(""); setDeliveryMobile("");
       setPanelProductId(""); setStockPanel([]);
     } catch (e: any) {
       setMsg({ kind: "err", text: e.message });
     } finally { setBusy(false); }
   }
+
+  const colCount = 3 + (mode === "discount" ? 2 : 0) + 1 + 1;   // product, qty, price, [disc%, newPrice], gross, actions
 
   return (
     <div>
@@ -261,6 +367,20 @@ export default function NewSalePage() {
       <div className="flex items-start justify-between gap-4 mb-5">
         <div className="flex items-center gap-3 flex-wrap">
           <h1 className="page-title">{t("Sales invoice")}</h1>
+          <div role="tablist" aria-label="Sale mode"
+            className="flex items-center rounded-md overflow-hidden text-[12px] leading-none"
+            style={{ border: "1px solid var(--border)" }}>
+            {([["normal", "Normal Sales"], ["discount", "Discount Sales"]] as const).map(([m, label]) => (
+              <button key={m} type="button" role="tab" aria-selected={mode === m}
+                onClick={() => selectMode(m)}
+                className="px-2.5 py-1.5 font-medium transition-colors"
+                style={mode === m
+                  ? { background: "var(--brand)", color: "#fff" }
+                  : { color: "var(--muted)" }}>
+                {t(label)}
+              </button>
+            ))}
+          </div>
           <a href="/sales/demo-invoice" className="btn-ghost btn-sm">{t("Demo invoice")}</a>
           {/* the shop this sale is for: first thing on the form, always visible */}
           <div className={`shop-bar ${shopId ? "is-set" : "is-missing"}${check.flagged === "shop" ? " is-error" : ""}`}>
@@ -311,7 +431,7 @@ export default function NewSalePage() {
       )}
 
       {/* Header fields */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 mb-5">
         <div className={`field ${check.bad("customer")}`}>
           <label className="flex items-center justify-between"><span>{t("Customer")} <span className="req">*</span></span>
             <button type="button" className="text-[12px] font-medium" style={{ color: "var(--brand)" }} onClick={() => setNewCust(true)}>+ {t("New customer")}</button></label>
@@ -337,17 +457,25 @@ export default function NewSalePage() {
         )}
         <div className="field">
           <label>{t("Payment")}</label>
-          <select className="inp" value={paymentMode} onChange={(e) => setPaymentMode(e.target.value as "CASH" | "CREDIT")}>
+          <select className="inp" value={paymentMode} onChange={(e) => setPaymentMode(e.target.value as "CASH" | "BANK" | "CREDIT")}>
             <option value="CASH">{t("Cash")}</option>
+            <option value="BANK">{t("Bank")}</option>
             <option value="CREDIT">{t("Credit (party)")}</option>
           </select>
         </div>
+        {paymentMode === "BANK" && (
+          <div className="field">
+            <label>{t("Bank ledger")}</label>
+            <select className="inp" value={bankLedger} onChange={(e) => setBankLedger(e.target.value)}>
+              {banks.map((b) => <option key={b.id} value={b.code}>{dn(b as any)} ({b.code})</option>)}
+            </select>
+          </div>
+        )}
       </div>
 
-      {/* Lines — table desktop, cards mobile */}
+      {/* Lines — most are plain; check "Custom" on a line to bundle more Details under it (e.g. Board +
+          HPL + Pasting). Both kinds sit in the same list and go out on the same order/invoice/challan. */}
       <div className="card overflow-hidden mb-4">
-
-        {/* Desktop */}
         <div className="hidden md:block overflow-x-auto">
           <table className="tbl w-full">
             <thead>
@@ -355,95 +483,245 @@ export default function NewSalePage() {
                 <th>{t("Product")}</th>
                 <th className="text-right" style={{ width: 90 }}>{t("Qty")}</th>
                 <th className="text-right" style={{ width: 110 }}>{t("Unit price")}</th>
+                {mode === "discount" && <th className="text-right" style={{ width: 110 }}>{t("Discount")} %</th>}
+                {mode === "discount" && <th className="text-right" style={{ width: 120 }}>{t("New Price")}</th>}
                 <th className="text-right" style={{ width: 120 }}>{t("Gross total")}</th>
-                <th style={{ width: 40 }}></th>
+                <th style={{ width: 110 }}></th>
               </tr>
             </thead>
             <tbody>
-              {lines.map((l, i) => {
-                const grossTotal = (Number(l.qty) * Number(l.unitPrice)) || 0;
-                return (
-                  <tr key={i} data-line={i} onKeyDown={(e) => lineEnter(e, i)}>
-                    <td className="align-top">
-                      <div className={check.bad(`product-${i}`)}><SearchSelect options={productOpts} value={l.productId}
-                        onChange={(v) => selectProduct(i, v)} placeholder={t("Search name, code, supplier, mm…")} /></div>
-                      <div className="h-4 mt-1" />
-                    </td>
-                    <td className="text-right align-top">
-                      <input className={`inp text-right tabular-nums ${check.bad(`qty-${i}`)}`} style={{ width: 75, marginLeft: "auto" }}
-                        type="number" min={0} value={l.qty}
-                        onChange={(e) => update(i, { qty: e.target.value })} />
-                      <div className="h-4 mt-1" />
-                    </td>
-                    <td className="text-right align-top">
-                      <input className={`inp text-right tabular-nums ${check.bad(`price-${i}`)}`}
-                        style={{ width: 96, marginLeft: "auto" }}
-                        type="number" min={0} value={l.unitPrice}
-                        onChange={(e) => update(i, { unitPrice: e.target.value })} />
-                      <div className="h-4 mt-1" />
-                    </td>
-                    <td className="text-right align-top">
-                      <input className="inp text-right tabular-nums" style={{ width: 105, marginLeft: "auto" }}
-                        type="number" min={0} value={grossTotal ? grossTotal.toFixed(2) : ""}
-                        onChange={(e) => { const t = Number(e.target.value), q = Number(l.qty); if (q > 0) update(i, { unitPrice: String(t / q) }); }}
-                        placeholder="0.00" />
-                      <div className="h-4 mt-1" />
-                    </td>
-                    <td className="text-right align-top pt-2">
-                      {lines.length > 1 && (
-                        <button className="btn-icon btn-icon-del" title={t("Remove")} onClick={() => removeLine(i)}>
-                          <TrashIcon />
-                        </button>
+              {masters.map((m, mi) => (
+                <>
+                  {m.custom && (
+                    <tr key={`${m.key}-hdr`} style={{ background: "var(--surface)" }}>
+                      <td colSpan={colCount} className="px-3 py-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <label className="flex items-center gap-1 text-xs font-medium shrink-0">
+                            <input type="checkbox" checked={m.custom} onChange={(e) => setCustom(mi, e.target.checked)} /> {t("Custom")}
+                          </label>
+                          <label className="text-xs muted shrink-0">{t("Qty")}</label>
+                          <input className="inp text-right tabular-nums" style={{ width: 60 }} type="number" min={0}
+                            value={m.qty} onChange={(e) => updateMasterQty(mi, e.target.value)} />
+                          <input className="inp" style={{ maxWidth: 200, flex: "1 1 160px" }}
+                            placeholder={t("Set name (auto)")} value={m.name}
+                            onChange={(e) => updateMasterName(mi, { name: e.target.value })} />
+                          <input className="inp" style={{ maxWidth: 200, flex: "1 1 160px" }}
+                            placeholder={t("Set name (Bangla, auto)")} value={m.nameBn}
+                            onChange={(e) => updateMasterName(mi, { nameBn: e.target.value })} />
+                          <span className="text-xs muted ml-auto shrink-0">{t("Net total")}</span>
+                          <span className="tabular-nums font-semibold shrink-0">{masterNetTotal(m).toFixed(2)}</span>
+                          {masters.length > 1 && (
+                            <button className="btn-icon btn-icon-del shrink-0" title={t("Remove")} onClick={() => removeLine(mi)}>
+                              <TrashIcon />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                  {m.details.map((l, di) => {
+                    const grossTotal = (Number(l.qty) * Number(l.unitPrice)) || 0;
+                    const discountAmt = lineDiscountAmt(l);
+                    const newPrice = Number(l.qty) > 0 ? Math.max(0, grossTotal - discountAmt) / Number(l.qty) : Number(l.unitPrice) || 0;
+                    const isService = !!products.find((p) => p.id === l.productId)?.service;
+                    return (
+                    <Fragment key={di}>
+                      <tr data-mi={mi} data-di={di} onKeyDown={(e) => detailEnter(e, mi, di)}>
+                        <td className="align-top">
+                          <div className={check.bad(`product-${mi}-${di}`)}><SearchSelect options={productOpts} value={l.productId}
+                            onChange={(v) => selectDetailProduct(mi, di, v)} placeholder={t("Search name, code, supplier, mm…")} /></div>
+                          <div className="h-4 mt-1" />
+                        </td>
+                        <td className="text-right align-top">
+                          <input className={`inp text-right tabular-nums ${check.bad(`qty-${mi}-${di}`)}`} style={{ width: 75, marginLeft: "auto" }}
+                            type="number" min={0} value={l.qty}
+                            onChange={(e) => updateDetail(mi, di, { qty: e.target.value })} />
+                          <div className="h-4 mt-1" />
+                        </td>
+                        <td className="text-right align-top">
+                          <input className={`inp text-right tabular-nums ${check.bad(`price-${mi}-${di}`)}`}
+                            style={{ width: 96, marginLeft: "auto" }}
+                            type="number" min={0} value={l.unitPrice}
+                            onChange={(e) => updateDetail(mi, di, { unitPrice: e.target.value })} />
+                          <div className="h-4 mt-1" />
+                        </td>
+                        {mode === "discount" && (
+                          <td className="text-right align-top">
+                            <input className="inp text-right tabular-nums" style={{ width: 90, marginLeft: "auto" }}
+                              type="number" min={0} max={100} value={l.discount}
+                              onChange={(e) => updateDetail(mi, di, { discount: e.target.value })} />
+                            <div className="h-4 mt-1" />
+                          </td>
+                        )}
+                        {mode === "discount" && (
+                          <td className="text-right tabular-nums align-top">
+                            {newPrice > 0 ? newPrice.toFixed(2) : ""}
+                            <div className="h-4 mt-1" />
+                          </td>
+                        )}
+                        <td className="text-right align-top">
+                          <input className="inp text-right tabular-nums" style={{ width: 105, marginLeft: "auto" }}
+                            type="number" min={0} value={grossTotal ? grossTotal.toFixed(2) : ""}
+                            onChange={(e) => { const tot = Number(e.target.value), q = Number(l.qty); if (q > 0) updateDetail(mi, di, { unitPrice: String(tot / q) }); }}
+                            placeholder="0.00" />
+                          <div className="h-4 mt-1" />
+                        </td>
+                        <td className="text-right align-top pt-2">
+                          <div className="flex items-center justify-end gap-2">
+                            {!m.custom && (
+                              <label className="flex items-center gap-1 text-xs muted" title={t("Bundle this line with more product lines")}>
+                                <input type="checkbox" checked={m.custom} onChange={(e) => setCustom(mi, e.target.checked)} /> {t("Custom")}
+                              </label>
+                            )}
+                            {m.custom && m.details.length > 1 && (
+                              <button className="btn-icon btn-icon-del" title={t("Remove")} onClick={() => removeDetail(mi, di)}>
+                                <TrashIcon />
+                              </button>
+                            )}
+                            {!m.custom && masters.length > 1 && (
+                              <button className="btn-icon btn-icon-del" title={t("Remove")} onClick={() => removeLine(mi)}>
+                                <TrashIcon />
+                              </button>
+                            )}
+                          </div>
+                          <div className="h-4 mt-1" />
+                        </td>
+                      </tr>
+                      {isService && (
+                        <tr style={{ background: "var(--surface)" }}>
+                          <td colSpan={colCount} className="px-3 py-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-xs muted shrink-0">{t("Pasted by")} <span className="req">*</span></span>
+                              <div className={`flex-1 min-w-[160px] max-w-[260px] ${check.bad(`vendor-${mi}-${di}`)}`}>
+                                <SearchSelect options={supplierOpts} value={l.serviceSupplierId}
+                                  onChange={(v) => updateDetail(mi, di, { serviceSupplierId: v })} placeholder={t("Search…")} />
+                              </div>
+                              <span className="text-xs muted shrink-0">{t("What we pay them")} <span className="req">*</span></span>
+                              <input className={`inp text-right tabular-nums ${check.bad(`cost-${mi}-${di}`)}`} style={{ width: 96 }}
+                                type="number" min={0} value={l.serviceCost}
+                                onChange={(e) => updateDetail(mi, di, { serviceCost: e.target.value })} />
+                            </div>
+                          </td>
+                        </tr>
                       )}
-                      <div className="h-4 mt-1" />
-                    </td>
-                  </tr>
-                );
-              })}
+                    </Fragment>
+                    );
+                  })}
+                  {m.custom && (
+                    <tr key={`${m.key}-add`}>
+                      <td colSpan={colCount} className="px-3 py-2">
+                        <button className="btn-ghost btn-sm" onClick={() => addDetail(mi)}>+ {t("Add detail")}</button>
+                      </td>
+                    </tr>
+                  )}
+                </>
+              ))}
             </tbody>
           </table>
         </div>
 
         {/* Mobile cards */}
         <div className="md:hidden divide-y divide-[var(--border)]">
-          {lines.map((l, i) => {
-            const grossTotal = (Number(l.qty) * Number(l.unitPrice)) || 0;
-            return (
-              <div key={i} data-line={i} onKeyDown={(e) => lineEnter(e, i)} className="p-4 flex flex-col gap-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs muted font-medium">{t("Product")}</span>
-                  {lines.length > 1 && (
-                    <button onClick={() => removeLine(i)} title={t("Remove")}
-                      className="text-[#9a2b22] hover:text-[#7a1c16] transition-colors">
-                      <TrashIcon />
-                    </button>
-                  )}
-                </div>
-                <div className={check.bad(`product-${i}`)}><SearchSelect options={productOpts} value={l.productId}
-                  onChange={(v) => selectProduct(i, v)} placeholder={t("Search name, code, supplier, mm…")} /></div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs muted block mb-1">{t("Qty")}</label>
-                    <input className={`inp text-right tabular-nums w-full ${check.bad(`qty-${i}`)}`} type="number" min={0}
-                      value={l.qty} onChange={(e) => update(i, { qty: e.target.value })} />
-                  </div>
-                  <div>
-                    <label className="text-xs muted block mb-1">{t("Unit price")}</label>
-                    <input className={`inp text-right tabular-nums w-full ${check.bad(`price-${i}`)}`}
-                      type="number" min={0} value={l.unitPrice}
-                      onChange={(e) => update(i, { unitPrice: e.target.value })} />
-                  </div>
-                  <div>
-                    <label className="text-xs muted block mb-1">{t("Gross total")}</label>
-                    <input className="inp text-right tabular-nums w-full" type="number" min={0}
-                      value={grossTotal ? grossTotal.toFixed(2) : ""}
-                      onChange={(e) => { const t = Number(e.target.value), q = Number(l.qty); if (q > 0) update(i, { unitPrice: String(t / q) }); }}
-                      placeholder="0.00" />
-                  </div>
-                </div>
+          {masters.map((m, mi) => (
+            <div key={m.key} className="p-4 flex flex-col gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="flex items-center gap-1 text-xs font-medium shrink-0">
+                  <input type="checkbox" checked={m.custom} onChange={(e) => setCustom(mi, e.target.checked)} /> {t("Custom")}
+                </label>
+                {m.custom && (<>
+                  <label className="text-xs muted shrink-0">{t("Qty")}</label>
+                  <input className="inp text-right tabular-nums" style={{ width: 60 }} type="number" min={0}
+                    value={m.qty} onChange={(e) => updateMasterQty(mi, e.target.value)} />
+                  <input className="inp" style={{ maxWidth: 160, flex: "1 1 120px" }}
+                    placeholder={t("Set name (auto)")} value={m.name}
+                    onChange={(e) => updateMasterName(mi, { name: e.target.value })} />
+                </>)}
+                {masters.length > 1 && (
+                  <button onClick={() => removeLine(mi)} title={t("Remove")}
+                    className="ml-auto text-[#9a2b22] hover:text-[#7a1c16] transition-colors">
+                    <TrashIcon />
+                  </button>
+                )}
               </div>
-            );
-          })}
+              {m.details.map((l, di) => {
+                const grossTotal = (Number(l.qty) * Number(l.unitPrice)) || 0;
+                const discountAmt = lineDiscountAmt(l);
+                const newPrice = Number(l.qty) > 0 ? Math.max(0, grossTotal - discountAmt) / Number(l.qty) : Number(l.unitPrice) || 0;
+                const isService = !!products.find((p) => p.id === l.productId)?.service;
+                return (
+                  <div key={di} data-mi={mi} data-di={di} onKeyDown={(e) => detailEnter(e, mi, di)}
+                    className={`flex flex-col gap-3 ${m.custom ? "pl-2 border-l-2 border-[var(--border)]" : ""}`}>
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs muted font-medium">{t("Product")}</span>
+                      {m.custom && m.details.length > 1 && (
+                        <button onClick={() => removeDetail(mi, di)} title={t("Remove")}
+                          className="text-[#9a2b22] hover:text-[#7a1c16] transition-colors">
+                          <TrashIcon />
+                        </button>
+                      )}
+                    </div>
+                    <div className={check.bad(`product-${mi}-${di}`)}><SearchSelect options={productOpts} value={l.productId}
+                      onChange={(v) => selectDetailProduct(mi, di, v)} placeholder={t("Search name, code, supplier, mm…")} /></div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="text-xs muted block mb-1">{t("Qty")}</label>
+                        <input className={`inp text-right tabular-nums w-full ${check.bad(`qty-${mi}-${di}`)}`} type="number" min={0}
+                          value={l.qty} onChange={(e) => updateDetail(mi, di, { qty: e.target.value })} />
+                      </div>
+                      <div>
+                        <label className="text-xs muted block mb-1">{t("Unit price")}</label>
+                        <input className={`inp text-right tabular-nums w-full ${check.bad(`price-${mi}-${di}`)}`}
+                          type="number" min={0} value={l.unitPrice}
+                          onChange={(e) => updateDetail(mi, di, { unitPrice: e.target.value })} />
+                      </div>
+                      <div>
+                        <label className="text-xs muted block mb-1">{t("Gross total")}</label>
+                        <input className="inp text-right tabular-nums w-full" type="number" min={0}
+                          value={grossTotal ? grossTotal.toFixed(2) : ""}
+                          onChange={(e) => { const tot = Number(e.target.value), q = Number(l.qty); if (q > 0) updateDetail(mi, di, { unitPrice: String(tot / q) }); }}
+                          placeholder="0.00" />
+                      </div>
+                    </div>
+                    {mode === "discount" && (
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="text-xs muted block mb-1">{t("Discount")} %</label>
+                          <input className="inp text-right tabular-nums w-full" type="number" min={0} max={100}
+                            value={l.discount} onChange={(e) => updateDetail(mi, di, { discount: e.target.value })} />
+                        </div>
+                        <div>
+                          <label className="text-xs muted block mb-1">{t("New Price")}</label>
+                          <div className="inp text-right tabular-nums font-medium bg-transparent border-transparent">
+                            {newPrice > 0 ? newPrice.toFixed(2) : "—"}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                    {isService && (
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className={check.bad(`vendor-${mi}-${di}`)}>
+                          <label className="text-xs muted block mb-1">{t("Pasted by")} <span className="req">*</span></label>
+                          <SearchSelect options={supplierOpts} value={l.serviceSupplierId}
+                            onChange={(v) => updateDetail(mi, di, { serviceSupplierId: v })} placeholder={t("Search…")} />
+                        </div>
+                        <div>
+                          <label className="text-xs muted block mb-1">{t("What we pay them")} <span className="req">*</span></label>
+                          <input className={`inp text-right tabular-nums w-full ${check.bad(`cost-${mi}-${di}`)}`} type="number" min={0}
+                            value={l.serviceCost} onChange={(e) => updateDetail(mi, di, { serviceCost: e.target.value })} />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+              {m.custom && (
+                <div className="flex items-center justify-between">
+                  <button className="btn-ghost btn-sm" onClick={() => addDetail(mi)}>+ {t("Add detail")}</button>
+                  <span className="text-xs muted">{t("Net total")} <b className="tabular-nums">{masterNetTotal(m).toFixed(2)}</b></span>
+                </div>
+              )}
+            </div>
+          ))}
         </div>
 
         <div className="px-4 py-3 border-t border-[var(--border)]">
@@ -451,15 +729,15 @@ export default function NewSalePage() {
         </div>
       </div>
 
-      {grandGross > 0 && (
+      {(grandGross > 0 || mode === "discount") && (
         <div className="mb-4 flex justify-end">
           <div style={{ display: "grid", gridTemplateColumns: "auto auto", rowGap: 6, columnGap: 24, alignItems: "center" }}>
             <span className="text-xs muted text-right">{t("Gross")}</span>
             <span className="tabular-nums text-right">{grandGross.toFixed(2)}</span>
-            <span className="text-xs muted text-right">{t("Discount")}</span>
-            <input className="inp text-right tabular-nums" style={{ width: 120 }}
-              type="number" min={0} max={grandGross} placeholder="0"
-              value={discount} onChange={(e) => setDiscount(e.target.value)} />
+            {mode === "discount" && totalDiscount > 0 && (<>
+              <span className="text-xs muted text-right">{t("Total discount")}</span>
+              <span className="tabular-nums text-right" style={{ color: "#b3261e" }}>-{totalDiscount.toFixed(2)}</span>
+            </>)}
             <span className="text-xs muted text-right">{t("Transport & Lifting")}</span>
             <input className="inp text-right tabular-nums" style={{ width: 120 }}
               type="number" min={0} placeholder="0"
@@ -471,27 +749,6 @@ export default function NewSalePage() {
           </div>
         </div>
       )}
-
-      {anyDiscount && (
-        <div className="mb-4">
-          <label className="text-xs muted">{t("Discount authorised by")} <span className="text-[#9a2b22]">*</span></label>
-          <select className={`inp mt-1 ${check.bad("discountBy")}`} style={{ maxWidth: 320 }}
-            value={discountBy} onChange={(e) => setDiscountBy(e.target.value)}>
-            <option value="">{t("Select authoriser…")}</option>
-            {authorisers.map((u) => (
-              <option key={u.id} value={u.fullName || u.username}>{u.fullName || u.username} ({t(u.role)})</option>
-            ))}
-          </select>
-        </div>
-      )}
-
-      {/* always shown: a price below FIFO cost is only known to the server */}
-      <div className="mb-4">
-        <label className="text-xs muted">{t("Authoriser (required for over-limit credit)")}</label>
-        <input className="inp mt-1" style={{ maxWidth: 320 }}
-          placeholder={t("Manager / authority name")}
-          value={overrideBy} onChange={(e) => setOverrideBy(e.target.value)} />
-      </div>
 
       <div className="flex flex-col sm:flex-row sm:items-center gap-3">
         <button className="btn w-full sm:w-auto shrink-0" onClick={submit} disabled={busy}>

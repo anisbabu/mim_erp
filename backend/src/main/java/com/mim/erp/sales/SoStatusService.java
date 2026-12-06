@@ -74,7 +74,7 @@ public class SoStatusService implements BillService.PartyListener, ApplicationRu
             m.put("deliveryStatus", r.get("delivery_status"));
             // nothing on account: a cash sale (paid at the counter) or a free delivery is settled
             boolean settledOutright = invoiced.signum() == 0
-                && ("CASH".equals(r.get("payment_mode")) || "DONE".equals(r.get("delivery_status")));
+                && (!"CREDIT".equals(r.get("payment_mode")) || "DONE".equals(r.get("delivery_status")));
             m.put("payStatus", settledOutright ? "PAID" : invoiced.signum() == 0 ? "UNPAID" : remaining.signum() <= 0 ? "PAID"
                 : remaining.compareTo(invoiced) < 0 ? "PARTIAL" : "UNPAID");
             m.put("invoiced", invoiced);
@@ -88,7 +88,8 @@ public class SoStatusService implements BillService.PartyListener, ApplicationRu
     /** Customer invoices (one per delivery / day-end invoice, plus openings), newest first. */
     public List<Map<String, Object>> invoices(UUID customerId) {
         List<Map<String, Object>> rows = jdbc.queryForList("""
-            select ci.*, c.code as customer_code, c.name as customer_name, c.name_bn as customer_name_bn
+            select ci.*, c.code as customer_code, c.name as customer_name, c.name_bn as customer_name_bn,
+                   c.mobile as customer_mobile
             from customer_invoice ci join customer c on c.id = ci.customer_id
             where (?::uuid is null or ci.customer_id = ?::uuid)
             order by ci.doc_date desc, ci.doc_no desc
