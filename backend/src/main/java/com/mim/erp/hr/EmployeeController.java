@@ -1,7 +1,11 @@
 package com.mim.erp.hr;
 
 import com.mim.erp.common.ApiException;
+import com.mim.erp.common.PdfKit;
+import com.mim.erp.master.Shop;
+import com.mim.erp.master.ShopRepository;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.UUID;
@@ -11,8 +15,12 @@ import java.util.UUID;
 public class EmployeeController {
 
     private final EmployeeRepository repo;
+    private final ShopRepository shops;
 
-    public EmployeeController(EmployeeRepository repo) { this.repo = repo; }
+    public EmployeeController(EmployeeRepository repo, ShopRepository shops) {
+        this.repo = repo;
+        this.shops = shops;
+    }
 
     @GetMapping
     public List<Employee> list() { return repo.findAllByOrderByCode(); }
@@ -42,17 +50,39 @@ public class EmployeeController {
         e.setDesignationBn(in.getDesignationBn());
         e.setShopId(in.getShopId());
         e.setMobile(in.getMobile());
-        e.setAddress(in.getAddress());
         e.setJoiningDate(in.getJoiningDate());
-        e.setSalaryType(in.getSalaryType());
+        e.setNid(in.getNid());
+        e.setDob(in.getDob());
+        e.setBloodGroup(in.getBloodGroup());
+        e.setEmergencyContact(in.getEmergencyContact());
+        e.setPresentAddress(in.getPresentAddress());
+        e.setPermanentAddress(in.getPermanentAddress());
+        e.setExitDate(in.getExitDate());
+        e.setFatherName(in.getFatherName());
+        e.setMotherName(in.getMotherName());
+        e.setReligion(in.getReligion());
+        e.setNationality(in.getNationality());
+        e.setHeight(in.getHeight());
+        e.setEducationalQualification(in.getEducationalQualification());
+        e.setJobExperience(in.getJobExperience());
         e.setBasicSalary(in.getBasicSalary());
-        e.setHouseRent(in.getHouseRent());
-        e.setMedical(in.getMedical());
+        e.setDailyConveyance(in.getDailyConveyance());
         e.setTransport(in.getTransport());
-        e.setOtherAllowance(in.getOtherAllowance());
-        e.setOvertimeRate(in.getOvertimeRate());
         e.setActive(in.isActive());
         return repo.save(e);
+    }
+
+    /** Printable one-page bio-data / profile sheet (A4); {@code lang=bn} prints Bangla. */
+    @GetMapping(value = "/{id}/pdf", produces = "application/pdf")
+    public ResponseEntity<byte[]> pdf(@PathVariable UUID id, @RequestParam(defaultValue = "en") String lang) {
+        Employee e = repo.findById(id).orElseThrow(() -> new ApiException("Employee not found"));
+        String shopName = e.getShopId() == null ? null
+            : shops.findById(e.getShopId()).map(Shop::getName).orElse(null);
+        boolean bn = PdfKit.isBn(lang);
+        byte[] pdf = EmployeeProfilePdf.render(e, shopName, bn);
+        return ResponseEntity.ok()
+            .header("Content-Disposition", "inline; filename=\"employee-" + e.getCode() + (bn ? "-bn" : "") + ".pdf\"")
+            .body(pdf);
     }
 
     @DeleteMapping("/{id}")

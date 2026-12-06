@@ -19,22 +19,33 @@ public class Employee {
     private String designationBn;
     @Column(name = "shop_id") private UUID shopId;
     private String mobile;
-    private String address;
     private LocalDate joiningDate;
 
+    // personal / HR info
+    private String nid;
+    private LocalDate dob;
+    private String bloodGroup;
+    private String emergencyContact;
+    private String presentAddress;
+    private String permanentAddress;
+    private LocalDate exitDate;
+    private String fatherName;
+    private String motherName;
+    private String religion;
+    private String nationality;
+    private String height;
+    private String educationalQualification;
+    @Column(columnDefinition = "text") private String jobExperience;
+
     // salary structure
-    private String salaryType = "MONTHLY";   // MONTHLY | DAILY
-    private BigDecimal basicSalary = BigDecimal.ZERO;   // monthly basic, or daily wage rate
-    private BigDecimal houseRent = BigDecimal.ZERO;
-    private BigDecimal medical = BigDecimal.ZERO;
-    private BigDecimal transport = BigDecimal.ZERO;
-    private BigDecimal otherAllowance = BigDecimal.ZERO;
-    private BigDecimal overtimeRate = BigDecimal.ZERO;  // per hour
+    private BigDecimal basicSalary = BigDecimal.ZERO;
+    private BigDecimal dailyConveyance = BigDecimal.ZERO;   // daily conveyance / tiffin, per day
+    private BigDecimal transport = BigDecimal.ZERO;         // transport allowance — Marketing designation only
     private boolean active = true;
 
-    /** Convenience: monthly gross = basic + all allowances. */
+    /** Convenience: gross = basic + daily conveyance + transport allowance. */
     @Transient
     public BigDecimal getGrossSalary() {
-        return basicSalary.add(houseRent).add(medical).add(transport).add(otherAllowance);
+        return basicSalary.add(dailyConveyance).add(transport);
     }
 }

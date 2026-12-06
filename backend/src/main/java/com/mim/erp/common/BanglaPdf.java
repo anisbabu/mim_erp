@@ -6,9 +6,11 @@ import com.lowagie.text.pdf.PdfContentByte;
 import com.lowagie.text.pdf.PdfPCell;
 import com.lowagie.text.pdf.PdfTemplate;
 
+import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.Graphics2D;
+import java.awt.RenderingHints;
 import java.awt.Shape;
 import java.awt.font.FontRenderContext;
 import java.awt.font.GlyphVector;
@@ -16,6 +18,7 @@ import java.awt.font.LineBreakMeasurer;
 import java.awt.font.TextAttribute;
 import java.awt.font.TextLayout;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.Ellipse2D;
 import java.awt.geom.Point2D;
 import java.text.AttributedString;
 import java.util.ArrayList;
@@ -132,6 +135,94 @@ public final class BanglaPdf {
         g2.dispose();
         cache.glyphs.put(key, g);
         return g;
+    }
+
+    /** Text framed by an oval ring (e.g. a stamp-style section title). */
+    public static Image ovalRing(PdfContentByte cb, String text, boolean bold, float size,
+                                 Color textColor, Color ringColor, float padX, float padY, float strokeWidth) {
+        Font f = (bold ? BOLD : REGULAR).deriveFont(size);
+        AttributedString as = new AttributedString(text);
+        as.addAttribute(TextAttribute.FONT, f);
+        TextLayout layout = new TextLayout(as.getIterator(), FRC);
+        float textW = layout.getAdvance();
+        float ascent = layout.getAscent(), descent = layout.getDescent();
+
+        float w = textW + 2 * padX, h = ascent + descent + 2 * padY;
+        PdfTemplate tpl = cb.createTemplate(w, h);
+        Graphics2D g2 = tpl.createGraphics(w, h);
+        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g2.setColor(ringColor);
+        g2.setStroke(new BasicStroke(strokeWidth));
+        g2.draw(new Ellipse2D.Float(strokeWidth / 2f, strokeWidth / 2f, w - strokeWidth, h - strokeWidth));
+        g2.setColor(textColor);
+        layout.draw(g2, (w - textW) / 2f, padY + ascent);
+        g2.dispose();
+
+        try {
+            return Image.getInstance(tpl);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** One same-weight run within a {@link #mixedLine}. */
+    public record Run(String text, boolean bold) {}
+
+    /**
+     * Single line mixing bold and regular runs (e.g. date + BOLD word + label) on one shared
+     * baseline — rendering each run as its own image and placing them side by side would let each
+     * one centre independently and visibly bob up/down against its neighbours, since a raster
+     * run's own bounding box isn't symmetric around its baseline. One shared ascent/height for the
+     * whole line avoids that.
+     */
+    public static Image mixedLine(PdfContentByte cb, Cache cache, List<Run> runs, float size, Color color) {
+        Font baseFont = REGULAR.deriveFont(size);
+        AttributedString baseAs = new AttributedString(" ");
+        baseAs.addAttribute(TextAttribute.FONT, baseFont);
+        TextLayout baseLayout = new TextLayout(baseAs.getIterator(), FRC);
+        float ascent = baseLayout.getAscent(), height = ascent + baseLayout.getDescent() + baseLayout.getLeading();
+
+        float[] widths = new float[runs.size()];
+        float total = 0;
+        for (int i = 0; i < runs.size(); i++) {
+            widths[i] = width(runs.get(i).text(), runs.get(i).bold(), size);
+            total += widths[i];
+        }
+
+        PdfTemplate tpl = cb.createTemplate(Math.max(total, 1f), height);
+        float x = 0;
+        for (int i = 0; i < runs.size(); i++) {
+            String text = runs.get(i).text();
+            if (text != null && !text.isEmpty()) {
+                boolean bold = runs.get(i).bold();
+                Font f = (bold ? BOLD : REGULAR).deriveFont(size);
+                char[] chars = text.toCharArray();
+                GlyphVector gv = f.layoutGlyphVector(FRC, chars, 0, chars.length, Font.LAYOUT_LEFT_TO_RIGHT);
+                for (int g = 0; g < gv.getNumGlyphs(); g++) {
+                    Shape outline = gv.getGlyphOutline(g);
+                    if (outline.getBounds2D().isEmpty()) continue;
+                    Point2D p = gv.getGlyphPosition(g);
+                    PdfTemplate glyphTpl = glyph(cb, cache, gv.getGlyphCode(g), outline, p, bold, size, color);
+                    tpl.addTemplate(glyphTpl, x + (float) p.getX() - GLYPH_PAD * size, (height - ascent) - GLYPH_BASE * size);
+                }
+            }
+            x += widths[i];
+        }
+        try {
+            return Image.getInstance(tpl);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** Natural width in points of the unwrapped text, for tight-fit sizing. */
+    public static float width(String text, boolean bold, float size) {
+        if (text == null || text.isEmpty()) return 0f;
+        Font f = (bold ? BOLD : REGULAR).deriveFont(size);
+        AttributedString as = new AttributedString(text);
+        as.addAttribute(TextAttribute.FONT, f);
+        TextLayout l = new TextLayout(as.getIterator(), FRC);
+        return l.getAdvance();
     }
 
     /** A table cell holding Bangla text; colWidth is the full column width in points. */

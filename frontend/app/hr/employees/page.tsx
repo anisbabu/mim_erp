@@ -3,16 +3,23 @@ import DateInput from "@/components/DateInput";
 
 import { useEffect, useMemo, useState } from "react";
 import { endpoints, type Employee, type Shop } from "@/lib/api";
-import { useI18n } from "@/lib/i18n";
+import { useI18n, DICT } from "@/lib/i18n";
 import { EditIcon, TrashIcon } from "@/components/Icons";
 import SearchSelect, { type Option } from "@/components/SearchSelect";
 import TopMessage from "@/components/TopMessage";
-import { Wallet } from "lucide-react";
+import { Wallet, IdCard, FileText } from "lucide-react";
 
 const EMPTY: Partial<Employee> = {
-  salaryType: "MONTHLY", basicSalary: 0, houseRent: 0, medical: 0,
-  transport: 0, otherAllowance: 0, overtimeRate: 0, active: true,
+  basicSalary: 0, dailyConveyance: 0, transport: 0, active: true,
 };
+
+const DESIGNATIONS = [
+  "Owner / Proprietor", "Managing Director (MD)", "Director (Operations)", "General Manager (GM)",
+  "Manager (Accounts)", "Manager (Sales)", "Manager (Store/Inventory)", "Manager", "Assistant Manager",
+  "Accountant", "Cashier", "Salesperson", "Marketing Officer", "Purchase Officer", "Office Assistant",
+  "Computer Operator", "Store Incharge", "Store Assistant Incharge", "Delivery Supervisor", "Driver",
+  "Labourer (Loader/Unloader)", "Security Guard", "Office Peon / Cleaner",
+];
 
 export default function EmployeesPage() {
   const { t, dn } = useI18n();
@@ -31,17 +38,20 @@ export default function EmployeesPage() {
   const shopOpts: Option[] = useMemo(
     () => shops.map((s) => ({ value: s.id, label: dn(s), sublabel: s.code })), [shops, dn]);
   const shopName = (id?: string) => { const s = shops.find((x) => x.id === id); return s ? dn(s) : "—"; };
+  const designationOpts: Option[] = useMemo(
+    () => DESIGNATIONS.map((d) => ({ value: d, label: t(d) })), [t]);
 
   const num = (v: any) => Number(v) || 0;
-  const gross = num(f.basicSalary) + num(f.houseRent) + num(f.medical) + num(f.transport) + num(f.otherAllowance);
+  const isMarketing = (f.designation ?? "").trim().toLowerCase() === "marketing officer";
+  const gross = num(f.basicSalary) + num(f.dailyConveyance) + (isMarketing ? num(f.transport) : 0);
 
   async function save() {
     setMsg(null);
     if (!f.code || !f.name) { setMsg({ kind: "err", text: "Code and name are required." }); return; }
     const body: Partial<Employee> = {
       ...f,
-      basicSalary: num(f.basicSalary), houseRent: num(f.houseRent), medical: num(f.medical),
-      transport: num(f.transport), otherAllowance: num(f.otherAllowance), overtimeRate: num(f.overtimeRate),
+      basicSalary: num(f.basicSalary), dailyConveyance: num(f.dailyConveyance),
+      transport: isMarketing ? num(f.transport) : 0,
     };
     try {
       if (editId) await endpoints.updateEmployee(editId, body);
@@ -55,6 +65,10 @@ export default function EmployeesPage() {
     catch (e: any) { setMsg({ kind: "err", text: e.message }); }
   }
   function edit(e: Employee) { setF({ ...e }); setEditId(e.id); window.scrollTo({ top: 0, behavior: "smooth" }); }
+  async function downloadPdf(id: string) {
+    try { window.open(URL.createObjectURL(await endpoints.employeePdf(id, "en")), "_blank"); }
+    catch (e: any) { setMsg({ kind: "err", text: e.message }); }
+  }
 
   const filtered = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -79,7 +93,9 @@ export default function EmployeesPage() {
           <div className="field"><label>{t("Name (Bangla)")}</label>
             <input className="inp" value={f.nameBn ?? ""} onChange={(e) => setF({ ...f, nameBn: e.target.value })} /></div>
           <div className="field"><label>{t("Designation")}</label>
-            <input className="inp" value={f.designation ?? ""} onChange={(e) => setF({ ...f, designation: e.target.value })} /></div>
+            <SearchSelect options={designationOpts} value={f.designation ?? ""}
+              onChange={(v) => setF({ ...f, designation: v, designationBn: DICT[v]?.bn ?? f.designationBn })}
+              placeholder={t("Search…")} /></div>
           <div className="field"><label>{t("Designation")} ({t("Name (Bangla)")})</label>
             <input className="inp" value={f.designationBn ?? ""} onChange={(e) => setF({ ...f, designationBn: e.target.value })} /></div>
           <div className="field"><label>{t("Shop")}</label>
@@ -88,33 +104,63 @@ export default function EmployeesPage() {
             <input className="inp" value={f.mobile ?? ""} onChange={(e) => setF({ ...f, mobile: e.target.value })} /></div>
           <div className="field"><label>{t("Joining date")}</label>
             <DateInput className="inp" value={f.joiningDate ?? ""} onChange={(e) => setF({ ...f, joiningDate: e.target.value })} /></div>
-          <div className="field"><label>{t("Address")}</label>
-            <input className="inp" value={f.address ?? ""} onChange={(e) => setF({ ...f, address: e.target.value })} /></div>
+          <div className="field"><label>{t("NID")}</label>
+            <input className="inp" value={f.nid ?? ""} onChange={(e) => setF({ ...f, nid: e.target.value })} /></div>
+          <div className="field"><label>{t("Date of birth")}</label>
+            <DateInput className="inp" value={f.dob ?? ""} onChange={(e) => setF({ ...f, dob: e.target.value })} /></div>
+          <div className="field"><label>{t("Blood group")}</label>
+            <select className="inp" value={f.bloodGroup ?? ""} onChange={(e) => setF({ ...f, bloodGroup: e.target.value })}>
+              <option value="">—</option>
+              {["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].map((g) => <option key={g} value={g}>{g}</option>)}
+            </select></div>
+          <div className="field"><label>{t("Emergency contact")}</label>
+            <input className="inp" value={f.emergencyContact ?? ""} onChange={(e) => setF({ ...f, emergencyContact: e.target.value })} /></div>
+          <div className="field"><label>{t("Present address")}</label>
+            <input className="inp" value={f.presentAddress ?? ""} onChange={(e) => setF({ ...f, presentAddress: e.target.value })} /></div>
+          <div className="field"><label>{t("Permanent address")}</label>
+            <input className="inp" value={f.permanentAddress ?? ""} onChange={(e) => setF({ ...f, permanentAddress: e.target.value })} /></div>
           <div className="field"><label>{t("Status")}</label>
             <select className="inp" value={f.active === false ? "INACTIVE" : "ACTIVE"} onChange={(e) => setF({ ...f, active: e.target.value === "ACTIVE" })}>
               <option value="ACTIVE">{t("Active")}</option><option value="INACTIVE">{t("Inactive")}</option>
             </select></div>
+          {f.active === false && (
+            <div className="field"><label>{t("Exit date")}</label>
+              <DateInput className="inp" value={f.exitDate ?? ""} onChange={(e) => setF({ ...f, exitDate: e.target.value })} /></div>
+          )}
+        </div>
+
+        {/* bio-data */}
+        <div className="section-label tone-info mt-5 mb-3"><IdCard size={16} />{t("Bio-data")}</div>
+        <div className="form-grid cols-3">
+          <div className="field"><label>{t("Father's name")}</label>
+            <input className="inp" value={f.fatherName ?? ""} onChange={(e) => setF({ ...f, fatherName: e.target.value })} /></div>
+          <div className="field"><label>{t("Mother's name")}</label>
+            <input className="inp" value={f.motherName ?? ""} onChange={(e) => setF({ ...f, motherName: e.target.value })} /></div>
+          <div className="field"><label>{t("Religion")}</label>
+            <input className="inp" value={f.religion ?? ""} onChange={(e) => setF({ ...f, religion: e.target.value })} /></div>
+          <div className="field"><label>{t("Nationality")}</label>
+            <input className="inp" value={f.nationality ?? ""} onChange={(e) => setF({ ...f, nationality: e.target.value })} /></div>
+          <div className="field"><label>{t("Height")}</label>
+            <input className="inp" value={f.height ?? ""} onChange={(e) => setF({ ...f, height: e.target.value })} /></div>
+          <div className="field"><label>{t("Educational qualification")}</label>
+            <input className="inp" value={f.educationalQualification ?? ""} onChange={(e) => setF({ ...f, educationalQualification: e.target.value })} /></div>
+          <div className="field" style={{ gridColumn: "span 2" }}><label>{t("Job experience")}</label>
+            <input className="inp" value={f.jobExperience ?? ""} onChange={(e) => setF({ ...f, jobExperience: e.target.value })} /></div>
         </div>
 
         {/* salary profile */}
         <div className="section-label tone-info mt-5 mb-3"><Wallet size={16} />{t("Salary profile")}</div>
         <div className="form-grid cols-4">
-          <div className="field"><label>{t("Salary type")}</label>
-            <select className="inp" value={f.salaryType} onChange={(e) => setF({ ...f, salaryType: e.target.value as "MONTHLY" | "DAILY" })}>
-              <option value="MONTHLY">{t("Monthly")}</option><option value="DAILY">{t("Daily wage")}</option>
-            </select></div>
           <div className="field"><label>{t("Basic salary")}</label>
             <input className="inp num" type="number" value={f.basicSalary ?? 0} onChange={(e) => setF({ ...f, basicSalary: Number(e.target.value) })} /></div>
-          <div className="field"><label>{t("House rent")}</label>
-            <input className="inp num" type="number" value={f.houseRent ?? 0} onChange={(e) => setF({ ...f, houseRent: Number(e.target.value) })} /></div>
-          <div className="field"><label>{t("Medical")}</label>
-            <input className="inp num" type="number" value={f.medical ?? 0} onChange={(e) => setF({ ...f, medical: Number(e.target.value) })} /></div>
-          <div className="field"><label>{t("Transport")}</label>
-            <input className="inp num" type="number" value={f.transport ?? 0} onChange={(e) => setF({ ...f, transport: Number(e.target.value) })} /></div>
-          <div className="field"><label>{t("Other allowance")}</label>
-            <input className="inp num" type="number" value={f.otherAllowance ?? 0} onChange={(e) => setF({ ...f, otherAllowance: Number(e.target.value) })} /></div>
-          <div className="field"><label>{t("Overtime rate / hour")}</label>
-            <input className="inp num" type="number" value={f.overtimeRate ?? 0} onChange={(e) => setF({ ...f, overtimeRate: Number(e.target.value) })} /></div>
+          <div className="field"><label>{t("Daily Conveyance / Tiffin (Per Day)")}</label>
+            <input className="inp num" type="number" value={f.dailyConveyance ?? 0} onChange={(e) => setF({ ...f, dailyConveyance: Number(e.target.value) })} /></div>
+          <div className="field"><label>{t("Transport allowance")}</label>
+            <input className="inp num" type="number" disabled={!isMarketing} value={isMarketing ? f.transport ?? 0 : 0}
+              onChange={(e) => setF({ ...f, transport: Number(e.target.value) })} />
+            <div className="h-4 leading-4 text-xs" style={{ color: "var(--muted)" }}>
+              {!isMarketing && t("Marketing Officer designation only")}
+            </div></div>
           <div className="field"><label>{t("Gross salary")}</label>
             <input className="inp num" value={gross.toFixed(2)} readOnly /></div>
         </div>
@@ -140,21 +186,22 @@ export default function EmployeesPage() {
         <table className="tbl">
           <thead><tr>
             <th>{t("Code")}</th><th>{t("Name")}</th><th>{t("Designation")}</th><th>{t("Shop")}</th>
-            <th>{t("Salary type")}</th><th className="text-right">{t("Gross salary")}</th><th>{t("Status")}</th><th className="text-right">{t("Actions")}</th>
+            <th>{t("Mobile")}</th><th className="text-right">{t("Gross salary")}</th><th>{t("Status")}</th><th className="text-right">{t("Actions")}</th>
           </tr></thead>
           <tbody>
             {filtered.map((e) => (
               <tr key={e.id}>
                 <td className="font-mono text-[13px]">{e.code}</td>
                 <td>{dn(e)}</td>
-                <td>{e.designation ?? "—"}</td>
+                <td>{e.designation ? dn({ name: e.designation, nameBn: e.designationBn }) : "—"}</td>
                 <td>{shopName(e.shopId)}</td>
-                <td className="text-xs">{e.salaryType === "MONTHLY" ? t("Monthly") : t("Daily wage")}</td>
+                <td className="text-xs">{e.mobile ?? "—"}</td>
                 <td className="num">{Number(e.grossSalary ?? 0).toFixed(2)}</td>
                 <td><span className="chip" style={{ fontWeight: 600, color: e.active ? "var(--role-save)" : "var(--role-danger)",
                   background: `color-mix(in srgb, ${e.active ? "var(--role-save)" : "var(--role-danger)"} 12%, transparent)` }}>
                   {e.active ? t("Active") : t("Inactive")}</span></td>
                 <td className="text-right whitespace-nowrap">
+                  <button className="btn-icon mr-1" title={t("Download PDF")} onClick={() => downloadPdf(e.id)}><FileText size={14} /></button>
                   <button className="btn-icon btn-icon-edit mr-1" title="Edit" onClick={() => edit(e)}><EditIcon /></button>
                   <button className="btn-icon btn-icon-del" title="Delete" onClick={() => remove(e.id)}><TrashIcon /></button>
                 </td>

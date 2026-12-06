@@ -76,6 +76,7 @@ export type Product = {
   id: string; sku: string; name: string; nameBn?: string; type: "BOARD" | "HARDWARE";
   thicknessMm?: number; thicknessLabel?: string; unit?: string; priceLower?: number; priceUpper?: number; taxRate?: number | null;
   supplierId?: string; category?: string; productGroup?: string; productGroupId?: string; supplierTag?: string; edgingSize?: string; color?: string; side?: string; fullName?: string; comments?: string; active?: boolean;
+  service?: boolean;   // labor/service item: no stock, no FIFO (maps to the backend's isService()/"service" JSON field, like active)
 };
 export type Warehouse = { id: string; code: string; name: string; nameBn?: string; branch?: string; address?: string };
 export type Supplier  = { id: string; code: string; name: string; nameBn?: string; mobile?: string; mobile2?: string; mobile3?: string; address?: string; groupId?: string; creditDays?: number };
@@ -148,10 +149,13 @@ export type OpeningBalance = { id?: string; financialYearId?: string; accountId:
 export type Employee = {
   id: string; code: string; name: string; nameBn?: string;
   designation?: string; designationBn?: string; shopId?: string;
-  mobile?: string; address?: string; joiningDate?: string;
-  salaryType: "MONTHLY" | "DAILY";
-  basicSalary: number; houseRent: number; medical: number; transport: number;
-  otherAllowance: number; overtimeRate: number; active: boolean;
+  mobile?: string; joiningDate?: string;
+  nid?: string; dob?: string; bloodGroup?: string; emergencyContact?: string;
+  presentAddress?: string; permanentAddress?: string; exitDate?: string;
+  fatherName?: string; motherName?: string; religion?: string; nationality?: string;
+  height?: string; educationalQualification?: string; jobExperience?: string;
+  basicSalary: number; dailyConveyance: number; transport: number;
+  active: boolean;
   grossSalary?: number;
 };
 
@@ -200,7 +204,7 @@ export type SoProgress = {
 export type CustomerInvoiceRow = {
   item_id: string; customer_id: string; source_type: string; source_id?: string; doc_no: string; doc_date: string;
   due_date?: string; amount: number; open_amount: number; paid: number; so_id?: string; so_no?: string; dc_no?: string;
-  customer_code: string; customer_name: string; customer_name_bn?: string;
+  customer_code: string; customer_name: string; customer_name_bn?: string; customer_mobile?: string;
   pay_status: "UNPAID" | "PARTIAL" | "PAID";
 };
 /** One customer node in the Group/Sister Concern/Site tree — own figures plus the combined
@@ -217,9 +221,9 @@ export type UnbilledGrn = {
 };
 export type PurchaseOrder = { id: string; poNo: string; supplierId: string; status: string; orderDate: string; note?: string };
 export type SalesOrder = { id: string; soNo: string; customerId: string; shopId: string; workflow: string; status: string; orderDate: string };
-export type DeliveryChallan = { id: string; dcNo: string; customerId: string; warehouseId: string; status: string; challanDate: string; collectedAt?: string | null };
+export type DeliveryChallan = { id: string; dcNo: string; customerId: string; warehouseId: string; status: string; challanDate: string; collectedAt?: string | null; discountSale?: boolean };
 export type ChallanLineView = { dcLineId: string; dcNo: string; productId: string; productName: string; warehouseId?: string; qty: number; unitPrice: number; unitCost: number; discountAmt: number; priceLower?: number; priceUpper?: number };
-export type SoLineView = { id: string; productId: string; productName: string; qty: number; qtyPending: number; unitPrice: number };
+export type SoLineView = { id: string; productId: string; productName: string; qty: number; qtyPending: number; unitPrice: number; service?: boolean };
 export type SalesReturnRow = {
   id: string; return_no: string; credit_note_no?: string; return_date: string; reason: string;
   settlement: "CREDIT_NOTE" | "CASH_REFUND"; goods_value: number; created_by?: string; so_no: string;
@@ -717,6 +721,7 @@ export const endpoints = {
   saveEmployee:   (b: Partial<Employee>) => api.post<Employee>("/api/hr/employees", b),
   updateEmployee: (id: string, b: Partial<Employee>) => api.put<Employee>(`/api/hr/employees/${id}`, b),
   deleteEmployee: (id: string) => api.del(`/api/hr/employees/${id}`),
+  employeePdf:    (id: string, lang: "en" | "bn" = "en") => pdfBlob(`/api/hr/employees/${id}/pdf?lang=${lang}`),
 
   // chart of accounts
   coaGroups:    () => api.get<AccountGroup[]>("/api/accounting/coa/groups"),
