@@ -570,7 +570,7 @@ public final class MoneyReceiptPdf {
 
     private static byte[] renderAnis(Map<String, Object> v, List<Map<String, Object>> allocs, BigDecimal balance, boolean bn) {
         try {
-            float margin = 10f;
+            float margin = 6f;
             Document doc = new Document(new Rectangle(PAGE_W, PAGE_H), margin, margin, margin, margin);
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             PdfWriter writer = PdfWriter.getInstance(doc, out);
@@ -583,7 +583,7 @@ public final class MoneyReceiptPdf {
             bg.setColorFill(A_PAGE_BG);
             bg.rectangle(0, 0, PAGE_W, PAGE_H);
             bg.fill();
-            float barH = 4f, goldH = 2f;
+            float barH = 3f, goldH = 1.5f;
             bg.setColorFill(A_NAVY);
             bg.rectangle(0, PAGE_H - barH, PAGE_W, barH);
             bg.rectangle(0, 0, PAGE_W, barH);
@@ -601,7 +601,7 @@ public final class MoneyReceiptPdf {
             String displayDate = PdfKit.date(day(v.get("payment_date"))).replace('/', '-');
             float pageW = kit.pageWidth();
 
-            doc.add(line(kit, "— " + kit.l("Bismillahir Rahmanir Rahim") + " —", true, false, 9f, A_NAVY, Element.ALIGN_CENTER, 1f, 5f));
+            doc.add(line(kit, "— " + kit.l("Bismillahir Rahmanir Rahim") + " —", true, false, 9f, A_NAVY, Element.ALIGN_CENTER, 0f, 3f));
 
             // ---- header row: logo (absolute, circle-clipped) | company block | title pill + receipt no/date ----
             float logoD = 46f, metaW = 150f, gap = 8f;
@@ -682,7 +682,7 @@ public final class MoneyReceiptPdf {
 
             PdfPTable ruleT = new PdfPTable(1);
             ruleT.setWidthPercentage(100);
-            ruleT.setSpacingBefore(4f);
+            ruleT.setSpacingBefore(2f);
             PdfPCell ruleCell = new PdfPCell();
             ruleCell.setFixedHeight(1f);
             ruleCell.setBorder(Rectangle.BOTTOM);
@@ -780,26 +780,26 @@ public final class MoneyReceiptPdf {
             PdfPTable acctCard = new PdfPTable(new float[]{lblW, valW});
             acctCard.setTotalWidth(cardW);
             acctCard.setLockedWidth(true);
-            PdfPCell acctHead1 = anisHeaderCell(kit, kit.l("Account Summary").toUpperCase(), Element.ALIGN_LEFT, lblW, 15f);
-            PdfPCell acctHead2 = anisHeaderCell(kit, kit.l("Amount") + " (BDT)", Element.ALIGN_RIGHT, valW, 15f);
+            PdfPCell acctHead1 = anisHeaderCell(kit, kit.l("Account Summary").toUpperCase(), Element.ALIGN_LEFT, lblW, 13f);
+            PdfPCell acctHead2 = anisHeaderCell(kit, kit.l("Amount") + " (BDT)", Element.ALIGN_RIGHT, valW, 13f);
             acctCard.addCell(acctHead1); acctCard.addCell(acctHead2);
-            PdfPCell prevLbl = kit.cell(prevText, false, false, 8.5f, Color.BLACK, Element.ALIGN_LEFT, lblW, 5f);
+            PdfPCell prevLbl = kit.cell(prevText, false, false, 8.5f, Color.BLACK, Element.ALIGN_LEFT, lblW, 3f);
             prevLbl.setBorder(Rectangle.BOTTOM); prevLbl.setBorderColor(A_BORDER); prevLbl.setBackgroundColor(Color.WHITE);
-            PdfPCell prevVal = kit.cell(money(before.abs()), true, false, 9f, Color.BLACK, Element.ALIGN_RIGHT, valW, 5f);
+            PdfPCell prevVal = kit.cell(money(before.abs()), true, false, 9f, Color.BLACK, Element.ALIGN_RIGHT, valW, 3f);
             prevVal.setBorder(Rectangle.BOTTOM); prevVal.setBorderColor(A_BORDER); prevVal.setBackgroundColor(Color.WHITE);
             acctCard.addCell(prevLbl); acctCard.addCell(prevVal);
             String depWord = bank ? kit.l("Bank Transfer") : kit.l("Cash");
             PdfPCell depLbl = new PdfPCell();
             depLbl.setBorder(Rectangle.BOTTOM); depLbl.setBorderColor(A_BORDER); depLbl.setBackgroundColor(A_GREEN_BG);
-            depLbl.setPadding(5f);
+            depLbl.setPadding(3f);
             depLbl.addElement(line(kit, depWord + " " + kit.l(isReceipt ? "Deposit" : "Payment"), true, false, 8.5f, A_GREEN_TXT, Element.ALIGN_LEFT, 0, 0));
             depLbl.addElement(line(kit, displayDate, false, false, 7f, A_GRAY_TXT, Element.ALIGN_LEFT, 0, 0));
-            PdfPCell depVal = kit.cell("- " + money(amount), true, false, 9f, A_GREEN_TXT, Element.ALIGN_RIGHT, valW, 5f);
+            PdfPCell depVal = kit.cell("- " + money(amount), true, false, 9f, A_GREEN_TXT, Element.ALIGN_RIGHT, valW, 3f);
             depVal.setBorder(Rectangle.BOTTOM); depVal.setBorderColor(A_BORDER); depVal.setBackgroundColor(A_GREEN_BG);
             acctCard.addCell(depLbl); acctCard.addCell(depVal);
-            PdfPCell dueLbl = kit.cell(dueText.toUpperCase(), true, false, 8.5f, A_NAVY, Element.ALIGN_LEFT, lblW, 6f);
+            PdfPCell dueLbl = kit.cell(dueText.toUpperCase(), true, false, 8.5f, A_NAVY, Element.ALIGN_LEFT, lblW, 3f);
             dueLbl.setBorder(Rectangle.NO_BORDER); dueLbl.setBackgroundColor(Color.WHITE);
-            PdfPCell dueVal = kit.cell(money(after.abs()), true, false, 10.5f, A_NAVY, Element.ALIGN_RIGHT, valW, 6f);
+            PdfPCell dueVal = kit.cell(money(after.abs()), true, false, 10.5f, A_NAVY, Element.ALIGN_RIGHT, valW, 3f);
             dueVal.setBorder(Rectangle.NO_BORDER); dueVal.setBackgroundColor(Color.WHITE);
             acctCard.addCell(dueLbl); acctCard.addCell(dueVal);
             PdfPCell acctCardCell = new PdfPCell(acctCard);
@@ -812,14 +812,14 @@ public final class MoneyReceiptPdf {
                 // ---- settled bills & invoices card (right) ----
                 float billW = pageW - cardW - gap;
                 String[] heads = {"Bill No", "Amount", "Days", "Status"};
-                float c0 = billW * 0.34f, c1 = billW * 0.26f, c2 = billW * 0.14f, c3 = billW - c0 - c1 - c2;
+                float c0 = billW * 0.42f, c1 = billW * 0.22f, c2 = billW * 0.11f, c3 = billW - c0 - c1 - c2;
                 PdfPTable billCard = new PdfPTable(new float[]{c0, c1, c2, c3});
                 billCard.setTotalWidth(billW);
                 billCard.setLockedWidth(true);
-                PdfPCell bh0 = anisHeaderCell(kit, kit.l(heads[0]).toUpperCase(), Element.ALIGN_LEFT, c0, 15f);
-                PdfPCell bh1 = anisHeaderCell(kit, kit.l(heads[1]).toUpperCase(), Element.ALIGN_RIGHT, c1, 15f);
-                PdfPCell bh2 = anisHeaderCell(kit, kit.l(heads[2]).toUpperCase(), Element.ALIGN_CENTER, c2, 15f);
-                PdfPCell bh3 = anisHeaderCell(kit, billedCount + " " + kit.l("Cleared"), Element.ALIGN_RIGHT, c3, 15f, 7.5f);
+                PdfPCell bh0 = anisHeaderCell(kit, kit.l(heads[0]).toUpperCase(), Element.ALIGN_LEFT, c0, 13f);
+                PdfPCell bh1 = anisHeaderCell(kit, kit.l(heads[1]).toUpperCase(), Element.ALIGN_RIGHT, c1, 13f);
+                PdfPCell bh2 = anisHeaderCell(kit, kit.l(heads[2]).toUpperCase(), Element.ALIGN_CENTER, c2, 13f);
+                PdfPCell bh3 = anisHeaderCell(kit, billedCount + " " + kit.l("Cleared"), Element.ALIGN_RIGHT, c3, 13f, 7f);
                 billCard.addCell(bh0); billCard.addCell(bh1); billCard.addCell(bh2); billCard.addCell(bh3);
 
                 LocalDate paymentDate = day(v.get("payment_date"));
@@ -829,38 +829,38 @@ public final class MoneyReceiptPdf {
                     BigDecimal billAmount = a.get("bill_amount") instanceof BigDecimal b ? b : BigDecimal.ZERO;
                     BigDecimal billPaid = a.get("bill_paid") instanceof BigDecimal b ? b : BigDecimal.ZERO;
                     boolean paid = billPaid.compareTo(billAmount) >= 0;
-                    PdfPCell c1cell = kit.cell(blank(a.get("doc_no")), false, false, 8f, Color.BLACK, Element.ALIGN_LEFT, c0, 5f);
+                    PdfPCell c1cell = kit.cell(blank(a.get("doc_no")), false, false, 7f, Color.BLACK, Element.ALIGN_LEFT, c0, 3f);
                     c1cell.setBorder(Rectangle.BOTTOM); c1cell.setBorderColor(A_BORDER);
-                    PdfPCell c2cell = kit.cell(money(a.get("amount")), false, false, 8f, Color.BLACK, Element.ALIGN_RIGHT, c1, 5f);
+                    PdfPCell c2cell = kit.cell(money(a.get("amount")), false, false, 8f, Color.BLACK, Element.ALIGN_RIGHT, c1, 3f);
                     c2cell.setBorder(Rectangle.BOTTOM); c2cell.setBorderColor(A_BORDER);
-                    PdfPCell c3cell = kit.cell(String.valueOf(days), false, false, 8f, A_GRAY_TXT, Element.ALIGN_CENTER, c2, 5f);
+                    PdfPCell c3cell = kit.cell(String.valueOf(days), false, false, 8f, A_GRAY_TXT, Element.ALIGN_CENTER, c2, 3f);
                     c3cell.setBorder(Rectangle.BOTTOM); c3cell.setBorderColor(A_BORDER);
                     Image statusPill = BanglaPdf.pill(writer.getDirectContent(), kit.l(paid ? "Paid" : "Partial"), true, 7.5f,
                         A_GREEN_TXT, A_GREEN_BG, A_GREEN_BORDER, 7f, 2.5f);
                     PdfPCell c4cell = new PdfPCell();
                     c4cell.setBorder(Rectangle.BOTTOM); c4cell.setBorderColor(A_BORDER);
-                    c4cell.setPadding(4f);
+                    c4cell.setPadding(2.5f);
                     c4cell.setHorizontalAlignment(Element.ALIGN_CENTER);
                     c4cell.addElement(new Paragraph(new Chunk(statusPill, 0, 0, true)));
                     billCard.addCell(c1cell); billCard.addCell(c2cell); billCard.addCell(c3cell); billCard.addCell(c4cell);
                 }
                 if (hasAdvance) {
-                    PdfPCell a1 = kit.cell(kit.l("Advance / on account"), false, false, 8f, Color.BLACK, Element.ALIGN_LEFT, c0, 5f);
+                    PdfPCell a1 = kit.cell(kit.l("Advance / on account"), false, false, 8f, Color.BLACK, Element.ALIGN_LEFT, c0, 3f);
                     a1.setBorder(Rectangle.BOTTOM); a1.setBorderColor(A_BORDER);
-                    PdfPCell a2 = kit.cell(money(advance), false, false, 8f, Color.BLACK, Element.ALIGN_RIGHT, c1, 5f);
+                    PdfPCell a2 = kit.cell(money(advance), false, false, 8f, Color.BLACK, Element.ALIGN_RIGHT, c1, 3f);
                     a2.setBorder(Rectangle.BOTTOM); a2.setBorderColor(A_BORDER);
-                    PdfPCell a3 = kit.cell("-", false, false, 8f, A_GRAY_TXT, Element.ALIGN_CENTER, c2, 5f);
+                    PdfPCell a3 = kit.cell("-", false, false, 8f, A_GRAY_TXT, Element.ALIGN_CENTER, c2, 3f);
                     a3.setBorder(Rectangle.BOTTOM); a3.setBorderColor(A_BORDER);
-                    PdfPCell a4 = kit.cell("-", false, false, 8f, A_GRAY_TXT, Element.ALIGN_CENTER, c3, 5f);
+                    PdfPCell a4 = kit.cell("-", false, false, 8f, A_GRAY_TXT, Element.ALIGN_CENTER, c3, 3f);
                     a4.setBorder(Rectangle.BOTTOM); a4.setBorderColor(A_BORDER);
                     billCard.addCell(a1); billCard.addCell(a2); billCard.addCell(a3); billCard.addCell(a4);
                 }
-                PdfPCell totLbl = kit.cell(kit.l("Total Applied").toUpperCase(), true, false, 8f, A_NAVY, Element.ALIGN_LEFT, c0, 5f);
+                PdfPCell totLbl = kit.cell(kit.l("Total Applied").toUpperCase(), true, false, 8f, A_NAVY, Element.ALIGN_LEFT, c0, 3f);
                 totLbl.setBorder(Rectangle.NO_BORDER);
-                PdfPCell totVal = kit.cell(money(allocatedTotal.add(hasAdvance ? advance : BigDecimal.ZERO)), true, false, 8f, A_NAVY, Element.ALIGN_RIGHT, c1, 5f);
+                PdfPCell totVal = kit.cell(money(allocatedTotal.add(hasAdvance ? advance : BigDecimal.ZERO)), true, false, 8f, A_NAVY, Element.ALIGN_RIGHT, c1, 3f);
                 totVal.setBorder(Rectangle.NO_BORDER);
                 totVal.setColspan(2);
-                PdfPCell totNote = kit.cell(kit.l("All listed bills settled"), false, true, 6.5f, A_GRAY_TXT, Element.ALIGN_RIGHT, c3, 5f);
+                PdfPCell totNote = kit.cell(kit.l("All listed bills settled"), false, true, 6.5f, A_GRAY_TXT, Element.ALIGN_RIGHT, c3, 3f);
                 totNote.setBorder(Rectangle.NO_BORDER);
                 billCard.addCell(totLbl); billCard.addCell(totVal); billCard.addCell(totNote);
 
@@ -872,7 +872,7 @@ public final class MoneyReceiptPdf {
                 PdfPTable cardsRow = new PdfPTable(new float[]{cardW, gap, billW});
                 cardsRow.setTotalWidth(pageW);
                 cardsRow.setLockedWidth(true);
-                cardsRow.setSpacingBefore(4f);
+                cardsRow.setSpacingBefore(2f);
                 PdfPCell padM = new PdfPCell(); padM.setBorder(Rectangle.NO_BORDER);
                 cardsRow.addCell(acctCardCell);
                 cardsRow.addCell(padM);
@@ -883,14 +883,14 @@ public final class MoneyReceiptPdf {
                 cardsRow.setTotalWidth(pageW);
                 cardsRow.setLockedWidth(true);
                 cardsRow.setHorizontalAlignment(Element.ALIGN_CENTER);
-                cardsRow.setSpacingBefore(4f);
+                cardsRow.setSpacingBefore(2f);
                 cardsRow.addCell(acctCardCell);
                 doc.add(cardsRow);
             }
 
             // ---- footer: Zakat line, tagline, computer-generated note — no signature on this slip ----
             doc.add(line(kit, kit.l("Speak the truth, Establish Namaz (Salah), and pay Zakat."),
-                true, false, 8f, Color.BLACK, Element.ALIGN_CENTER, 4f, 1f));
+                true, false, 8f, Color.BLACK, Element.ALIGN_CENTER, 2f, 1f));
             doc.add(line(kit, kit.l("Mim Enterprise is always with you."),
                 true, false, 8.5f, A_GRAY_TXT, Element.ALIGN_CENTER, 0, 1f));
             doc.add(line(kit, kit.l(isReceipt ? "This Money Receipt Is Computer-Generated. Therefore, No Signature Is Required."
