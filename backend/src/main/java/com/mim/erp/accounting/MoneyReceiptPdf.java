@@ -659,12 +659,12 @@ public final class MoneyReceiptPdf {
             metaBlock.setWidthPercentage(100);
             Image titlePill = BanglaPdf.pill(writer.getDirectContent(), kit.l(isReceipt ? "Money Receipt" : "Payment Voucher").toUpperCase(),
                 true, 9f, Color.WHITE, A_NAVY, null, 10f, 4f, A_GOLD);
-            titlePill.setAlignment(Element.ALIGN_RIGHT);
+            titlePill.setAlignment(Element.ALIGN_CENTER);
             titlePill.setSpacingAfter(4f);
             PdfPCell pillC = new PdfPCell();
             pillC.setBorder(Rectangle.NO_BORDER);
             pillC.addElement(new Paragraph(new Chunk(titlePill, 0, 0, true)));
-            pillC.setHorizontalAlignment(Element.ALIGN_RIGHT);
+            pillC.setHorizontalAlignment(Element.ALIGN_CENTER);
             metaBlock.addCell(pillC);
 
             PdfPTable noDateBox = new PdfPTable(new float[]{1f, 1f});
