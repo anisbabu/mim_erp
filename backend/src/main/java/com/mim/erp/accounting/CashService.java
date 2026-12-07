@@ -118,6 +118,11 @@ public class CashService {
 
     /** Receipt / payment voucher slip: party, money ledger, bills settled, balance now. */
     public byte[] voucherPdf(UUID paymentId, boolean bn) {
+        return voucherPdf(paymentId, bn, false);
+    }
+
+    /** {@code anis}: print the blue "Anis style" branded slip instead of the classic green one. */
+    public byte[] voucherPdf(UUID paymentId, boolean bn, boolean anis) {
         Map<String, Object> v = jdbc.queryForList("""
             select p.*, coalesce(c.code, s.code) as party_code, coalesce(c.name, s.name) as party_name,
                    coalesce(c.name_bn, s.name_bn) as party_name_bn, coalesce(c.mobile, s.mobile) as party_mobile,
@@ -162,7 +167,7 @@ public class CashService {
             v.put("balance_after", bal[1]);
         }
         return branded
-            ? MoneyReceiptPdf.render(v, allocs, (BigDecimal) balance, bn)
+            ? MoneyReceiptPdf.render(v, allocs, (BigDecimal) balance, bn, anis)
             : VoucherPdf.render(v, allocs, (BigDecimal) balance, bn);
     }
 

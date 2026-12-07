@@ -19,6 +19,7 @@ import java.awt.font.TextAttribute;
 import java.awt.font.TextLayout;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Ellipse2D;
+import java.awt.geom.GeneralPath;
 import java.awt.geom.Point2D;
 import java.text.AttributedString;
 import java.util.ArrayList;
@@ -135,6 +136,29 @@ public final class BanglaPdf {
         g2.dispose();
         cache.glyphs.put(key, g);
         return g;
+    }
+
+    /** A small solid heart mark, drawn as a vector shape (not a font glyph, so it never depends on
+     *  font coverage) — for simple decorative accents around a title line. */
+    public static Image heart(PdfContentByte cb, float size, Color color) {
+        PdfTemplate tpl = cb.createTemplate(size, size);
+        Graphics2D g2 = tpl.createGraphics(size, size);
+        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g2.setColor(color);
+        GeneralPath p = new GeneralPath();
+        p.moveTo(0.5f * size, 0.90f * size);
+        p.curveTo(0.15f * size, 0.65f * size, -0.05f * size, 0.40f * size, 0.08f * size, 0.20f * size);
+        p.curveTo(0.18f * size, 0.02f * size, 0.42f * size, 0.02f * size, 0.5f * size, 0.22f * size);
+        p.curveTo(0.58f * size, 0.02f * size, 0.82f * size, 0.02f * size, 0.92f * size, 0.20f * size);
+        p.curveTo(1.05f * size, 0.40f * size, 0.85f * size, 0.65f * size, 0.5f * size, 0.90f * size);
+        p.closePath();
+        g2.fill(p);
+        g2.dispose();
+        try {
+            return Image.getInstance(tpl);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /** Text framed by an oval ring (e.g. a stamp-style section title). */

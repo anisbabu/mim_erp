@@ -464,7 +464,8 @@ public class BillService implements ApplicationRunner {
         UUID credit = itemOf(journalId);
         if (credit == null) return List.of();
         return jdbc.queryForList("""
-            select b.doc_no, b.doc_date, b.amount as bill_amount, x.amount
+            select b.doc_no, b.doc_date, b.amount as bill_amount, x.amount,
+                   (select coalesce(sum(a2.amount), 0) from bill_allocation a2 where a2.bill_id = b.id) as bill_paid
             from bill_allocation x join party_item b on b.id = case when x.credit_id = ? then x.bill_id else x.credit_id end
             where x.credit_id = ? or x.bill_id = ?
             order by b.doc_date, b.due_date

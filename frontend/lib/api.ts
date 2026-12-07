@@ -642,9 +642,9 @@ export const endpoints = {
   discountBySalesperson: (from: string, to: string) =>
                   api.get<DiscountBySalesperson>(`/api/accounting/reports/discount-by-salesperson?from=${from}&to=${to}`),
   reclassifySales: () => api.post<{ transport: number; discount: number; documents: unknown[] }>("/api/accounting/reclassify-sales", {}),
-  voucherPdf:   async (id: string, lang: "en" | "bn" = "en"): Promise<Blob> => {
+  voucherPdf:   async (id: string, lang: "en" | "bn" = "en", anis = false): Promise<Blob> => {
     const token = loadToken();
-    const res = await fetch(`${BASE}/api/accounting/payments/${id}/pdf?lang=${lang}`, {
+    const res = await fetch(`${BASE}/api/accounting/payments/${id}/pdf?lang=${lang}${anis ? "&anis=true" : ""}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
     if (!res.ok) throw new Error("Failed to generate the voucher");

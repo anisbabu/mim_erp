@@ -73,6 +73,12 @@ public final class MoneyReceiptPdf {
     }
 
     static byte[] render(Map<String, Object> v, List<Map<String, Object>> allocs, BigDecimal balance, boolean bn) {
+        return render(v, allocs, balance, bn, false);
+    }
+
+    /** {@code anis}: the blue "Anis style" look (border, title, badge in brand blue) instead of the
+     *  classic green cheque-style slip. Same content either way. */
+    static byte[] render(Map<String, Object> v, List<Map<String, Object>> allocs, BigDecimal balance, boolean bn, boolean anis) {
         try {
             Document doc = new Document(new Rectangle(PAGE_W, PAGE_H), MARGIN, MARGIN, MARGIN_TOP, MARGIN_BOTTOM);
             ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -80,11 +86,12 @@ public final class MoneyReceiptPdf {
             PdfKit.printActualSize(writer);
             doc.open();
             PdfKit kit = new PdfKit(bn, doc, writer);
+            Color accent = anis ? BLUE : GREEN;
 
             // cheque-style double-ruled border: a bold outer frame plus a thin inner line a few points
             // in, the classic bank-cheque edge look instead of one plain rectangle.
             PdfContentByte canvas = writer.getDirectContentUnder();
-            canvas.setColorStroke(GREEN);
+            canvas.setColorStroke(accent);
             canvas.setLineWidth(2.2f);
             canvas.rectangle(OUTER_INSET, OUTER_INSET, PAGE_W - 2 * OUTER_INSET, PAGE_H - 2 * OUTER_INSET);
             canvas.stroke();
@@ -120,9 +127,70 @@ public final class MoneyReceiptPdf {
                     logoCb.restoreState();
                 }
             }
-            doc.add(line(kit, kit.l("Bismillahir Rahmanir Rahim"), true, true, 9f, GREEN, Element.ALIGN_CENTER, 0, 3));
-            doc.add(line(kit, "MIM ENTERPRISE", true, false, 15, Color.BLACK, Element.ALIGN_CENTER, 0, 3));
-            doc.add(line(kit, kit.l("Mim Enterprise is always with you."), true, true, 9f, Color.DARK_GRAY, Element.ALIGN_CENTER, 0, 1));
+            // a framed heart badge flanks "Bismillahir Rahmanir Rahim" on both sides, a bit taller
+            // than the text, row-aligned with it
+            try (InputStream is = MoneyReceiptPdf.class.getResourceAsStream("/pdf/heart-allah.jpg")) {
+                String bismiText = kit.l("Bismillahir Rahmanir Rahim");
+                // Bangla glyphs render noticeably smaller than Latin ones at the same point size, so
+                // the Bangla line needs a bigger size to look the same weight next to the hearts;
+                // its width is also measured off the actual rendered image, not guessed from Helvetica
+                // metrics, which don't apply to Bangla text at all
+                Element bismiEl = line(kit, bismiText, true, true, bn ? 14f : 9f, Color.BLACK, Element.ALIGN_CENTER, 0, 0);
+                float textW = bismiEl instanceof Image bismiImg ? bismiImg.getScaledWidth() : textW(bismiText, true, 9f);
+                float heartH = 16f, gap = 2f;
+                byte[] heartBytes = is == null ? null : is.readAllBytes();
+                Image heartL = heartBytes == null ? null : Image.getInstance(heartBytes);
+                Image heartR = heartBytes == null ? null : Image.getInstance(heartBytes);
+                if (heartL != null) heartL.scaleToFit(heartH, heartH);
+                if (heartR != null) heartR.scaleToFit(heartH, heartH);
+                float heartW = heartL == null ? 0 : heartL.getScaledWidth();
+                // the bigger Bangla rendering can run wide enough to crowd the logo and the border —
+                // keep the same comfortable side margin the (narrower) English line sits with, rather
+                // than stretching the row out to the full slip width
+                float sideMargin = 60f;
+                float maxBlockW = kit.pageWidth() - 2 * sideMargin;
+                float sidesW = heartL == null ? 6f : 2 * (gap + heartW) + 6f;
+                if (textW + sidesW > maxBlockW && bismiEl instanceof Image bismiImgFit) {
+                    bismiImgFit.scaleToFit(maxBlockW - sidesW, bismiImgFit.getScaledHeight());
+                    textW = bismiImgFit.getScaledWidth();
+                }
+                PdfPTable bismi = new PdfPTable(heartL == null ? 1 : 3);
+                bismi.setTotalWidth(heartL == null ? textW + 6f : textW + 2 * (gap + heartW) + 6f);
+                bismi.setLockedWidth(true);
+                bismi.setHorizontalAlignment(Element.ALIGN_CENTER);
+                bismi.getDefaultCell().setBorder(Rectangle.NO_BORDER);
+                PdfPCell textCell = new PdfPCell();
+                textCell.setBorder(Rectangle.NO_BORDER);
+                textCell.setVerticalAlignment(Element.ALIGN_MIDDLE);
+                textCell.addElement(bismiEl instanceof Image bismiImg2
+                    ? new Paragraph(new Chunk(bismiImg2, 0, 0, true))
+                    : bismiEl);
+                if (heartL != null) {
+                    PdfPCell heartCellL = new PdfPCell();
+                    heartCellL.setBorder(Rectangle.NO_BORDER);
+                    heartCellL.setVerticalAlignment(Element.ALIGN_MIDDLE);
+                    heartCellL.setPaddingRight(gap);
+                    // a Chunk-wrapped image keeps its own small size in a cell; added directly, a cell
+                    // with nothing else in it stretches a lone Image to fill the whole column
+                    heartCellL.addElement(new Paragraph(new Chunk(heartL, 0, 0, true)));
+                    bismi.addCell(heartCellL);
+                }
+                bismi.addCell(textCell);
+                if (heartR != null) {
+                    PdfPCell heartCellR = new PdfPCell();
+                    heartCellR.setBorder(Rectangle.NO_BORDER);
+                    heartCellR.setVerticalAlignment(Element.ALIGN_MIDDLE);
+                    heartCellR.setPaddingLeft(gap);
+                    heartCellR.addElement(new Paragraph(new Chunk(heartR, 0, 0, true)));
+                    bismi.setWidths(new float[]{gap + heartW, textW, gap + heartW});
+                    bismi.addCell(heartCellR);
+                } else {
+                    bismi.setWidths(new float[]{textW});
+                }
+                bismi.setSpacingAfter(3f);
+                doc.add(bismi);
+            }
+            doc.add(line(kit, "MIM ENTERPRISE", true, false, 15, anis ? BLUE : Color.BLACK, Element.ALIGN_CENTER, 0, 3));
             doc.add(line(kit, "1 No. City Corporation Market. Kawran Bazar, Tejgoan, Dhaka-1215.",
                 false, false, 8.5f, Color.DARK_GRAY, Element.ALIGN_CENTER, 0, 0));
             if (isReceipt) {
@@ -132,7 +200,7 @@ public final class MoneyReceiptPdf {
                 doc.add(line(kit, kit.l("Salesperson") + " : " + spValue, false, false, 8.5f, Color.DARK_GRAY, Element.ALIGN_CENTER, 0, 0));
             }
             Image moneyReceiptImg = BanglaPdf.ovalRing(writer.getDirectContent(), kit.l(isReceipt ? "Money Receipt" : "Payment Voucher"),
-                true, 12, Color.BLACK, GREEN, 16f, 4f, 1.2f);
+                true, 12, anis ? BLUE : Color.BLACK, accent, 16f, 4f, 1.2f);
             moneyReceiptImg.setAlignment(Element.ALIGN_CENTER);
             moneyReceiptImg.setSpacingBefore(4f);
             moneyReceiptImg.setSpacingAfter(5f);
@@ -165,19 +233,16 @@ public final class MoneyReceiptPdf {
             // ---- received-from / paid-to line — one centred, all-caps line: amount/Taka/party bold,
             // the preposition the only regular-weight word ----
             String fromLabel = kit.l(isReceipt ? "Alhamdulillah. Received with thanks" : "Alhamdulillah. Paid with thanks").toUpperCase();
+            // the party's own name sits between the two tables further down, not in this sentence
             List<BanglaPdf.Run> fromRuns = bn
                 ? List.of(
                     new BanglaPdf.Run(fromLabel + " ", true),
                     new BanglaPdf.Run(money(v.get("amount")) + " ", true),
-                    new BanglaPdf.Run(kit.l("Taka").toUpperCase() + ", ", true),
-                    new BanglaPdf.Run(partyName.toUpperCase() + " ", true),
-                    new BanglaPdf.Run(isReceipt ? "থেকে পেয়ে।" : "কে প্রদান করা হলো।", false))
+                    new BanglaPdf.Run(kit.l("Taka") + "।", true))
                 : List.of(
                     new BanglaPdf.Run(fromLabel + " ", true),
                     new BanglaPdf.Run(money(v.get("amount")) + " ", true),
-                    new BanglaPdf.Run(kit.l("Taka").toUpperCase() + " ", true),
-                    new BanglaPdf.Run(kit.l(isReceipt ? "from" : "to").toUpperCase() + " ", false),
-                    new BanglaPdf.Run(partyName.toUpperCase(), true));
+                    new BanglaPdf.Run(kit.l("Taka").toUpperCase() + ".", true));
             Image fromImg = BanglaPdf.mixedLine(writer.getDirectContent(), new BanglaPdf.Cache(), fromRuns, 9.5f, Color.BLACK);
             // a long party name can make this line wider than the slip — shrink it to fit rather than
             // spill past the border
@@ -187,6 +252,9 @@ public final class MoneyReceiptPdf {
             fromImg.setSpacingBefore(1.5f);
             fromImg.setSpacingAfter(1.5f);
             doc.add(fromImg);
+            if (isReceipt)
+                doc.add(line(kit, kit.l("MIM Enterprise is very glad to receive your payment. Thank you."),
+                    false, false, 9f, Color.DARK_GRAY, Element.ALIGN_CENTER, 0, 1.5f));
 
             // a real cheque receipt (ChequeService.post) books the Payment with no reference/bank_branch of
             // its own — the actual cheque no./bank/branch live on the linked `cheque` row instead. A plain
@@ -227,26 +295,42 @@ public final class MoneyReceiptPdf {
             // content-sized (not full width) so it can sit beside the balance box further down ----
             PdfPTable billTbl = null;
             float billTblW = 0f;
-            if (!allocs.isEmpty()) {
+            // what this payment didn't settle on any bill stays as advance/on-account credit, ready to
+            // apply to a future bill — shown as its own row so the table's amounts foot to the full
+            // payment, instead of quietly dropping the un-applied part
+            BigDecimal paidTotal = v.get("amount") instanceof BigDecimal b ? b : BigDecimal.ZERO;
+            BigDecimal allocatedTotal = allocs.stream()
+                .map(a -> a.get("amount") instanceof BigDecimal b ? b : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+            BigDecimal advance = paidTotal.subtract(allocatedTotal);
+            boolean hasAdvance = advance.compareTo(new BigDecimal("0.005")) > 0;
+            if (!allocs.isEmpty() || hasAdvance) {
                 LocalDate paymentDate = day(v.get("payment_date"));
-                String[] billHead = {"Bill No", "Amount", "Days"};
+                String[] billHead = {"Bill No", "Amount", "Days", "Status"};
                 float billNoW = textW(kit.l(billHead[0]), true, 8.5f);
                 float billAmtW = textW(kit.l(billHead[1]), true, 8.5f);
                 float billDaysW = textW(kit.l(billHead[2]), true, 8.5f);
+                float billStatusW = Math.max(textW(kit.l(billHead[3]), true, 8.5f),
+                    Math.max(textW(kit.l("Paid"), false, 9f), textW(kit.l("Partial"), false, 9f)));
                 for (Map<String, Object> a : allocs) {
                     billNoW = Math.max(billNoW, textW(blank(a.get("doc_no")), false, 9f));
                     billAmtW = Math.max(billAmtW, textW(money(a.get("amount")), false, 9f));
                 }
+                if (hasAdvance) {
+                    billNoW = Math.max(billNoW, textW(kit.l("Advance / on account"), false, 9f));
+                    billAmtW = Math.max(billAmtW, textW(money(advance), false, 9f));
+                }
                 billNoW += 2 * 2.5f + 4f;
                 billAmtW += 2 * 2.5f + 4f;
                 billDaysW += 2 * 2.5f + 4f;
-                billTblW = billNoW + billAmtW + billDaysW;
-                float[] billW = {billNoW, billAmtW, billDaysW};
+                billStatusW += 2 * 2.5f + 4f;
+                billTblW = billNoW + billAmtW + billDaysW + billStatusW;
+                float[] billW = {billNoW, billAmtW, billDaysW, billStatusW};
                 billTbl = new PdfPTable(billW);
                 billTbl.setTotalWidth(billTblW);
                 billTbl.setLockedWidth(true);
                 for (int i = 0; i < billHead.length; i++) {
-                    int hAlign = i == 0 ? Element.ALIGN_LEFT : i == 2 ? Element.ALIGN_CENTER : Element.ALIGN_RIGHT;
+                    int hAlign = i == 0 ? Element.ALIGN_LEFT : i == 1 ? Element.ALIGN_RIGHT : Element.ALIGN_CENTER;
                     PdfPCell h = kit.cell(kit.l(billHead[i]), true, 8.5f, Color.BLACK, hAlign, billW[i], 2.5f);
                     h.setBackgroundColor(PdfKit.TINT);
                     h.setBorderColor(Color.GRAY);
@@ -255,13 +339,31 @@ public final class MoneyReceiptPdf {
                 for (Map<String, Object> a : allocs) {
                     LocalDate billDate = day(a.get("doc_date"));
                     long days = paymentDate != null && billDate != null ? ChronoUnit.DAYS.between(billDate, paymentDate) : 0;
+                    // the bill is "Paid" once everything ever allocated to it covers its full amount;
+                    // short of that, this entry is only a part-payment "Deposit" against it
+                    BigDecimal billAmount = a.get("bill_amount") instanceof BigDecimal b ? b : BigDecimal.ZERO;
+                    BigDecimal billPaid = a.get("bill_paid") instanceof BigDecimal b ? b : BigDecimal.ZERO;
+                    String status = kit.l(billPaid.compareTo(billAmount) >= 0 ? "Paid" : "Partial");
                     PdfPCell c1 = kit.cell(blank(a.get("doc_no")), false, 9f, Color.BLACK, Element.ALIGN_LEFT, billW[0], 2.5f);
                     c1.setBorderColor(Color.LIGHT_GRAY);
                     PdfPCell c2 = kit.cell(money(a.get("amount")), false, 9f, Color.BLACK, Element.ALIGN_RIGHT, billW[1], 2.5f);
                     c2.setBorderColor(Color.LIGHT_GRAY);
                     PdfPCell c3 = kit.cell(String.valueOf(days), false, 9f, Color.BLACK, Element.ALIGN_CENTER, billW[2], 2.5f);
                     c3.setBorderColor(Color.LIGHT_GRAY);
-                    billTbl.addCell(c1); billTbl.addCell(c2); billTbl.addCell(c3);
+                    PdfPCell c4 = kit.cell(status, false, 9f, Color.BLACK, Element.ALIGN_CENTER, billW[3], 2.5f);
+                    c4.setBorderColor(Color.LIGHT_GRAY);
+                    billTbl.addCell(c1); billTbl.addCell(c2); billTbl.addCell(c3); billTbl.addCell(c4);
+                }
+                if (hasAdvance) {
+                    PdfPCell a1 = kit.cell(kit.l("Advance / on account"), false, 9f, Color.BLACK, Element.ALIGN_LEFT, billW[0], 2.5f);
+                    a1.setBorderColor(Color.LIGHT_GRAY);
+                    PdfPCell a2 = kit.cell(money(advance), false, 9f, Color.BLACK, Element.ALIGN_RIGHT, billW[1], 2.5f);
+                    a2.setBorderColor(Color.LIGHT_GRAY);
+                    PdfPCell a3 = kit.cell("-", false, 9f, Color.BLACK, Element.ALIGN_CENTER, billW[2], 2.5f);
+                    a3.setBorderColor(Color.LIGHT_GRAY);
+                    PdfPCell a4 = kit.cell("-", false, 9f, Color.BLACK, Element.ALIGN_CENTER, billW[3], 2.5f);
+                    a4.setBorderColor(Color.LIGHT_GRAY);
+                    billTbl.addCell(a1); billTbl.addCell(a2); billTbl.addCell(a3); billTbl.addCell(a4);
                 }
             }
 
@@ -296,7 +398,7 @@ public final class MoneyReceiptPdf {
             PdfPTable acct = new PdfPTable(new float[]{labelW, amtW});
             acct.setTotalWidth(boxW);
             acct.setLockedWidth(true);
-            acct.setHorizontalAlignment(billTbl != null ? Element.ALIGN_RIGHT : Element.ALIGN_CENTER);
+            acct.setHorizontalAlignment(billTbl != null ? Element.ALIGN_LEFT : Element.ALIGN_CENTER);
             acct.setSpacingBefore(billTbl != null ? 0f : 4f);
 
             String[] acctHead = {"Description", "Amount"};
@@ -339,25 +441,38 @@ public final class MoneyReceiptPdf {
             dueAmt.setBorderColor(GRID);
             acct.addCell(dueLabel); acct.addCell(dueAmt);
 
-            // ---- bill table (left) and balance table (right) side by side when there's a bill table,
-            // else the balance table alone, centered — no signature is collected on this slip ----
+            // ---- balance table (left) and bill table (right) side by side when there's a bill table,
+            // with the party's own name centred in the gap between them; else the balance table alone,
+            // centered — no signature is collected on this slip ----
             if (billTbl != null) {
                 float sidePad = 6f;
-                PdfPTable sideBySide = new PdfPTable(new float[]{sidePad, billTblW, kit.pageWidth() - billTblW - 2 * sidePad, sidePad});
+                float midW = Math.max(40f, kit.pageWidth() - boxW - billTblW - 2 * sidePad);
+                Image nameImg = BanglaPdf.mixedLine(writer.getDirectContent(), new BanglaPdf.Cache(),
+                    List.of(new BanglaPdf.Run(partyName, true)), 9.5f, Color.BLACK);
+                if (nameImg.getScaledWidth() > midW - 8f)
+                    nameImg.scaleToFit(midW - 8f, nameImg.getScaledHeight());
+                nameImg.setAlignment(Element.ALIGN_CENTER);
+                PdfPTable sideBySide = new PdfPTable(new float[]{sidePad, boxW, midW, billTblW, sidePad});
                 sideBySide.setTotalWidth(kit.pageWidth());
                 sideBySide.setLockedWidth(true);
                 sideBySide.setSpacingBefore(2f);
                 PdfPCell padL = new PdfPCell(); padL.setBorder(Rectangle.NO_BORDER);
-                PdfPCell billCell = new PdfPCell(billTbl);
-                billCell.setBorder(Rectangle.NO_BORDER);
-                billCell.setPadding(0f);
                 PdfPCell acctCell = new PdfPCell(acct);
                 acctCell.setBorder(Rectangle.NO_BORDER);
                 acctCell.setPadding(0f);
+                PdfPCell nameCell = new PdfPCell();
+                nameCell.setBorder(Rectangle.NO_BORDER);
+                nameCell.setHorizontalAlignment(Element.ALIGN_CENTER);
+                nameCell.setVerticalAlignment(Element.ALIGN_MIDDLE);
+                nameCell.addElement(new Paragraph(new Chunk(nameImg, 0, 0, true)));
+                PdfPCell billCell = new PdfPCell(billTbl);
+                billCell.setBorder(Rectangle.NO_BORDER);
+                billCell.setPadding(0f);
                 PdfPCell padR = new PdfPCell(); padR.setBorder(Rectangle.NO_BORDER);
                 sideBySide.addCell(padL);
-                sideBySide.addCell(billCell);
                 sideBySide.addCell(acctCell);
+                sideBySide.addCell(nameCell);
+                sideBySide.addCell(billCell);
                 sideBySide.addCell(padR);
                 doc.add(sideBySide);
             } else {
@@ -373,12 +488,12 @@ public final class MoneyReceiptPdf {
                 : "This Payment Voucher Is Computer-Generated. Therefore, No Signature Is Required.");
             Image noteImg = kit.paraAt(noteText, false, 7.5f, Color.GRAY, Element.ALIGN_CENTER, MARGIN, 0);
             String[] footerLines = {
-                kit.l("Speak the truth, Establish Namaz (Salah), and pay Zakat.")
+                kit.l("Speak the truth, Establish Namaz (Salah), and pay Zakat."),
+                kit.l("Mim Enterprise is always with you.")
             };
             Image[] footerImgs = new Image[footerLines.length];
-            for (int i = 0; i < footerLines.length; i++) {
-                footerImgs[i] = kit.paraAt(footerLines[i], true, 8f, Color.BLACK, Element.ALIGN_CENTER, MARGIN, 0);
-            }
+            footerImgs[0] = kit.paraAt(footerLines[0], true, 8f, Color.BLACK, Element.ALIGN_CENTER, MARGIN, 0);
+            footerImgs[1] = kit.paraAt(footerLines[1], true, 9f, Color.DARK_GRAY, Element.ALIGN_CENTER, MARGIN, 0);
             float noteBottomPad = 3f, rowGap = 3f;
             float blockH = noteImg.getScaledHeight() + rowGap;
             for (Image img : footerImgs) blockH += img.getScaledHeight() + rowGap;

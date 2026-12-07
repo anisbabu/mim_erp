@@ -41,13 +41,15 @@ public class CashController {
         return cash.voucher(req);
     }
 
-    /** Printable receipt / payment voucher (5.5 x 8.5 in slip); {@code lang=bn} prints Bangla. */
+    /** Printable receipt / payment voucher (5.5 x 8.5 in slip); {@code lang=bn} prints Bangla,
+     *  {@code anis=true} prints the blue "Anis style" branded slip instead of the classic green one. */
     @GetMapping(value = "/payments/{id}/pdf", produces = "application/pdf")
-    public ResponseEntity<byte[]> voucherPdf(@PathVariable UUID id, @RequestParam(defaultValue = "en") String lang) {
+    public ResponseEntity<byte[]> voucherPdf(@PathVariable UUID id, @RequestParam(defaultValue = "en") String lang,
+                                              @RequestParam(defaultValue = "false") boolean anis) {
         boolean bn = "bn".equalsIgnoreCase(lang);
         return ResponseEntity.ok()
             .header("Content-Disposition", "inline; filename=\"voucher-" + id + (bn ? "-bn" : "") + ".pdf\"")
-            .body(cash.voucherPdf(id, bn));
+            .body(cash.voucherPdf(id, bn, anis));
     }
 
     @PostMapping("/petty-cash")

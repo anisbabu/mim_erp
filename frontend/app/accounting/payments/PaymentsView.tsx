@@ -136,8 +136,8 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
   }, [rows, q]);
   const total = shown.reduce((s, r) => s + Number(r.amount), 0);
 
-  async function printVoucher(id: string, l: "en" | "bn") {
-    try { window.open(URL.createObjectURL(await endpoints.voucherPdf(id, l)), "_blank"); }
+  async function printVoucher(id: string, l: "en" | "bn", anis = false) {
+    try { window.open(URL.createObjectURL(await endpoints.voucherPdf(id, l, anis)), "_blank"); }
     catch (e: any) { setMsg({ kind: "err", text: e.message }); }
   }
 
@@ -314,6 +314,7 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
         </div>
         <TopMessage msg={check.msg ?? msg}>
           {msg?.id && <span className="flex gap-1.5 shrink-0">
+            <button className="btn btn-print btn-sm" onClick={() => printVoucher(msg.id!, "en", true)}>ANIS</button>
             <button className="btn btn-print btn-sm" onClick={() => printVoucher(msg.id!, "en")}>{t("Print voucher")}</button>
             <button className="btn btn-print btn-sm" onClick={() => printVoucher(msg.id!, "bn")}>বাংলা</button></span>}
         </TopMessage>
@@ -353,6 +354,7 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
                 <td className="num font-medium">{money(r.amount)}</td>
                 <td style={{ whiteSpace: "nowrap" }}>
                   <span className="inline-flex gap-1">
+                    <button className="btn btn-print btn-sm" onClick={() => printVoucher(r.id, "en", true)}>ANIS</button>
                     <button className="btn btn-print btn-sm" onClick={() => printVoucher(r.id, "en")}><Printer size={13} className="mr-1" />{t("Print")}</button>
                     <button className="btn btn-print btn-sm" onClick={() => printVoucher(r.id, "bn")}>বাংলা</button>
                   </span>
