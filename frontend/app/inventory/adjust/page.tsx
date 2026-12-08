@@ -1,7 +1,7 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useI18n } from "@/lib/i18n";
-import { endpoints, type Product, type Warehouse } from "@/lib/api";
+import { endpoints, type Product, type Supplier, type Warehouse } from "@/lib/api";
 import SearchSelect from "@/components/SearchSelect";
 import TopMessage from "@/components/TopMessage";
 import { useStepCheck, type Problem } from "@/lib/useStepCheck";
@@ -11,6 +11,8 @@ export default function AdjustPage() {
   const [type, setType] = useState<"DAMAGE" | "COUNT" | "TRANSFER">("DAMAGE");
   const [products, setProducts] = useState<Product[]>([]);
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [supplierId, setSupplierId] = useState("");
   const [productId, setProductId] = useState("");
   const [fromWarehouseId, setFromWarehouseId] = useState("");
   const [toWarehouseId, setToWarehouseId] = useState("");
@@ -23,7 +25,21 @@ export default function AdjustPage() {
   useEffect(() => {
     endpoints.products().then(setProducts).catch(() => {});
     endpoints.warehouses().then(setWarehouses).catch(() => {});
+    endpoints.suppliers().then(setSuppliers).catch(() => {});
   }, []);
+
+  const productOptions = useMemo(() => products
+    .filter((p) => !supplierId || p.supplierId === supplierId)
+    .map((p) => {
+      const en = p.fullName ?? p.name;
+      const main = lang === "bn" && p.nameBn ? p.nameBn : en;
+      const other = main === en ? p.nameBn : en;
+      return {
+        value: String(p.id),
+        label: `${main}${p.thicknessMm ? ` (${p.thicknessMm}mm)` : ""}`,
+        sublabel: other && other !== main ? other : undefined,
+      };
+    }), [products, supplierId, lang]);
 
   function refreshAvailability(pid = productId) {
     if (!pid) { setAvailability({}); return; }
@@ -40,6 +56,11 @@ export default function AdjustPage() {
     setAvailability({});
     refreshAvailability();
   }, [productId]);
+
+  useEffect(() => {
+    if (productId && !productOptions.some((o) => o.value === productId)) setProductId("");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [supplierId]);
 
   const isTransfer = type === "TRANSFER";
 
@@ -84,24 +105,44 @@ export default function AdjustPage() {
       </div>
       <div className="space-y-4">
         <div>
+          <label className="text-xs text-[#6b6960]">{t("Supplier")}</label>
+          <div className="mt-1">
+            <SearchSelect
+              value={supplierId}
+              onChange={setSupplierId}
+              placeholder={t("All suppliers")}
+              options={suppliers.map((s) => ({
+                value: String(s.id),
+                label: lang === "bn" && s.nameBn ? s.nameBn : s.name,
+                sublabel: [s.code, s.mobile].filter(Boolean).join(" · ") || undefined,
+              }))}
+            />
+          </div>
+          <div className="h-4 leading-4 mt-0.5 text-xs text-[#6b6960]">
+            {supplierId ? t("Showing this supplier's products only.") : ""}
+          </div>
+        </div>
+        <div>
           <label className="text-xs text-[#6b6960]">{t("Product")}</label>
           <div className={`mt-1 ${check.bad("product")}`}>
             <SearchSelect
               value={productId}
               onChange={setProductId}
               placeholder={t("Select…")}
-              options={products.map((p) => {
-                const en = p.fullName ?? p.name;
-                const main = lang === "bn" && p.nameBn ? p.nameBn : en;
-                const other = main === en ? p.nameBn : en;
-                return {
-                  value: String(p.id),
-                  label: `${main}${p.thicknessMm ? ` (${p.thicknessMm}mm)` : ""}`,
-                  sublabel: other && other !== main ? other : undefined,
-                };
-              })}
+              options={productOptions}
             />
           </div>
+          {productId && (
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {warehouses.filter((w) => (availability[w.id] ?? 0) > 0).length === 0
+                ? <span className="text-xs text-[#6b6960]">{t("Not in stock at any warehouse.")}</span>
+                : warehouses.filter((w) => (availability[w.id] ?? 0) > 0).map((w) => (
+                    <span key={w.id} className="chip" style={{ background: "var(--input-bg)", border: "1px solid var(--border)", color: "var(--text)" }}>
+                      {dn(w)}: {availability[w.id]}
+                    </span>
+                  ))}
+            </div>
+          )}
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
