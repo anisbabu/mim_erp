@@ -5,7 +5,7 @@ import { useI18n } from "@/lib/i18n";
 import { EditIcon, TrashIcon } from "@/components/Icons";
 import TopMessage from "@/components/TopMessage";
 import SearchSelect, { type Option } from "@/components/SearchSelect";
-import { Truck } from "lucide-react";
+import { ChevronDown, ChevronRight, Truck } from "lucide-react";
 
 export default function CustomersPage() {
   const { t, dn, dnBoth } = useI18n();
@@ -72,17 +72,80 @@ export default function CustomersPage() {
   }
   function edit(c: Customer) { setF(c); setEditId(c.id); window.scrollTo({ top: 0, behavior: "smooth" }); }
 
-  const filtered = useMemo(() => {
+  // Tree: children by parent id, ordered by code. A customer whose parent is missing shows as a root.
+  const childrenOf = useMemo(() => {
+    const m: Record<string, Customer[]> = {};
+    for (const r of rows) if (r.parentId && byId[r.parentId]) (m[r.parentId] ??= []).push(r);
+    Object.values(m).forEach((l) => l.sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true })));
+    return m;
+  }, [rows, byId]);
+  const roots = useMemo(
+    () => rows.filter((r) => !r.parentId || !byId[r.parentId]).sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true })),
+    [rows, byId]);
+  const empName = useMemo(() => Object.fromEntries(employees.map((e) => [e.id, dn(e)])), [employees, dn]);
+
+  // Search keeps each match plus its whole parent chain (so the match is shown in place) and opens that chain.
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const searching = q.trim() !== "";
+  const visible = useMemo(() => {
     const s = q.trim().toLowerCase();
-    if (!s) return rows;
-    return rows.filter((r) => [r.code, r.name, r.nameBn, r.mobile].filter(Boolean).some((v) => v!.toLowerCase().includes(s)));
-  }, [q, rows]);
-  const PAGE_SIZE = 10;
+    if (!s) return null;
+    const keep = new Set<string>();
+    for (const r of rows) {
+      if (![r.code, r.name, r.nameBn, r.mobile].filter(Boolean).some((v) => v!.toLowerCase().includes(s))) continue;
+      let cur: Customer | undefined = r; let guard = 0;
+      while (cur && !keep.has(cur.id) && guard++ < 20) { keep.add(cur.id); cur = cur.parentId ? byId[cur.parentId] : undefined; }
+    }
+    return keep;
+  }, [q, rows, byId]);
+  const shownRoots = visible ? roots.filter((r) => visible.has(r.id)) : roots;
+  const isOpen = (id: string) => (searching ? true : open.has(id));
+  function toggle(id: string) {
+    setOpen((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  }
+  function countAll(id: string): number {
+    return (childrenOf[id] ?? []).reduce((s, c) => s + 1 + countAll(c.id), 0);
+  }
+
+  // Paging counts top-level rows only, so a group is never split across pages.
+  const PAGE_SIZE = 15;
   const [page, setPage] = useState(1);
   useEffect(() => { setPage(1); }, [q]);
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(shownRoots.length / PAGE_SIZE));
   const pageClamped = Math.min(page, totalPages);
-  const paged = filtered.slice((pageClamped - 1) * PAGE_SIZE, pageClamped * PAGE_SIZE);
+  const pagedRoots = shownRoots.slice((pageClamped - 1) * PAGE_SIZE, pageClamped * PAGE_SIZE);
+
+  function renderRows(c: Customer, depth: number, inheritedSp?: string): JSX.Element[] {
+    const kids = (childrenOf[c.id] ?? []).filter((k) => !visible || visible.has(k.id));
+    const has = (childrenOf[c.id] ?? []).length > 0;
+    const expanded = has && isOpen(c.id);
+    const sp = c.parentId ? inheritedSp : (c.salespersonId ? empName[c.salespersonId] : undefined);
+    const out: JSX.Element[] = [(
+      <tr key={c.id} style={depth === 0 && has ? { background: "var(--surface)" } : undefined}>
+        <td className="font-mono text-[13px]" style={{ paddingLeft: 12 + depth * 22 }}>
+          {has
+            ? <button className="btn-icon mr-1" onClick={() => toggle(c.id)}>
+                {expanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+              </button>
+            : <span style={{ display: "inline-block", width: 24 }} />}
+          {c.code}
+        </td>
+        <td>
+          <span className={has ? "font-semibold" : undefined}>{dn(c)}</span>
+          {has && <span className="chip ml-2">{countAll(c.id)}</span>}
+        </td>
+        <td className="text-xs">{c.type === "PARTY" ? t("Party (credit)") : t("Individual (cash)")}</td>
+        <td className="text-sm">{sp ? (c.parentId ? <span className="muted">{sp}</span> : sp) : "—"}</td>
+        <td className="num">{c.type === "PARTY" && !c.parentId ? (c.creditLimit ?? 0) : "—"}</td>
+        <td className="text-right whitespace-nowrap">
+          <button className="btn-icon btn-icon-edit mr-1" title="Edit" onClick={() => edit(c)}><EditIcon /></button>
+          <button className="btn-icon btn-icon-del" title="Delete" onClick={() => remove(c.id)}><TrashIcon /></button>
+        </td>
+      </tr>
+    )];
+    if (expanded) for (const k of kids) out.push(...renderRows(k, depth + 1, sp));
+    return out;
+  }
 
   return (
     <div>
@@ -142,33 +205,24 @@ export default function CustomersPage() {
           <TopMessage msg={msg} />
         </div>
       </div>
-      <div className="mb-3" style={{ maxWidth: 320 }}>
-        <input className="inp" placeholder={t("Search…")} value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="mb-3 flex items-center gap-2 flex-wrap">
+        <input className="inp" style={{ maxWidth: 320 }} placeholder={t("Search…")} value={q} onChange={(e) => setQ(e.target.value)} />
+        <button className="btn-ghost" disabled={searching} onClick={() => setOpen(new Set(Object.keys(childrenOf)))}>{t("Expand all")}</button>
+        <button className="btn-ghost" disabled={searching} onClick={() => setOpen(new Set())}>{t("Collapse all")}</button>
       </div>
       <div className="card table-wrap">
         <table className="tbl">
-          <thead><tr><th>{t("Code")}</th><th>{t("Name")}</th><th>{t("Type")}</th>
+          <thead><tr><th>{t("Code")}</th><th>{t("Name")}</th><th>{t("Type")}</th><th>{t("Salesperson")}</th>
             <th className="text-right">{t("Credit limit")}</th><th className="text-right">{t("Actions")}</th></tr></thead>
           <tbody>
-            {paged.map((c) => (
-              <tr key={c.id}>
-                <td className="font-mono text-[13px]">{c.code}</td>
-                <td>{dn(c)}{c.parentId && byId[c.parentId] && <div className="text-[11px] muted">{t("Under")}: {dn(byId[c.parentId])}</div>}</td>
-                <td className="text-xs">{c.type === "PARTY" ? t("Party (credit)") : t("Individual (cash)")}</td>
-                <td className="num">{c.type === "PARTY" ? (c.creditLimit ?? 0) : "—"}</td>
-                <td className="text-right whitespace-nowrap">
-                  <button className="btn-icon btn-icon-edit mr-1" title="Edit" onClick={() => edit(c)}><EditIcon /></button>
-                  <button className="btn-icon btn-icon-del" title="Delete" onClick={() => remove(c.id)}><TrashIcon /></button>
-                </td>
-              </tr>
-            ))}
+            {pagedRoots.flatMap((c) => renderRows(c, 0))}
           </tbody>
         </table>
       </div>
       {totalPages > 1 && (
         <div className="mt-3 flex items-center gap-2">
           <button className="btn-ghost" disabled={pageClamped <= 1} onClick={() => setPage(pageClamped - 1)}>{t("Prev")}</button>
-          <span className="text-sm muted">{t("Page")} {pageClamped} / {totalPages} · {filtered.length}</span>
+          <span className="text-sm muted">{t("Page")} {pageClamped} / {totalPages} · {shownRoots.length}</span>
           <button className="btn-ghost" disabled={pageClamped >= totalPages} onClick={() => setPage(pageClamped + 1)}>{t("Next")}</button>
         </div>
       )}
