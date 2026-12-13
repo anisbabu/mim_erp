@@ -28,7 +28,7 @@ export default function ReceivePage() {
   const [recvProduct, setRecvProduct] = useState<Record<string, string>>({});
   const [received, setReceived] = useState<Record<string, boolean>>({});  // per-line received flag
   const [price, setPrice] = useState<Record<string, string>>({});        // supplier's billed unit price per line
-  const [bill, setBill] = useState({ billNo: "", billDate: "", dueDate: "", freight: "", freightOnBill: true, priceApprovedBy: "", receiptDate: "" });
+  const [bill, setBill] = useState({ billNo: "", billDate: "", freight: "", freightOnBill: true, priceApprovedBy: "" });
   const [billNow, setBillNow] = useState(true);   // the supplier's bill came with the goods: post it with the receipt
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -59,7 +59,7 @@ export default function ReceivePage() {
       pr[l.poLineId] = String(l.unitPrice);
     });
     setRecv(sq); setRecvProduct(sp); setReceived(sr); setPrice(pr);
-    setBill({ billNo: "", billDate: "", dueDate: "", freight: "", freightOnBill: true, priceApprovedBy: "", receiptDate: "" });
+    setBill({ billNo: "", billDate: "", freight: "", freightOnBill: true, priceApprovedBy: "" });
   }
   function loadPo(id: string) {
     if (!id) { setPo(null); setHistory([]); return; }
@@ -109,11 +109,10 @@ export default function ReceivePage() {
     try {
       await endpoints.receive(poId, {
         warehouseId, lines,
-        billNo: bill.billNo.trim() || null, billDate: bill.billDate || null, dueDate: bill.dueDate || null,
+        billNo: bill.billNo.trim() || null, billDate: bill.billDate || null,   // received today; due = bill date + supplier credit days
         freight: Number(bill.freight) || 0, freightOnBill: bill.freightOnBill,
         priceApprovedBy: bill.priceApprovedBy.trim() || null,
         vat: 0,
-        receiptDate: bill.receiptDate || undefined,
         createBill: billNow,
       });
       setMsg({ kind: "ok", text: billNow
@@ -225,11 +224,7 @@ export default function ReceivePage() {
                   {t("Supplier bill came with the goods")}
                 </label>
               </div>
-              <div className="form-grid cols-4">
-                <div className="field"><label>{t("Received on")}</label>
-                  <DateInput className="inp" value={bill.receiptDate} max={today()}
-                    onChange={(e) => setBill({ ...bill, receiptDate: e.target.value })} />
-                  <div className="h-4 leading-4 text-[11px] muted">{t("Blank = today; set an earlier date for late entry")}</div></div>
+              <div className="form-grid cols-3">
                 <div className="field"><label>{t("Supplier bill no.")}{billNow && <span className="req"> *</span>}</label>
                   <input className={`inp ${check.bad("billNo")}`} value={bill.billNo} onChange={(e) => setBill({ ...bill, billNo: e.target.value })}
                     placeholder={billNow ? "" : t("Can be keyed later")} />
@@ -237,10 +232,6 @@ export default function ReceivePage() {
                 <div className="field"><label>{t("Bill date")}</label>
                   <DateInput className="inp" value={bill.billDate} max={today()}
                     onChange={(e) => setBill({ ...bill, billDate: e.target.value })} /></div>
-                <div className="field"><label>{t("Due date")}</label>
-                  <DateInput className="inp" value={bill.dueDate} min={bill.billDate || undefined}
-                    onChange={(e) => setBill({ ...bill, dueDate: e.target.value })} />
-                  <div className="h-4 leading-4 text-[11px] muted">{t("Blank = bill date + supplier credit days")}</div></div>
                 <div className="field"><label>{t("Freight / carriage")}</label>
                   <input className="inp num" type="text" inputMode="decimal" value={bill.freight}
                     onChange={(e) => setBill({ ...bill, freight: e.target.value.replace(/[^0-9.]/g, "") })} />
