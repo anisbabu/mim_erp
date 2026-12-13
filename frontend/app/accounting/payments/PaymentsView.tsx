@@ -315,6 +315,7 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
         <TopMessage msg={check.msg ?? msg}>
           {msg?.id && <span className="flex gap-1.5 shrink-0">
             <button className="btn btn-print btn-sm" onClick={() => printVoucher(msg.id!, "en", true)}>ANIS</button>
+            <button className="btn btn-print btn-sm" onClick={() => printVoucher(msg.id!, "bn", true)}>ANIS বাংলা</button>
             <button className="btn btn-print btn-sm" onClick={() => printVoucher(msg.id!, "en")}>{t("Print voucher")}</button>
             <button className="btn btn-print btn-sm" onClick={() => printVoucher(msg.id!, "bn")}>বাংলা</button></span>}
         </TopMessage>
@@ -355,6 +356,7 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
                 <td style={{ whiteSpace: "nowrap" }}>
                   <span className="inline-flex gap-1">
                     <button className="btn btn-print btn-sm" onClick={() => printVoucher(r.id, "en", true)}>ANIS</button>
+                    <button className="btn btn-print btn-sm" onClick={() => printVoucher(r.id, "bn", true)}>ANIS বাংলা</button>
                     <button className="btn btn-print btn-sm" onClick={() => printVoucher(r.id, "en")}><Printer size={13} className="mr-1" />{t("Print")}</button>
                     <button className="btn btn-print btn-sm" onClick={() => printVoucher(r.id, "bn")}>বাংলা</button>
                   </span>

@@ -2,10 +2,12 @@ package com.mim.erp.hr;
 
 import com.mim.erp.common.ApiException;
 import com.mim.erp.common.PdfKit;
+import com.mim.erp.common.PictureStore;
 import com.mim.erp.master.Shop;
 import com.mim.erp.master.ShopRepository;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.UUID;
@@ -16,8 +18,10 @@ public class EmployeeController {
 
     private final EmployeeRepository repo;
     private final ShopRepository shops;
+    private final PictureStore pictures;
 
-    public EmployeeController(EmployeeRepository repo, ShopRepository shops) {
+    public EmployeeController(EmployeeRepository repo, ShopRepository shops, PictureStore pictures) {
+        this.pictures = pictures;
         this.repo = repo;
         this.shops = shops;
     }
@@ -30,6 +34,12 @@ public class EmployeeController {
         return repo.findById(id).orElseThrow(() -> new ApiException("Employee not found"));
     }
 
+    @GetMapping("/{id}/photo")
+    public ResponseEntity<byte[]> photo(@PathVariable UUID id) {
+        return pictures.response(PictureStore.Owner.EMPLOYEE, id, "PHOTO");
+    }
+
+    @Transactional
     @PostMapping
     public Employee create(@RequestBody Employee in) {
         if (in.getCode() == null || in.getCode().isBlank())
@@ -37,9 +47,12 @@ public class EmployeeController {
         if (in.getName() == null || in.getName().isBlank())
             throw new ApiException("Employee name is required");
         in.setId(null);
-        return repo.save(in);
+        Employee saved = repo.saveAndFlush(in);
+        pictures.save(PictureStore.Owner.EMPLOYEE, saved.getId(), "PHOTO", in.getPhoto());
+        return saved;
     }
 
+    @Transactional
     @PutMapping("/{id}")
     public Employee update(@PathVariable UUID id, @RequestBody Employee in) {
         Employee e = repo.findById(id).orElseThrow(() -> new ApiException("Employee not found"));
@@ -69,6 +82,8 @@ public class EmployeeController {
         e.setDailyConveyance(in.getDailyConveyance());
         e.setTransport(in.getTransport());
         e.setActive(in.isActive());
+        e.setSalesperson(in.isSalesperson());
+        pictures.save(PictureStore.Owner.EMPLOYEE, id, "PHOTO", in.getPhoto());
         return repo.save(e);
     }
 
@@ -79,7 +94,8 @@ public class EmployeeController {
         String shopName = e.getShopId() == null ? null
             : shops.findById(e.getShopId()).map(Shop::getName).orElse(null);
         boolean bn = PdfKit.isBn(lang);
-        byte[] pdf = EmployeeProfilePdf.render(e, shopName, bn);
+        byte[] pdf = EmployeeProfilePdf.render(e, shopName,
+            pictures.find(PictureStore.Owner.EMPLOYEE, id, "PHOTO"), bn);
         return ResponseEntity.ok()
             .header("Content-Disposition", "inline; filename=\"employee-" + e.getCode() + (bn ? "-bn" : "") + ".pdf\"")
             .body(pdf);

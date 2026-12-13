@@ -1,5 +1,6 @@
 package com.mim.erp.master;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
@@ -17,6 +18,10 @@ public class Customer {
     private String type;            // INDIVIDUAL | PARTY
     private String mobile;
     private String address;
+    private String otherPhones;     // further numbers, comma separated; mobile is the main one
+    private String fax;
+    private String email;
+    private String contactPerson;
     // column is NOT NULL DEFAULT 0 in the DB, same Hibernate-always-sends-explicit-value gotcha as creditDays
     private BigDecimal creditLimit = BigDecimal.ZERO; // PARTY only, root of the hierarchy only — descendants inherit, not stored
     // column is NOT NULL DEFAULT 0 in the DB, but Hibernate always sends an explicit value on
@@ -37,6 +42,10 @@ public class Customer {
     private String deliveryContactPhone;
     private String deliveryNote;
     private String deliveryMapLink;
+
+    /** Papers sent along with the form; stored apart and never returned here (every user can read the customer list). */
+    @Transient @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+    private CustomerPapers papers;
 
     @Column(name = "created_at", insertable = false, updatable = false)
     private java.time.OffsetDateTime createdAt;

@@ -2,6 +2,7 @@ package com.mim.erp.hr;
 
 import com.lowagie.text.Document;
 import com.lowagie.text.Element;
+import com.lowagie.text.Image;
 import com.lowagie.text.PageSize;
 import com.lowagie.text.Rectangle;
 import com.lowagie.text.pdf.PdfPCell;
@@ -9,6 +10,7 @@ import com.lowagie.text.pdf.PdfPTable;
 import com.lowagie.text.pdf.PdfWriter;
 import com.mim.erp.common.ApiException;
 import com.mim.erp.common.PdfKit;
+import com.mim.erp.common.PictureStore;
 
 import java.awt.Color;
 import java.io.ByteArrayOutputStream;
@@ -46,7 +48,7 @@ final class EmployeeProfilePdf {
         doc.add(row);
     }
 
-    static byte[] render(Employee e, String shopName, boolean bn) {
+    static byte[] render(Employee e, String shopName, PictureStore.Picture photo, boolean bn) {
         try {
             Document doc = new Document(PageSize.A4, 56, 56, 46, 46);
             ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -55,6 +57,13 @@ final class EmployeeProfilePdf {
             doc.open();
             PdfKit kit = new PdfKit(bn, doc, writer);
 
+            if (photo != null) {   // passport-size box, top right, clear of the centred titles
+                Image img = Image.getInstance(photo.data());
+                img.scaleToFit(70, 84);
+                img.setAbsolutePosition(doc.right() - img.getScaledWidth(), PageSize.A4.getHeight() - 20 - img.getScaledHeight());
+                img.setBorder(Rectangle.BOX); img.setBorderWidth(0.6f); img.setBorderColor(RULE);
+                doc.add(img);
+            }
             doc.add(kit.title("MIM ENTERPRISE", 15, Color.BLACK, Element.ALIGN_CENTER, 0, 0));
             doc.add(kit.title(kit.l("Employee's Profile of"), 14, Color.BLACK, Element.ALIGN_CENTER, 0, 2));
 

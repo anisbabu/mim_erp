@@ -1,6 +1,7 @@
 package com.mim.erp.master;
 
 import com.mim.erp.common.ApiException;
+import com.mim.erp.common.PictureStore;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -9,7 +10,10 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import java.math.BigDecimal;
 import java.util.Map;
+import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -28,11 +32,15 @@ public class MasterController {
     private final CustomerRepository customers;
     private final JdbcTemplate jdbc;
     private final ProductGroupRepository productGroups;
+    private final CustomerPapersRepository papers;
+    private final PictureStore pictures;
 
     public MasterController(ProductRepository products, WarehouseRepository warehouses,
                             SupplierRepository suppliers, SupplierGroupRepository supplierGroups,
                             ShopRepository shops, CustomerRepository customers, JdbcTemplate jdbc,
-                            ProductGroupRepository productGroups) {
+                            ProductGroupRepository productGroups, CustomerPapersRepository papers,
+                            PictureStore pictures) {
+        this.papers = papers; this.pictures = pictures;
         this.productGroups = productGroups;
         this.jdbc = jdbc;
         this.products = products; this.warehouses = warehouses;
@@ -79,10 +87,49 @@ public class MasterController {
     @CacheEvict(cacheNames = MasterCache.NAME, allEntries = true)
     @PostMapping("/supplier-groups") public SupplierGroup saveSupplierGroup(@RequestBody SupplierGroup g) { g.setName(upper(g.getName())); return supplierGroups.save(g); }
     @CacheEvict(cacheNames = MasterCache.NAME, allEntries = true)
-    @PostMapping("/customers") public Customer  saveCustomer(@RequestBody Customer c) {
+    @Transactional
+    @PostMapping("/customers")
+    public Customer saveCustomer(@RequestBody Customer c, @RequestParam(defaultValue = "false") boolean groupOnly) {
+        c.setId(null);   // create only: sales staff may call this, and must not be able to overwrite a customer
+        if (CustomerPapers.blank(c.getName())) throw new ApiException("Name is required");
+        // a group is only a heading over its customers: no mobile, no papers
+        if (!groupOnly) {
+            if (CustomerPapers.blank(c.getMobile())) throw new ApiException("Mobile is required");
+            if ("PARTY".equals(c.getType()))
+                (c.getPapers() == null ? new CustomerPapers() : c.getPapers()).requireComplete();
+        }
         checkCustomerHierarchy(c);
-        return customers.save(c);
+        Customer saved = customers.saveAndFlush(c);
+        savePapers(saved.getId(), c.getPapers());
+        return saved;
     }
+
+    /** null = the form did not send them: leave what is stored. */
+    private void savePapers(UUID customerId, CustomerPapers p) {
+        if (p == null) return;
+        if (p.getDob() != null && p.getDob().isAfter(LocalDate.now())) throw new ApiException("Date of birth can't be in the future");
+        if (p.getSecurityChequeAmount() != null && p.getSecurityChequeAmount().signum() < 0) throw new ApiException("Cheque amount can't be negative");
+        p.setCustomerId(customerId);
+        papers.save(p);
+        pictures.save(PictureStore.Owner.CUSTOMER, customerId, "PHOTO", p.getCustomerPicture());
+        pictures.save(PictureStore.Owner.CUSTOMER, customerId, "CHEQUE", p.getChequePicture());
+    }
+
+    @GetMapping("/customers/{id}/papers")
+    public CustomerPapers customerPapers(@PathVariable UUID id) {
+        CustomerPapers p = papers.findById(id).orElseGet(CustomerPapers::new);
+        p.setCustomerId(id);
+        p.setHasCustomerPicture(pictures.exists(PictureStore.Owner.CUSTOMER, id, "PHOTO"));
+        p.setHasChequePicture(pictures.exists(PictureStore.Owner.CUSTOMER, id, "CHEQUE"));
+        return p;
+    }
+
+    /** kind = PHOTO | CHEQUE */
+    @GetMapping("/customers/{id}/papers/picture/{kind}")
+    public ResponseEntity<byte[]> customerPicture(@PathVariable UUID id, @PathVariable String kind) {
+        return pictures.response(PictureStore.Owner.CUSTOMER, id, kind);
+    }
+
     @CacheEvict(cacheNames = MasterCache.NAME, allEntries = true)
     @PostMapping("/warehouses") public Warehouse saveWarehouse(@RequestBody Warehouse w) { w.setName(upper(w.getName())); return warehouses.save(w); }
     @CacheEvict(cacheNames = MasterCache.NAME, allEntries = true)
@@ -220,11 +267,13 @@ public class MasterController {
     }
 
     @CacheEvict(cacheNames = MasterCache.NAME, allEntries = true)
+    @Transactional
     @PutMapping("/customers/{id}")
     public Customer updateCustomer(@PathVariable UUID id, @RequestBody Customer in) {
         Customer c = customers.findById(id).orElseThrow(() -> new ApiException("Customer not found"));
         c.setCode(in.getCode()); c.setName(in.getName()); c.setNameBn(keepBn(in.getNameBn(), c.getNameBn())); c.setType(in.getType());
         c.setMobile(in.getMobile()); c.setAddress(in.getAddress());
+        c.setOtherPhones(in.getOtherPhones()); c.setFax(in.getFax()); c.setEmail(in.getEmail()); c.setContactPerson(in.getContactPerson());
         c.setParentId(in.getParentId());
         c.setCreditLimit(in.getCreditLimit()); c.setCreditDays(in.getCreditDays()); c.setSalespersonId(in.getSalespersonId());
         c.setDeliveryAddress(in.getDeliveryAddress());
@@ -234,7 +283,9 @@ public class MasterController {
         c.setDeliveryNote(in.getDeliveryNote());
         c.setDeliveryMapLink(in.getDeliveryMapLink());
         checkCustomerHierarchy(c);
-        return customers.save(c);
+        Customer saved = customers.saveAndFlush(c);
+        savePapers(id, in.getPapers());
+        return saved;
     }
 
     /** Validates/normalises the Group-Sister Concern-Site chain: a customer can't be its own

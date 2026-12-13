@@ -72,6 +72,8 @@ const groups: Group[] = [
     { href: "/accounting/petty-cash", label: "Petty cash", roles: BOOKS, icon: Wallet, hidden: true },
     { href: "/accounting/bank-recon", label: "Bank reconciliation", roles: BOOKS, icon: Scale, hidden: true },
     { heading: "Reports" },
+    { href: "/accounting/sales-register", label: "Sales register", roles: ["ACCOUNTANT", "MANAGER", "ADMIN"], icon: ReceiptText },
+    { href: "/accounting/daily-due", label: "Daily due & collection", roles: ["ACCOUNTANT", "MANAGER", "ADMIN"], icon: CalendarRange },
     { href: "/accounting/party-statement", label: "Party statement", roles: ["ACCOUNTANT", "MANAGER", "ADMIN"], icon: Contact },
     { href: "/reports", label: "Financial reports", roles: ["ACCOUNTANT", "MANAGER", "ADMIN"], icon: BarChart3,
       also: ["/accounting/trial-balance", "/accounting/pnl", "/accounting/balance-sheet"] },

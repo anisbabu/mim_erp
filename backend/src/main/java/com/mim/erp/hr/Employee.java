@@ -1,5 +1,6 @@
 package com.mim.erp.hr;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
@@ -42,6 +43,11 @@ public class Employee {
     private BigDecimal dailyConveyance = BigDecimal.ZERO;   // daily conveyance / tiffin, per day
     private BigDecimal transport = BigDecimal.ZERO;         // transport allowance — Marketing designation only
     private boolean active = true;
+    private boolean salesperson;      // may be picked as a customer's salesperson
+
+    /** Photo sent with the form as a data URL: null = unchanged, "" = remove. Stored in the picture table. */
+    @Transient @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+    private String photo;
 
     /** Convenience: gross = basic + daily conveyance + transport allowance. */
     @Transient

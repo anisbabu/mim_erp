@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Drawer from "@/components/Drawer";
-import { endpoints, type Customer, type Employee } from "@/lib/api";
+import { endpoints, type Customer, type CustomerPapers, type Employee } from "@/lib/api";
+import CustomerPapersFields, { missingPapers } from "@/components/CustomerPapersFields";
 import { useI18n } from "@/lib/i18n";
 import TopMessage from "@/components/TopMessage";
 import SearchSelect, { type Option } from "@/components/SearchSelect";
@@ -24,6 +25,7 @@ export default function QuickCustomer({ open, onClose, existing, onCreated }: {
   const { t, dn, dnBoth } = useI18n();
   const blank = { name: "", nameBn: "", mobile: "", address: "", type: "INDIVIDUAL" as "INDIVIDUAL" | "PARTY", creditLimit: "", creditDays: "", salespersonId: "" };
   const [f, setF] = useState(blank);
+  const [papers, setPapers] = useState<CustomerPapers>({});
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [employees, setEmployees] = useState<Employee[]>([]);
@@ -32,14 +34,17 @@ export default function QuickCustomer({ open, onClose, existing, onCreated }: {
 
   useEffect(() => { endpoints.employees().then(setEmployees).catch(() => {}); }, []);
   const salespersonOpts: Option[] = useMemo(
-    () => employees.filter((e) => e.active).map((e) => ({ value: e.id, label: dn(e), sublabel: e.code, keywords: dnBoth(e) })),
+    () => employees.filter((e) => e.active && e.salesperson).map((e) => ({ value: e.id, label: dn(e), sublabel: e.code, keywords: dnBoth(e) })),
     [employees, dn, dnBoth]);
 
-  function close() { setF(blank); setErr(""); onClose(); }
+  function close() { setF(blank); setPapers({}); setErr(""); onClose(); }
 
   async function save() {
     setErr("");
     if (!f.name.trim()) { setErr(t("Name is required.")); return; }
+    if (!f.mobile.trim()) { setErr(t("Mobile is required.")); return; }
+    const lack = party ? missingPapers(papers) : [];
+    if (lack.length) { setErr(`${t("Required for a credit customer:")} ${lack.map((x) => t(x)).join(", ")}`); return; }
     if (party && !(Number(f.creditLimit) > 0)) { setErr(t("Party customers need a credit limit")); return; }
     setBusy(true);
     try {
@@ -49,6 +54,7 @@ export default function QuickCustomer({ open, onClose, existing, onCreated }: {
         deliveryAddress: f.address.trim() || undefined, type: f.type,
         creditLimit: party ? Number(f.creditLimit) : 0, creditDays: party ? Number(f.creditDays) || 0 : 0,
         salespersonId: party ? (f.salespersonId || undefined) : undefined,
+        papers: party ? papers : undefined,
       };
       const c = await endpoints.saveCustomer(payload);
       onCreated(c);
@@ -67,7 +73,7 @@ export default function QuickCustomer({ open, onClose, existing, onCreated }: {
           <input className="inp" autoFocus value={f.name} onChange={(e) => set({ name: e.target.value })} /></div>
         <div className="field mt-3"><label>{t("Name (Bangla)")}</label>
           <input className="inp" value={f.nameBn} onChange={(e) => set({ nameBn: e.target.value })} /></div>
-        <div className="field mt-3"><label>{t("Mobile")}</label>
+        <div className="field mt-3"><label>{t("Mobile")} <span className="req">*</span></label>
           <input className="inp" value={f.mobile} onChange={(e) => set({ mobile: e.target.value })} /></div>
         <div className="field mt-3"><label>{t("Address")}</label>
           <input className="inp" value={f.address} onChange={(e) => set({ address: e.target.value })} /></div>
@@ -87,6 +93,7 @@ export default function QuickCustomer({ open, onClose, existing, onCreated }: {
               <div className="field"><label>{t("Credit days")}</label>
                 <input className="inp num" type="number" min={0} value={f.creditDays} onChange={(e) => set({ creditDays: e.target.value })} /></div>
             </div>
+            <div className="mt-3"><CustomerPapersFields value={papers} onChange={(p) => setPapers((x) => ({ ...x, ...p }))} required cols="cols-2" /></div>
           </>
         )}
         <TopMessage err={err} />

@@ -1,11 +1,12 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
-import { endpoints, type Customer, type Employee } from "@/lib/api";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { endpoints, type Customer, type CustomerPapers, type Employee } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { EditIcon, TrashIcon } from "@/components/Icons";
 import TopMessage from "@/components/TopMessage";
+import CustomerPapersFields, { missingPapers } from "@/components/CustomerPapersFields";
 import SearchSelect, { type Option } from "@/components/SearchSelect";
-import { ChevronDown, ChevronRight, Truck } from "lucide-react";
+import { ChevronDown, ChevronRight, IdCard, Truck } from "lucide-react";
 
 export default function CustomersPage() {
   const { t, dn, dnBoth } = useI18n();
@@ -16,13 +17,17 @@ export default function CustomersPage() {
   const [q, setQ] = useState("");
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
 
+  const [papers, setPapers] = useState<CustomerPapers | null>({});   // null = not loaded, so a save leaves them alone
+  const [groupOnly, setGroupOnly] = useState(false);
+  const editing = useRef<string | null>(null);   // ignores papers that arrive after another customer was opened
+
   const load = () => endpoints.customers().then(setRows).catch(() => {});
   useEffect(() => { load(); endpoints.employees().then(setEmployees).catch(() => {}); }, []);
-  function reset() { setF({ type: "INDIVIDUAL" }); setEditId(null); }
+  function reset() { setF({ type: "INDIVIDUAL" }); setEditId(null); editing.current = null; setPapers({}); setGroupOnly(false); }
   const isParty = f.type === "PARTY";
   const salespersonOpts: Option[] = useMemo(
-    () => employees.filter((e) => e.active).map((e) => ({ value: e.id, label: dn(e), sublabel: e.code, keywords: dnBoth(e) })),
-    [employees, dn, dnBoth]);
+    () => employees.filter((e) => (e.active && e.salesperson) || e.id === f.salespersonId).map((e) => ({ value: e.id, label: dn(e), sublabel: e.code, keywords: dnBoth(e) })),
+    [employees, f.salespersonId, dn, dnBoth]);
   const byId: Record<string, Customer> = useMemo(() => Object.fromEntries(rows.map((r) => [r.id, r])), [rows]);
   // the topmost ancestor with no parent — where credit limit/salesperson actually live
   function rootOf(c: Partial<Customer>): Customer | null {
@@ -46,6 +51,7 @@ export default function CustomersPage() {
   // otherwise the next save would re-persist them on the backend.
   function setType(t: "INDIVIDUAL" | "PARTY") {
     if (t === "INDIVIDUAL") {
+      setGroupOnly(false);
       const { creditLimit: _cl, creditDays: _cd, salespersonId: _sp, ...rest } = f as Partial<Customer>;
       setF({ ...rest, type: t });
     } else {
@@ -55,13 +61,18 @@ export default function CustomersPage() {
 
   async function save() {
     setMsg(null);
-    if (!f.code || !f.name) { setMsg({ kind: "err", text: "Code and name are required." }); return; }
+    if (!f.code || !f.name) { setMsg({ kind: "err", text: t("Code and name are required.") }); return; }
+    if (!editId && !groupOnly) {   // older customers can still be edited; the form shows what is missing
+      if (!f.mobile?.trim()) { setMsg({ kind: "err", text: t("Mobile is required.") }); return; }
+      const lack = isParty ? missingPapers(papers ?? {}) : [];
+      if (lack.length) { setMsg({ kind: "err", text: `${t("Required for a credit customer:")} ${lack.map((x) => t(x)).join(", ")}` }); return; }
+    }
     if (isParty && !f.parentId && !f.salespersonId) { setMsg({ kind: "err", text: t("Salesperson is required for party customers.") }); return; }
     // Strip credit fields for INDIVIDUAL customers, and for anyone with a parent (inherited, not stored).
-    const payload: Partial<Customer> = { ...f };
+    const payload: Partial<Customer> = { ...f, papers: groupOnly ? undefined : papers ?? undefined };
     if (!isParty || f.parentId) { delete payload.creditLimit; delete payload.creditDays; delete payload.salespersonId; }
     try {
-      if (editId) await endpoints.updateCustomer(editId, payload); else await endpoints.saveCustomer(payload);
+      if (editId) await endpoints.updateCustomer(editId, payload); else await endpoints.saveCustomer(payload, groupOnly);
       setMsg({ kind: "ok", text: t("Saved.") }); reset(); load();
     } catch (e: any) { setMsg({ kind: "err", text: e.message }); }
   }
@@ -70,7 +81,12 @@ export default function CustomersPage() {
     try { await endpoints.deleteCustomer(id); setMsg({ kind: "ok", text: t("Deleted.") }); load(); }
     catch (e: any) { setMsg({ kind: "err", text: e.message }); }
   }
-  function edit(c: Customer) { setF(c); setEditId(c.id); window.scrollTo({ top: 0, behavior: "smooth" }); }
+  function edit(c: Customer) {
+    setF(c); setEditId(c.id); editing.current = c.id; setGroupOnly(false); setPapers(null);
+    endpoints.customerPapers(c.id).then((p) => { if (editing.current === c.id) setPapers(p); })
+      .catch((e) => setMsg({ kind: "err", text: e.message }));
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
 
   // Tree: children by parent id, ordered by code. A customer whose parent is missing shows as a root.
   const childrenOf = useMemo(() => {
@@ -92,7 +108,7 @@ export default function CustomersPage() {
     if (!s) return null;
     const keep = new Set<string>();
     for (const r of rows) {
-      if (![r.code, r.name, r.nameBn, r.mobile].filter(Boolean).some((v) => v!.toLowerCase().includes(s))) continue;
+      if (![r.code, r.name, r.nameBn, r.mobile, r.otherPhones, r.contactPerson, r.email].filter(Boolean).some((v) => v!.toLowerCase().includes(s))) continue;
       let cur: Customer | undefined = r; let guard = 0;
       while (cur && !keep.has(cur.id) && guard++ < 20) { keep.add(cur.id); cur = cur.parentId ? byId[cur.parentId] : undefined; }
     }
@@ -152,9 +168,9 @@ export default function CustomersPage() {
       <h1 className="page-title mb-5">{t("Customers")}</h1>
       <div className="card p-5 mb-6">
         <div className="form-grid cols-3">
-          <div className="field"><label>{t("Code")}</label>
+          <div className="field"><label>{t("Code")} <span className="req">*</span></label>
             <input className="inp" value={f.code ?? ""} onChange={(e) => setF({ ...f, code: e.target.value })} /></div>
-          <div className="field"><label>{t("Name")}</label>
+          <div className="field"><label>{t("Name")} <span className="req">*</span></label>
             <input className="inp" value={f.name ?? ""} onChange={(e) => setF({ ...f, name: e.target.value })} /></div>
           <div className="field"><label>{t("Name (Bangla)")}</label>
             <input className="inp" value={f.nameBn ?? ""} onChange={(e) => setF({ ...f, nameBn: e.target.value })} /></div>
@@ -162,8 +178,18 @@ export default function CustomersPage() {
             <select className="inp" value={f.type} onChange={(e) => setType(e.target.value as "INDIVIDUAL" | "PARTY")}>
               <option value="INDIVIDUAL">{t("Individual (cash)")}</option><option value="PARTY">{t("Party (credit)")}</option>
             </select></div>
-          <div className="field"><label>{t("Mobile")}</label>
+          <div className="field"><label>{t("Mobile")} {!groupOnly && <span className="req">*</span>}</label>
             <input className="inp" value={f.mobile ?? ""} onChange={(e) => setF({ ...f, mobile: e.target.value })} /></div>
+          <div className="field"><label>{t("Other phones")}</label>
+            <input className="inp" maxLength={160} value={f.otherPhones ?? ""} onChange={(e) => setF({ ...f, otherPhones: e.target.value })} /></div>
+          <div className="field"><label>{t("Contact person")}</label>
+            <input className="inp" maxLength={160} value={f.contactPerson ?? ""} onChange={(e) => setF({ ...f, contactPerson: e.target.value })} /></div>
+          <div className="field"><label>{t("Email")}</label>
+            <input className="inp" type="email" maxLength={160} value={f.email ?? ""} onChange={(e) => setF({ ...f, email: e.target.value })} /></div>
+          <div className="field"><label>{t("Fax")}</label>
+            <input className="inp" maxLength={60} value={f.fax ?? ""} onChange={(e) => setF({ ...f, fax: e.target.value })} /></div>
+          <div className="field" style={{ gridColumn: "span 2" }}><label>{t("Address")}</label>
+            <input className="inp" maxLength={255} value={f.address ?? ""} onChange={(e) => setF({ ...f, address: e.target.value })} /></div>
           <div className="field"><label>{t("Parent (Group / Sister Concern)")}</label>
             <SearchSelect options={parentOpts} value={f.parentId ?? ""}
               onChange={(v) => setF({ ...f, parentId: v || undefined })} placeholder={t("None — this is a root")} /></div>
@@ -183,6 +209,21 @@ export default function CustomersPage() {
             </div>
           )}
         </div>
+
+        {!editId && isParty && (
+          <label className="inline-flex items-center gap-2 mt-4 text-[14px]" style={{ cursor: "pointer" }}>
+            <input type="checkbox" style={{ width: 18, height: 18 }} checked={groupOnly} onChange={(e) => setGroupOnly(e.target.checked)} />
+            {t("This is only a group name (no mobile or papers needed)")}</label>)}
+
+        {!groupOnly && <>
+          <div className="section-label tone-info mt-5 mb-3"><IdCard size={16} />{t("Papers and security cheque")}</div>
+          {papers === null ? <p className="muted text-sm">{t("Loading…")}</p> : <>
+            {editId && isParty && !childrenOf[editId] && missingPapers(papers).length > 0 &&
+              <div className="note mb-3">{t("Still missing:")} {missingPapers(papers).map((x) => t(x)).join(", ")}</div>}
+            <CustomerPapersFields key={editId ?? "new"} value={papers} onChange={(p) => setPapers((x) => ({ ...x, ...p }))}
+              required={isParty} customerId={editId} />
+          </>}
+        </>}
 
         <div className="section-label tone-teal mt-5 mb-3"><Truck size={16} />{t("Delivery details (for driver)")}</div>
         <div className="form-grid cols-2">

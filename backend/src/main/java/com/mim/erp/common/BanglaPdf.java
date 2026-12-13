@@ -37,7 +37,7 @@ public final class BanglaPdf {
 
     private static final Font REGULAR = load("/fonts/NotoSansBengali-Regular.ttf");
     private static final Font BOLD    = load("/fonts/NotoSansBengali-Bold.ttf");
-    private static final FontRenderContext FRC = new FontRenderContext(null, true, true);
+    public static final FontRenderContext FRC = new FontRenderContext(null, true, true);
 
     private static Font load(String path) {
         try (var in = BanglaPdf.class.getResourceAsStream(path)) {
@@ -47,6 +47,9 @@ public final class BanglaPdf {
             throw new IllegalStateException("Cannot load Bangla font " + path, e);
         }
     }
+
+    /** The bundled Bengali + Latin font, for callers that draw with Java2D themselves. */
+    public static Font font(boolean bold, float size) { return (bold ? BOLD : REGULAR).deriveFont(size); }
 
     /** True when the text has Bengali characters (anything else prints fine in Helvetica). */
     public static boolean hasBengali(String s) {
@@ -180,50 +183,6 @@ public final class BanglaPdf {
         g2.draw(new Ellipse2D.Float(strokeWidth / 2f, strokeWidth / 2f, w - strokeWidth, h - strokeWidth));
         g2.setColor(textColor);
         layout.draw(g2, (w - textW) / 2f, padY + ascent);
-        g2.dispose();
-
-        try {
-            return Image.getInstance(tpl);
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
-    }
-
-    /** Text on a filled capsule/pill background (e.g. a status chip or a solid title badge), optionally
-     *  rimmed with a thin border of its own colour. */
-    public static Image pill(PdfContentByte cb, String text, boolean bold, float size,
-                             Color textColor, Color bgColor, Color borderColor, float padX, float padY) {
-        return pill(cb, text, bold, size, textColor, bgColor, borderColor, padX, padY, null);
-    }
-
-    /** Same, with a small filled dot (e.g. a gold bullet) preceding the text — a title-badge accent. */
-    public static Image pill(PdfContentByte cb, String text, boolean bold, float size,
-                             Color textColor, Color bgColor, Color borderColor, float padX, float padY, Color dotColor) {
-        Font f = (bold ? BOLD : REGULAR).deriveFont(size);
-        AttributedString as = new AttributedString(text);
-        as.addAttribute(TextAttribute.FONT, f);
-        TextLayout layout = new TextLayout(as.getIterator(), FRC);
-        float textW = layout.getAdvance();
-        float ascent = layout.getAscent(), descent = layout.getDescent();
-        float dotD = dotColor == null ? 0f : size * 0.32f;
-        float dotGap = dotColor == null ? 0f : size * 0.35f;
-
-        float w = textW + dotD + dotGap + 2 * padX, h = ascent + descent + 2 * padY;
-        PdfTemplate tpl = cb.createTemplate(w, h);
-        Graphics2D g2 = tpl.createGraphics(w, h);
-        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        float sw = borderColor == null ? 0f : 1f;
-        java.awt.geom.RoundRectangle2D.Float shape = new java.awt.geom.RoundRectangle2D.Float(
-            sw / 2f, sw / 2f, w - sw, h - sw, h, h);
-        if (bgColor != null) { g2.setColor(bgColor); g2.fill(shape); }
-        if (borderColor != null) { g2.setColor(borderColor); g2.setStroke(new BasicStroke(sw)); g2.draw(shape); }
-        float textX = (w - textW + dotD + dotGap) / 2f;
-        if (dotColor != null) {
-            g2.setColor(dotColor);
-            g2.fill(new java.awt.geom.Ellipse2D.Float(textX - dotGap - dotD, h / 2f - dotD / 2f, dotD, dotD));
-        }
-        g2.setColor(textColor);
-        layout.draw(g2, textX, padY + ascent);
         g2.dispose();
 
         try {

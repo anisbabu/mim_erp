@@ -215,6 +215,255 @@ public class ReportService {
         return out;
     }
 
+    /**
+     * Every customer's (or supplier's) ledger in one line each: opening, debit, credit and closing for the
+     * period, on the same rules as {@link #ledger}. Parties with no balance and no movement are left out.
+     */
+    public Map<String, Object> partySummary(String partyType, LocalDate from, LocalDate to) {
+        if (to.isBefore(from)) throw new ApiException("'To' date is before 'From' date");
+        String pt = "SUPPLIER".equalsIgnoreCase(partyType) ? "SUPPLIER" : "CUSTOMER";
+        FinancialYear fy = years.findAll().stream()
+            .filter(y -> !from.isBefore(y.getStartDate()) && !from.isAfter(y.getEndDate())).findFirst().orElse(null);
+        String base = (fy == null ? LocalDate.of(1900, 1, 1) : fy.getStartDate()).toString();
+        List<Map<String, Object>> raw = jdbc.queryForList("""
+            select a.party_id, coalesce(c.code, s.code, a.code) as code, coalesce(c.name, s.name, a.name) as name,
+                   coalesce(c.name_bn, s.name_bn, a.name_bn) as name_bn,
+                   coalesce(o.amount, 0) + coalesce(m.before, 0) as opening,
+                   coalesce(m.debit, 0) as debit, coalesce(m.credit, 0) as credit
+            from account a
+            left join customer c on a.party_type = 'CUSTOMER' and c.id = a.party_id
+            left join supplier s on a.party_type = 'SUPPLIER' and s.id = a.party_id
+            left join (select account_id, sum(debit - credit) as amount from opening_balance
+                       where financial_year_id = ?::uuid group by account_id) o on o.account_id = a.id
+            left join (select jl.account_id,
+                              sum(case when je.entry_date <  ?::date then jl.debit - jl.credit end) as before,
+                              sum(case when je.entry_date >= ?::date then jl.debit end) as debit,
+                              sum(case when je.entry_date >= ?::date then jl.credit end) as credit
+                       from journal_line jl join journal_entry je on je.id = jl.journal_id
+                       where je.entry_date between ?::date and ?::date
+                       group by jl.account_id) m on m.account_id = a.id
+            where a.party_type = ? and a.party_id is not null
+            order by name, code
+        """, fy == null ? null : fy.getId().toString(), from.toString(), from.toString(), from.toString(), base, to.toString(), pt);
+        List<Map<String, Object>> rows = new ArrayList<>();
+        BigDecimal top = BigDecimal.ZERO, td = BigDecimal.ZERO, tc = BigDecimal.ZERO;
+        for (Map<String, Object> r : raw) {
+            BigDecimal op = bd(r.get("opening")), d = bd(r.get("debit")), c = bd(r.get("credit"));
+            if (op.signum() == 0 && d.signum() == 0 && c.signum() == 0) continue;
+            top = top.add(op); td = td.add(d); tc = tc.add(c);
+            Map<String, Object> o = new LinkedHashMap<>();
+            o.put("partyId", r.get("party_id")); o.put("code", r.get("code"));
+            o.put("name", r.get("name")); o.put("nameBn", r.get("name_bn"));
+            o.put("opening", op); o.put("debit", d); o.put("credit", c); o.put("closing", op.add(d).subtract(c));
+            rows.add(o);
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("partyType", pt);
+        out.put("from", from.toString()); out.put("to", to.toString());
+        out.put("rows", rows);
+        out.put("totals", Map.of("opening", top, "debit", td, "credit", tc, "closing", top.add(td).subtract(tc)));
+        return out;
+    }
+
+    // ------------------------------------------------------------------ daily due and collection
+    /**
+     * One day's customer dues per salesperson: previous due + new due - collection = closing due, plus the
+     * day's sales. A customer belongs to its own salesperson, else to the one of its group; those with
+     * neither share the last row.
+     *   New due     what was sold on credit, less goods returned. Money taken with an order is netted
+     *               against that order, so a cash sale is sales but neither new due nor collection.
+     *   Collection  receipts (less reversed ones), advances on orders, and journal credits.
+     *   Sales       value invoiced incl. VAT and transport, after discount, less returns.
+     */
+    public Map<String, Object> dailyDue(LocalDate day) {
+        FinancialYear fy = years.findAll().stream()
+            .filter(y -> !day.isBefore(y.getStartDate()) && !day.isAfter(y.getEndDate())).findFirst().orElse(null);
+        String d = day.toString(), base = (fy == null ? LocalDate.of(1900, 1, 1) : fy.getStartDate()).toString();
+        List<Map<String, Object>> raw = jdbc.queryForList("""
+            with recursive tree as (
+                select id, salesperson_id as sp from customer where parent_id is null
+                union all
+                select c.id, coalesce(c.salesperson_id, t.sp) from customer c join tree t on c.parent_id = t.id
+            ), entry as (   -- a reversal counts as the kind of entry it undoes
+                select je.id, je.reversal_of is not null as rev, coalesce(o.source_type, je.source_type) as kind,
+                       coalesce(dc.so_id, case when o.id is null then je.source_id else o.source_id end) as doc,
+                       coalesce(so.customer_id, dc.customer_id, sr.customer_id) as customer_id
+                from journal_entry je
+                left join journal_entry o on o.id = je.reversal_of
+                left join sales_order so on so.id = coalesce(o.source_id, je.source_id)
+                left join delivery_challan dc on dc.id = coalesce(o.source_id, je.source_id)
+                left join sales_return sr on sr.id = coalesce(o.source_id, je.source_id)
+                where je.entry_date = ?::date
+            ), net as (
+                select a.party_id, e.kind, e.rev, sum(jl.debit - jl.credit) as n
+                from entry e join journal_line jl on jl.journal_id = e.id
+                join account a on a.id = jl.account_id and a.party_type = 'CUSTOMER'
+                group by a.party_id, e.kind, e.rev,
+                         case when e.kind in ('SALES_DELIVERY','SALES_INVOICE') and not e.rev then e.doc else e.id end,
+                         case when e.kind in ('SALES_DELIVERY','SALES_INVOICE') then 'SALE' else e.kind end
+            ), moved as (
+                select party_id, sum(n) as n,
+                       sum(case when kind = 'RECEIPT' then 0
+                                when kind = 'SALES_RETURN' or (rev and kind in ('SALES_DELIVERY','SALES_INVOICE')) then n
+                                else greatest(n, 0) end) as new_due
+                from net group by party_id
+            ), opening as (
+                select a.party_id, sum(x.n) as n
+                from account a join (
+                    select account_id, debit - credit as n from opening_balance where financial_year_id = ?::uuid
+                    union all
+                    select jl.account_id, jl.debit - jl.credit from journal_line jl join journal_entry je on je.id = jl.journal_id
+                    where je.entry_date >= ?::date and je.entry_date < ?::date) x on x.account_id = a.id
+                where a.party_type = 'CUSTOMER' group by a.party_id
+            ), sold as (
+                select e.customer_id, sum(jl.credit - jl.debit) as n
+                from entry e join journal_line jl on jl.journal_id = e.id join account a on a.id = jl.account_id
+                where e.kind in ('SALES_DELIVERY','SALES_INVOICE','SALES_RETURN') and a.code in ('4000','4010','4400','2100')
+                group by e.customer_id
+            )
+            select e.id as salesperson_id, e.code, e.name,
+                   coalesce(e.name_bn, (select regexp_replace(g.name_bn, '\\s*\\(.*$', '') from customer g
+                                        where g.salesperson_id = e.id and g.name_bn is not null
+                                          and exists (select 1 from customer k where k.parent_id = g.id)
+                                        order by g.code limit 1)) as name_bn,
+                   count(*) as customers,
+                   coalesce(sum(o.n), 0) as opening, coalesce(sum(m.new_due), 0) as new_due,
+                   coalesce(sum(m.new_due - m.n), 0) as collection, coalesce(sum(s.n), 0) as sales
+            from tree t
+            left join employee e on e.id = t.sp
+            left join opening o on o.party_id = t.id
+            left join moved m on m.party_id = t.id
+            left join sold s on s.customer_id = t.id
+            group by e.id, e.code, e.name, e.name_bn
+            order by e.code nulls last
+        """, d, fy == null ? null : fy.getId().toString(), base, d);
+
+        List<Map<String, Object>> rows = new ArrayList<>();
+        BigDecimal op = BigDecimal.ZERO, nd = BigDecimal.ZERO, col = BigDecimal.ZERO, sale = BigDecimal.ZERO;
+        for (Map<String, Object> r : raw) {
+            BigDecimal o = bd(r.get("opening")), n = bd(r.get("new_due")), c = bd(r.get("collection")), s = bd(r.get("sales"));
+            if (o.signum() == 0 && n.signum() == 0 && c.signum() == 0 && s.signum() == 0) continue;
+            op = op.add(o); nd = nd.add(n); col = col.add(c); sale = sale.add(s);
+            Map<String, Object> row = dueRow(o, n, c, s);
+            row.put("salespersonId", r.get("salesperson_id")); row.put("code", r.get("code"));
+            row.put("name", r.get("name")); row.put("nameBn", r.get("name_bn")); row.put("customers", r.get("customers"));
+            rows.add(row);
+        }
+        BigDecimal hardware = bd(jdbc.queryForObject("""
+            select coalesce((select sum(l.qty * l.unit_price - l.discount_amt) from dc_line l
+                             join delivery_challan dc on dc.id = l.dc_id join product p on p.id = l.product_id
+                             where dc.challan_date = ?::date and dc.status <> 'CANCELLED' and p.type = 'HARDWARE' and not p.is_service), 0)
+                 - coalesce((select sum(l.qty * l.unit_price) from sales_return_line l
+                             join sales_return r on r.id = l.return_id join product p on p.id = l.product_id
+                             where r.return_date = ?::date and p.type = 'HARDWARE' and not p.is_service), 0)
+        """, BigDecimal.class, d, d));
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("date", d);
+        out.put("rows", rows);
+        out.put("totals", dueRow(op, nd, col, sale));
+        out.put("hardwareSales", hardware);
+        return out;
+    }
+
+    private static Map<String, Object> dueRow(BigDecimal opening, BigDecimal newDue, BigDecimal collection, BigDecimal sales) {
+        BigDecimal diff = newDue.subtract(collection);
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("opening", opening); m.put("newDue", newDue); m.put("collection", collection);
+        m.put("moreDue", diff.max(BigDecimal.ZERO)); m.put("moreCollection", diff.negate().max(BigDecimal.ZERO));
+        m.put("closing", opening.add(diff)); m.put("sales", sales);
+        return m;
+    }
+
+    // ------------------------------------------------------------------ sales register
+    /**
+     * Every bill of a period with its items, credit and cash apart. Cash = paid when billed (cash or bank).
+     * A bill counts in full on its own date, delivered or not. A challan not yet consolidated has no bill,
+     * but the customer already owes it, so it is listed as a credit sale under its challan number.
+     * @param mode CREDIT or CASH for one part only; anything else gives both
+     */
+    public Map<String, Object> salesRegister(LocalDate from, LocalDate to, String mode) {
+        if (to.isBefore(from)) throw new ApiException("'To' date is before 'From' date");
+        String f = from.toString(), t = to.toString();
+        Map<UUID, Map<String, Object>> bills = new LinkedHashMap<>();
+        for (Map<String, Object> r : jdbc.queryForList("""
+            select d.*, c.code as customer_code, c.name as customer_name, c.name_bn as customer_name_bn
+            from (select o.id, o.so_no as ref, o.order_date as day, o.created_at, o.customer_id, o.payment_mode as mode,
+                         o.transport_and_lifting as transport, o.discount_by,
+                         exists (select 1 from so_line l where l.so_id = o.id and l.qty_pending > 0) as pending
+                  from sales_order o where o.order_date between ?::date and ?::date and o.status not in ('DRAFT','CANCELLED')
+                  union all
+                  select dc.id, dc.dc_no, dc.challan_date, dc.created_at, dc.customer_id, 'CREDIT', 0, dc.discount_by, false
+                  from delivery_challan dc where dc.so_id is null and dc.status <> 'CANCELLED' and dc.challan_date between ?::date and ?::date) d
+            join customer c on c.id = d.customer_id
+            order by d.day, d.created_at, d.ref
+        """, f, t, f, t)) {
+            Map<String, Object> b = new LinkedHashMap<>();
+            b.put("id", r.get("id")); b.put("refNo", r.get("ref")); b.put("date", String.valueOf(r.get("day")));
+            b.put("customerCode", r.get("customer_code")); b.put("customer", r.get("customer_name")); b.put("customerBn", r.get("customer_name_bn"));
+            b.put("mode", r.get("mode")); b.put("pending", r.get("pending")); b.put("discountBy", r.get("discount_by"));
+            b.put("transport", bd(r.get("transport")));
+            b.put("lines", new ArrayList<Map<String, Object>>());
+            bills.put((UUID) r.get("id"), b);
+        }
+        // items sold as one set (group_no) show as that set, as on the customer's bill
+        for (Map<String, Object> r : jdbc.queryForList("""
+            select x.doc, x.group_no, min(x.ord) as ord,
+                   case when x.group_no is null then max(coalesce(p.full_name, p.name)) else max(x.group_name) end as name,
+                   case when x.group_no is null then max(p.name_bn) else max(x.group_name_bn) end as name_bn,
+                   case when x.group_no is null then max(p.unit) else 'SET' end as unit,
+                   case when x.group_no is null then sum(x.qty) else max(x.group_qty) end as qty,
+                   sum(round(x.qty * x.unit_price, 2)) as amount, sum(x.discount_amt) as discount
+            from (select l.so_id as doc, l.id, l.line_no as ord, l.product_id, l.qty, l.unit_price, l.discount_amt, l.group_no, l.group_name, l.group_name_bn, l.group_qty
+                  from so_line l join sales_order o on o.id = l.so_id where o.order_date between ?::date and ?::date
+                  union all
+                  select l.dc_id, l.id, 0, l.product_id, l.qty, l.unit_price, l.discount_amt, l.group_no, l.group_name, l.group_name_bn, l.group_qty
+                  from dc_line l join delivery_challan dc on dc.id = l.dc_id where dc.so_id is null and dc.challan_date between ?::date and ?::date) x
+            join product p on p.id = x.product_id
+            group by x.doc, x.group_no, case when x.group_no is null then x.id end
+            order by ord, name
+        """, f, t, f, t)) {
+            Map<String, Object> b = bills.get((UUID) r.get("doc"));
+            if (b == null) continue;
+            BigDecimal qty = bd(r.get("qty")), amount = bd(r.get("amount"));
+            Map<String, Object> l = new LinkedHashMap<>();
+            l.put("name", r.get("name")); l.put("nameBn", r.get("name_bn")); l.put("unit", r.get("unit"));
+            l.put("qty", qty); l.put("amount", amount); l.put("discount", bd(r.get("discount")));
+            l.put("rate", qty.signum() == 0 ? amount : amount.divide(qty, 2, java.math.RoundingMode.HALF_UP));
+            @SuppressWarnings("unchecked") List<Map<String, Object>> lines = (List<Map<String, Object>>) b.get("lines");
+            lines.add(l);
+        }
+        List<Map<String, Object>> credit = new ArrayList<>(), cash = new ArrayList<>(), all = new ArrayList<>();
+        for (Map<String, Object> b : bills.values()) {
+            @SuppressWarnings("unchecked") List<Map<String, Object>> lines = (List<Map<String, Object>>) b.get("lines");
+            BigDecimal sub = total(lines, "amount"), less = total(lines, "discount");
+            b.put("qty", total(lines, "qty")); b.put("subTotal", sub); b.put("discount", less);
+            b.put("net", sub.add((BigDecimal) b.get("transport")).subtract(less));
+            boolean onCredit = "CREDIT".equals(b.get("mode"));
+            if (onCredit ? "CASH".equalsIgnoreCase(mode) : "CREDIT".equalsIgnoreCase(mode)) continue;
+            (onCredit ? credit : cash).add(b);
+            all.add(b);
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("from", f); out.put("to", t);
+        out.put("credit", registerPart(credit)); out.put("cash", registerPart(cash));
+        Map<String, Object> grand = registerPart(all);
+        grand.remove("bills");
+        out.put("total", grand);
+        return out;
+    }
+
+    private static BigDecimal total(List<Map<String, Object>> rows, String key) {
+        return rows.stream().map(r -> (BigDecimal) r.get(key)).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private static Map<String, Object> registerPart(List<Map<String, Object>> bills) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("count", bills.size());
+        for (String k : List.of("qty", "subTotal", "transport", "discount", "net")) m.put(k, total(bills, k));
+        m.put("bills", bills);
+        return m;
+    }
+
     // ------------------------------------------------------------------ party aging
     /**
      * Receivable (CUSTOMER) / payable (SUPPLIER) aging as of a date, bill-wise: each bill's amount still

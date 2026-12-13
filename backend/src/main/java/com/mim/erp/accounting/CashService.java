@@ -126,7 +126,7 @@ public class CashService {
         Map<String, Object> v = jdbc.queryForList("""
             select p.*, coalesce(c.code, s.code) as party_code, coalesce(c.name, s.name) as party_name,
                    coalesce(c.name_bn, s.name_bn) as party_name_bn, coalesce(c.mobile, s.mobile) as party_mobile,
-                   e.name as salesperson_name, e.mobile as salesperson_mobile,
+                   e.name as salesperson_name, e.name_bn as salesperson_name_bn, e.mobile as salesperson_mobile,
                    ch.cheque_no as cheque_no, ch.bank_name as cheque_bank, ch.branch_name as cheque_branch,
                    je.id as journal_id, je.entry_no, je.created_by,
                    (select a.name from journal_line jl join account a on a.id = jl.account_id
@@ -148,6 +148,7 @@ public class CashService {
         Map<String, Object> saleSp = journal == null ? null : bills.saleSalespersonOf(journal);
         if (saleSp != null && saleSp.get("full_name") != null) {
             v.put("salesperson_name", saleSp.get("full_name"));
+            v.put("salesperson_name_bn", saleSp.get("full_name_bn"));
             v.put("salesperson_mobile", saleSp.get("mobile"));
         }
         Object balance = bills.openItems((String) v.get("party_type"), (UUID) v.get("party_id")).get("balance");

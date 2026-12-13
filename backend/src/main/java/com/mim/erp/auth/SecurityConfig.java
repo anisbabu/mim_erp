@@ -58,6 +58,8 @@ public class SecurityConfig {
                 .requestMatchers("/api/accounting/coa/**", "/api/accounting/financial-year/**",
                                  "/api/accounting/journal/**", "/api/accounting/fixed-assets/**", "/api/accounting/bank-recon/**")
                     .hasAnyRole("ADMIN", "ACCOUNTANT")
+                // NID, TIN, security cheque and their pictures are not for every user
+                .requestMatchers(HttpMethod.GET, "/api/master/customers/*/papers/**").hasAnyRole("ADMIN", "MANAGER", "ACCOUNTANT")
                 // reads available to any authenticated user (master data, stock, account list)
                 .requestMatchers(HttpMethod.GET, "/api/master/**", "/api/inventory/availability",
                         "/api/inventory/available", "/api/inventory/overview",

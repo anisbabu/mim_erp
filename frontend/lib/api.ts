@@ -89,11 +89,20 @@ export type Shop      = {
 export type Customer  = {
   id: string; code: string; name: string; nameBn?: string; type: "INDIVIDUAL" | "PARTY";
   mobile?: string; address?: string; creditLimit?: number; creditDays?: number; salespersonId?: string;
+  otherPhones?: string; fax?: string; email?: string; contactPerson?: string;
   // Group / Sister Concern / Site: null/undefined = this customer is a root (a Group, or standalone).
   // Credit limit/days/salesperson live only on the root; a customer with a parentId inherits them.
   parentId?: string;
   deliveryAddress?: string; deliveryLandmark?: string; deliveryContactName?: string;
   deliveryContactPhone?: string; deliveryNote?: string; deliveryMapLink?: string;
+  papers?: CustomerPapers;   // sent on save only; read them with endpoints.customerPapers
+};
+export type CustomerPapers = {
+  nid?: string; dob?: string; tradeLicense?: string; tin?: string; bin?: string;
+  securityChequeNo?: string; securityChequeBank?: string; securityChequeDate?: string; securityChequeAmount?: number;
+  // data URL = new picture, "" = remove, undefined = unchanged
+  customerPicture?: string; chequePicture?: string;
+  hasCustomerPicture?: boolean; hasChequePicture?: boolean;
 };
 export type Account = { id: string; code: string; name: string; nameBn?: string; type: string };
 
@@ -156,6 +165,8 @@ export type Employee = {
   height?: string; educationalQualification?: string; jobExperience?: string;
   basicSalary: number; dailyConveyance: number; transport: number;
   active: boolean;
+  salesperson?: boolean;   // may be picked as a customer's salesperson
+  photo?: string;          // sent on save only: data URL = new, "" = remove, undefined = unchanged
   grossSalary?: number;
 };
 
@@ -313,6 +324,28 @@ export type GeneralLedger = {
   from: string; to: string; openingBalance: number; rows: GlRow[];
   totalDebit: number; totalCredit: number; closingBalance: number;
 };
+/** One line per customer / supplier; balances are debit-positive. */
+export type RegisterSums = { count: number; qty: number; subTotal: number; transport: number; discount: number; net: number };
+export type RegisterBill = {
+  id: string; refNo: string; date: string; customerCode: string; customer: string; customerBn?: string;
+  mode: "CREDIT" | "CASH" | "BANK"; pending: boolean; discountBy?: string;
+  lines: { name: string; nameBn?: string; unit: string; qty: number; rate: number; amount: number; discount: number }[];
+  qty: number; subTotal: number; transport: number; discount: number; net: number;
+};
+export type RegisterPart = RegisterSums & { bills: RegisterBill[] };
+export type SalesRegister = { from: string; to: string; credit: RegisterPart; cash: RegisterPart; total: RegisterSums };
+export type DailyDueAmounts = {
+  opening: number; newDue: number; collection: number; moreDue: number; moreCollection: number; closing: number; sales: number;
+};
+export type DailyDue = {
+  date: string; hardwareSales: number; totals: DailyDueAmounts;
+  rows: (DailyDueAmounts & { salespersonId?: string | null; code?: string; name?: string; nameBn?: string; customers: number })[];
+};
+export type PartySummary = {
+  partyType: "CUSTOMER" | "SUPPLIER"; from: string; to: string;
+  rows: { partyId: string; code: string; name: string; nameBn?: string; opening: number; debit: number; credit: number; closing: number }[];
+  totals: { opening: number; debit: number; credit: number; closing: number };
+};
 export type AgingRow = {
   accountId: string; code: string; name: string; nameBn?: string;
   current: number; d31_60: number; d61_90: number; over90: number; unapplied: number; total: number;
@@ -376,7 +409,7 @@ function auditQuery(f: AuditFilter): string {
 }
 export type UserView = { id: string; username: string; fullName?: string; fullNameBn?: string; mobile?: string; role: Role; active: boolean; shopIds: string[]; superAdmin?: boolean };
 
-/** Fetch a PDF from the API with the login token. */
+/** Fetch a PDF (or a picture) from the API with the login token. */
 async function pdfBlob(path: string): Promise<Blob> {
   const token = loadToken();
   const res = await fetch(`${BASE}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
@@ -413,7 +446,9 @@ export const endpoints = {
   saveProduct:   (b: Partial<Product>)   => dropProducts(api.post<Product>("/api/master/products", b)),
   saveSupplier:  (b: Partial<Supplier>)  => api.post<Supplier>("/api/master/suppliers", b),
   createSupplierGroup: (b: Partial<SupplierGroup>) => api.post<SupplierGroup>("/api/master/supplier-groups", b),
-  saveCustomer:  (b: Partial<Customer>)  => api.post<Customer>("/api/master/customers", b),
+  saveCustomer:  (b: Partial<Customer>, groupOnly = false) => api.post<Customer>(`/api/master/customers${groupOnly ? "?groupOnly=true" : ""}`, b),
+  customerPapers: (id: string) => api.get<CustomerPapers>(`/api/master/customers/${id}/papers`),
+  customerPicture: (id: string, kind: "PHOTO" | "CHEQUE") => pdfBlob(`/api/master/customers/${id}/papers/picture/${kind}`),
   saveWarehouse: (b: Partial<Warehouse>) => api.post<Warehouse>("/api/master/warehouses", b),
   saveShop:      (b: Partial<Shop>)      => api.post<Shop>("/api/master/shops", b),
   updateProduct:   (id: string, b: Partial<Product>)   => dropProducts(api.put<Product>(`/api/master/products/${id}`, b)),
@@ -594,6 +629,10 @@ export const endpoints = {
                   api.get<EquityStatement>(`/api/accounting/statements/changes-in-equity${yearId ? "?yearId=" + yearId : ""}`),
   generalLedger: (accountId: string, from: string, to: string) =>
                   api.get<GeneralLedger>(`/api/accounting/reports/ledger?accountId=${accountId}&from=${from}&to=${to}`),
+  partySummary: (type: "CUSTOMER" | "SUPPLIER", from: string, to: string) =>
+                  api.get<PartySummary>(`/api/accounting/reports/parties?type=${type}&from=${from}&to=${to}`),
+  salesRegister: (from: string, to: string) => api.get<SalesRegister>(`/api/accounting/reports/sales-register?from=${from}&to=${to}`),
+  dailyDue:     (date: string) => api.get<DailyDue>(`/api/accounting/reports/daily-due?date=${date}`),
   aging:        (type: "CUSTOMER" | "SUPPLIER", asOf: string) =>
                   api.get<AgingReport>(`/api/accounting/reports/aging?type=${type}&asOf=${asOf}`),
   checks:       () => api.get<ChecksReport>("/api/accounting/reports/checks"),
@@ -675,7 +714,7 @@ export const endpoints = {
     return res.blob();
   },
   /** PDF of a non-year report; `query` is the already-encoded query string without lang. */
-  reportPdfQuery: async (path: "reports/ledger" | "reports/aging" | "reports/tax" | "reports/checks", query: string, lang: "en" | "bn"): Promise<Blob> => {
+  reportPdfQuery: async (path: "reports/ledger" | "reports/sales-register" | "reports/daily-due" | "reports/parties" | "reports/aging" | "reports/tax" | "reports/checks", query: string, lang: "en" | "bn"): Promise<Blob> => {
     const token = loadToken();
     const res = await fetch(`${BASE}/api/accounting/${path}/pdf?${query}${query ? "&" : ""}lang=${lang}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -722,6 +761,7 @@ export const endpoints = {
   saveEmployee:   (b: Partial<Employee>) => api.post<Employee>("/api/hr/employees", b),
   updateEmployee: (id: string, b: Partial<Employee>) => api.put<Employee>(`/api/hr/employees/${id}`, b),
   deleteEmployee: (id: string) => api.del(`/api/hr/employees/${id}`),
+  employeePhoto:  (id: string) => pdfBlob(`/api/hr/employees/${id}/photo`),
   employeePdf:    (id: string, lang: "en" | "bn" = "en") => pdfBlob(`/api/hr/employees/${id}/pdf?lang=${lang}`),
 
   // chart of accounts

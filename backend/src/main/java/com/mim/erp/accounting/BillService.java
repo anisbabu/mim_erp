@@ -482,7 +482,7 @@ public class BillService implements ApplicationRunner {
         UUID credit = itemOf(journalId);
         if (credit == null) return null;
         List<Map<String, Object>> r = jdbc.queryForList("""
-            select u.full_name, u.mobile
+            select u.full_name, u.full_name_bn, u.mobile
             from bill_allocation x
             join party_item b on b.id = case when x.credit_id = ? then x.bill_id else x.credit_id end
             left join sales_order so on b.source_type in ('SALES_DELIVERY', 'SALES_INVOICE') and so.id = b.source_id

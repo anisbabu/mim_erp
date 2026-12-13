@@ -6,14 +6,15 @@ import SearchSelect, { type Option } from "@/components/SearchSelect";
 import { ReportTitle, Toolbar, savePdf } from "@/components/reports/ReportKit";
 import Drawer from "@/components/Drawer";
 import { useAuth } from "@/lib/auth";
-import { endpoints, fmtDate, type Customer, type Supplier, type GeneralLedger, type PartyOpenItems, type PartyItem } from "@/lib/api";
+import { endpoints, fmtDate, type Customer, type Supplier, type GeneralLedger, type PartyOpenItems, type PartyItem, type PartySummary } from "@/lib/api";
 import { fmtDrCr, fmtMoney, today } from "@/lib/fmt";
 import { useI18n } from "@/lib/i18n";
 import TopMessage from "@/components/TopMessage";
 
 type PT = "CUSTOMER" | "SUPPLIER";
 
-/** Customer / supplier statement: running ledger with voucher references, plus open bills and advances. */
+/** Customer / supplier statement: running ledger with voucher references, plus open bills and advances.
+ *  With nobody picked it lists all customers (or suppliers), one line each. */
 export default function PartyStatementPage() {
   const { t, dn, dnBoth, lang } = useI18n();
   const [type, setType] = useState<PT>("CUSTOMER");
@@ -25,6 +26,7 @@ export default function PartyStatementPage() {
   const [accountId, setAccountId] = useState<string | null>(null);
   const [gl, setGl] = useState<GeneralLedger | null>(null);
   const [items, setItems] = useState<PartyOpenItems | null>(null);
+  const [all, setAll] = useState<PartySummary | null>(null);
   const [err, setErr] = useState("");
   const { user } = useAuth();
   const canMatch = user?.role === "ACCOUNTANT" || user?.role === "ADMIN";
@@ -41,8 +43,9 @@ export default function PartyStatementPage() {
   }, []);
 
   const opts: Option[] = useMemo(
-    () => (type === "CUSTOMER" ? customers : suppliers).map((x: any) => ({ value: x.id, label: dn(x), sublabel: x.code, keywords: dnBoth(x) })),
-    [type, customers, suppliers, dn, dnBoth]);
+    () => [{ value: "", label: type === "CUSTOMER" ? t("All Customers") : t("All Suppliers") },
+      ...(type === "CUSTOMER" ? customers : suppliers).map((x: any) => ({ value: x.id, label: dn(x), sublabel: x.code, keywords: dnBoth(x) }))],
+    [type, customers, suppliers, dn, dnBoth, t]);
 
   useEffect(() => {
     setGl(null); setItems(null); setAccountId(null); setErr("");
@@ -50,6 +53,16 @@ export default function PartyStatementPage() {
     endpoints.partyLedger(type, partyId).then((r) => setAccountId(r.accountId ?? "")).catch((e) => setErr(e.message));
     endpoints.partyOpenItems(type, partyId).then(setItems).catch(() => {});
   }, [type, partyId]);
+
+  // nobody picked: every party of this type, one line each
+  useEffect(() => {
+    setAll(null);
+    if (partyId || !from || !to) return;
+    let stale = false;
+    setErr("");
+    endpoints.partySummary(type, from, to).then((r) => { if (!stale) setAll(r); }).catch((e) => { if (!stale) setErr(e.message); });
+    return () => { stale = true; };
+  }, [type, partyId, from, to]);
 
   useEffect(() => {
     if (!accountId || !from || !to) return;
@@ -99,7 +112,9 @@ export default function PartyStatementPage() {
         subtitle={t("Customer or supplier account: every voucher with its reference, running balance and open bills.")} />
 
       <Toolbar onPdf={gl && accountId ? () => savePdf(() => endpoints.reportPdfQuery("reports/ledger", `accountId=${accountId}&from=${from}&to=${to}`, lang),
-        `statement-${gl.account.code}${lang === "bn" ? "-bn" : ""}.pdf`, setErr) : undefined}>
+        `statement-${gl.account.code}${lang === "bn" ? "-bn" : ""}.pdf`, setErr)
+        : all ? () => savePdf(() => endpoints.reportPdfQuery("reports/parties", `type=${type}&from=${from}&to=${to}`, lang),
+          `statement-all-${type.toLowerCase()}s${lang === "bn" ? "-bn" : ""}.pdf`, setErr) : undefined}>
         <div className="field"><label>{t("Party type")}</label>
           <div className="flex gap-1">
             <button className={type === "CUSTOMER" ? "btn" : "btn-ghost"} onClick={() => { setType("CUSTOMER"); setPartyId(""); }}>{t("Customer")}</button>
@@ -113,7 +128,46 @@ export default function PartyStatementPage() {
           <DateInput className="inp" value={to} onChange={(e) => setTo(e.target.value)} /></div>
       </Toolbar>
       <TopMessage err={err} />
-      {!partyId && <p className="muted text-sm">{t("Pick a customer or supplier to see their statement.")}</p>}
+      {!partyId && all && (
+        <div className="report-sheet mb-6">
+          <ReportTitle name={`${t("Party statement")}: ${type === "CUSTOMER" ? t("All Customers") : t("All Suppliers")}`}
+            period={`${fmtDate(all.from)} – ${fmtDate(all.to)}`} sub={t("Amounts in BDT")} />
+          <p className="muted text-[12px] mb-2 no-print">{t("Click a row to open that party's full statement.")}</p>
+          <div className="table-wrap">
+            <table className="rpt" style={{ minWidth: 820 }}>
+              <colgroup><col style={{ width: 120 }} /><col /><col style={{ width: 150 }} />
+                <col style={{ width: 130 }} /><col style={{ width: 130 }} /><col style={{ width: 150 }} /></colgroup>
+              <thead><tr>
+                <th className="l">{t("Code")}</th><th className="l">{type === "CUSTOMER" ? t("Customer") : t("Supplier")}</th>
+                <th className="n">{t("Opening balance")}</th><th className="n">{t("Debit")}</th>
+                <th className="n">{t("Credit")}</th><th className="n">{t("Closing balance")}</th>
+              </tr></thead>
+              <tbody>
+                {all.rows.map((r) => {
+                  const label = lang === "bn" && r.nameBn ? r.nameBn : r.name;
+                  return (
+                    <tr key={r.code} style={{ cursor: "pointer" }} onClick={() => setPartyId(r.partyId)}>
+                      <td className="l font-mono text-[12px]">{r.code}</td>
+                      <td className="l" title={label}>
+                        <button type="button" className="text-brand" onClick={() => setPartyId(r.partyId)}>{label}</button></td>
+                      <td className="n">{fmtDrCr(r.opening)}</td>
+                      <td className="n">{fmtMoney(r.debit)}</td><td className="n">{fmtMoney(r.credit)}</td>
+                      <td className="n">{fmtDrCr(r.closing)}</td>
+                    </tr>
+                  );
+                })}
+                {all.rows.length === 0 && <tr><td colSpan={6} className="l muted">{t("No transactions in this period.")}</td></tr>}
+              </tbody>
+              <tfoot><tr>
+                <td colSpan={2} className="l">{t("Total")} ({all.rows.length})</td>
+                <td className="n">{fmtDrCr(all.totals.opening)}</td>
+                <td className="n">{fmtMoney(all.totals.debit)}</td><td className="n">{fmtMoney(all.totals.credit)}</td>
+                <td className="n">{fmtDrCr(all.totals.closing)}</td>
+              </tr></tfoot>
+            </table>
+          </div>
+        </div>
+      )}
       {partyId && accountId === "" && <p className="muted text-sm">{t("Nothing has been posted to this party yet.")}</p>}
 
       {gl && (

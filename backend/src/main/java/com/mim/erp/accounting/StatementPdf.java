@@ -69,8 +69,9 @@ final class StatementPdf {
 
     private static final class Ctx {
         final Document doc; final PdfWriter writer; final PdfKit kit; final ByteArrayOutputStream out = new ByteArrayOutputStream();
-        Ctx(Rectangle page, boolean bn) throws Exception {
-            doc = new Document(page, 40, 40, 40, 46);
+        Ctx(Rectangle page, boolean bn) throws Exception { this(page, bn, 40); }
+        Ctx(Rectangle page, boolean bn, float side) throws Exception {
+            doc = new Document(page, side, side, 40, 46);
             writer = PdfWriter.getInstance(doc, out);
             writer.setPageEvent(new Footer());
             doc.open();
@@ -81,6 +82,10 @@ final class StatementPdf {
 
     /** "Page n" and the print date at the bottom of every page. */
     private static final class Footer extends PdfPageEventHelper {
+        /** Taken once, so every page of a document shows the same time. */
+        private final String printed = "ARMR TECH printed " + java.time.LocalDateTime.now(java.time.ZoneId.of("Asia/Dhaka"))
+            .format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy 'on' hh:mm a", java.util.Locale.ENGLISH));
+
         @Override public void onEndPage(PdfWriter w, Document d) {
             try {
                 BaseFont f = BaseFont.createFont(BaseFont.HELVETICA, BaseFont.WINANSI, false);
@@ -88,7 +93,7 @@ final class StatementPdf {
                 cb.beginText();
                 cb.setFontAndSize(f, 8);
                 cb.setColorFill(Color.GRAY);
-                cb.showTextAligned(Element.ALIGN_LEFT, "MIM Enterprise - printed " + LocalDate.now().format(D), d.left(), 24, 0);
+                cb.showTextAligned(Element.ALIGN_LEFT, printed, d.left(), 24, 0);
                 cb.showTextAligned(Element.ALIGN_RIGHT, "Page " + w.getPageNumber(), d.right(), 24, 0);
                 cb.endText();
             } catch (Exception ignored) { }
@@ -320,6 +325,226 @@ final class StatementPdf {
         BigDecimal credit = gl.get("totalCredit") instanceof BigDecimal b ? b : new BigDecimal(String.valueOf(gl.get("totalCredit")));
         boolean settled = closing.abs().compareTo(new BigDecimal("0.005")) < 0 && (debit.signum() > 0 || credit.signum() > 0);
         return settled ? "0.00  " + (bn ? "সম্পূর্ণ পরিশোধিত" : "Fully paid") : drCr(gl.get("closingBalance"));
+    }
+
+    // ------------------------------------------------------------------ all customers / all suppliers, one line each
+    @SuppressWarnings("unchecked")
+    static byte[] parties(Map<String, Object> rep, boolean bn) {
+        try {
+            boolean cust = "CUSTOMER".equals(rep.get("partyType"));
+            Ctx x = new Ctx(com.lowagie.text.PageSize.A4, bn);
+            PdfKit k = x.kit;
+            header(x, (bn ? "পার্টি স্টেটমেন্ট: " : "Party statement: ")
+                    + (cust ? (bn ? "সকল গ্রাহক" : "All Customers") : (bn ? "সকল সরবরাহকারী" : "All Suppliers")),
+                date(rep.get("from")) + " – " + date(rep.get("to")), bn ? "অঙ্ক বাংলাদেশি টাকায়" : "Amounts in BDT");
+            float[] ratio = {1.3f, 3.6f, 1.9f, 1.6f, 1.6f, 1.9f};
+            float[] w = k.cols(ratio);
+            PdfPTable t = new PdfPTable(ratio);
+            t.setWidthPercentage(100);
+            t.setHeaderRows(1);
+            String[] heads = bn
+                ? new String[]{"কোড", cust ? "গ্রাহক" : "সরবরাহকারী", "প্রারম্ভিক জের", "ডেবিট", "ক্রেডিট", "সমাপনী জের"}
+                : new String[]{"Code", cust ? "Customer" : "Supplier", "Opening", "Debit", "Credit", "Closing"};
+            for (int i = 0; i < 6; i++) t.addCell(head(k, heads[i], i < 2 ? Element.ALIGN_LEFT : Element.ALIGN_RIGHT, w[i]));
+            for (Map<String, Object> r : (List<Map<String, Object>>) rep.get("rows")) {
+                t.addCell(cell(k, String.valueOf(r.get("code")), false, Element.ALIGN_LEFT, w[0], 0, 0, 0, 0.4f));
+                t.addCell(cell(k, pick(bn, r.get("name"), r.get("nameBn")), false, Element.ALIGN_LEFT, w[1], 0, 0, 0, 0.4f));
+                t.addCell(cell(k, drCr(r.get("opening")), false, Element.ALIGN_RIGHT, w[2], 0, 0, 0, 0.4f));
+                t.addCell(cell(k, money(r.get("debit")), false, Element.ALIGN_RIGHT, w[3], 0, 0, 0, 0.4f));
+                t.addCell(cell(k, money(r.get("credit")), false, Element.ALIGN_RIGHT, w[4], 0, 0, 0, 0.4f));
+                t.addCell(cell(k, drCr(r.get("closing")), true, Element.ALIGN_RIGHT, w[5], 0, 0, 0, 0.4f));
+            }
+            Map<String, Object> tot = (Map<String, Object>) rep.get("totals");
+            PdfPCell lab = cell(k, bn ? "মোট" : "Total", true, Element.ALIGN_LEFT, w[0] + w[1], 0, 0.8f, 2f, 0);
+            lab.setColspan(2);
+            t.addCell(lab);
+            t.addCell(cell(k, drCr(tot.get("opening")), true, Element.ALIGN_RIGHT, w[2], 0, 0.8f, 2f, 0));
+            t.addCell(cell(k, money(tot.get("debit")), true, Element.ALIGN_RIGHT, w[3], 0, 0.8f, 2f, 0));
+            t.addCell(cell(k, money(tot.get("credit")), true, Element.ALIGN_RIGHT, w[4], 0, 0.8f, 2f, 0));
+            t.addCell(cell(k, drCr(tot.get("closing")), true, Element.ALIGN_RIGHT, w[5], 0, 0.8f, 2f, 0));
+            x.doc.add(t);
+            return x.close();
+        } catch (Exception e) {
+            throw new ApiException("Could not create the PDF: " + e.getMessage());
+        }
+    }
+
+    // ------------------------------------------------------------------ daily due and collection
+    private static final Color YELLOW = new Color(255, 255, 0);
+    private static final String[] DUE_COLS = {"opening", "newDue", "collection", "moreDue", "moreCollection", "closing", "sales"};
+
+    private static String bnDigits(String s) {
+        StringBuilder b = new StringBuilder();
+        for (char c : s.toCharArray()) b.append(c >= '0' && c <= '9' ? (char) (c - '0' + '\u09E6') : c);
+        return b.toString();
+    }
+
+    /** Like the office's own sheet: 1,234,567.00, and a dash for an empty "more due" / "more collected". */
+    private static String plain(Object o, boolean dash) {
+        BigDecimal v = new BigDecimal(o.toString());
+        return v.signum() == 0 && dash ? "-" : String.format(Locale.ENGLISH, "%,.2f", v);
+    }
+
+    private static PdfPCell box(PdfKit k, String text, boolean bold, int align, float w, boolean yellow) {
+        PdfPCell c = k.cell(text, bold, 8.5f, Color.BLACK, align, w, 3.5f);
+        c.setBorder(Rectangle.BOX); c.setBorderWidth(0.7f); c.setBorderColor(Color.BLACK);
+        if (!com.mim.erp.common.BanglaPdf.hasBengali(text)) { c.setPaddingTop(2); c.setPaddingBottom(5.5f); }   // level with the Bangla names
+        if (yellow) c.setBackgroundColor(YELLOW);
+        return c;
+    }
+
+    @SuppressWarnings("unchecked")
+    static byte[] dailyDue(Map<String, Object> rep, boolean bn) {
+        try {
+            Ctx x = new Ctx(com.lowagie.text.PageSize.A4, bn, 20);
+            PdfKit k = x.kit;
+            String day = LocalDate.parse(rep.get("date").toString()).format(DateTimeFormatter.ofPattern("dd.MM.yyyy"));
+            x.doc.add(k.para("MIM ENTERPRISE", true, false, 14, Color.BLACK, Element.ALIGN_CENTER, 0, 3));
+            x.doc.add(k.para(bn ? "নতুন বাকি ও আদায়ের হিসাব - " + bnDigits(day) : "New due and collection - " + day,
+                true, false, 11, Color.BLACK, Element.ALIGN_CENTER, 0, 8));
+            x.doc.add(k.para(" ", false, false, 4, Color.BLACK, Element.ALIGN_CENTER, 0, 2));
+
+            float[] ratio = {0.55f, 1.75f, 1.4f, 1.2f, 1.2f, 1.2f, 1.2f, 1.4f, 1.25f};
+            float[] w = k.cols(ratio);
+            PdfPTable t = new PdfPTable(ratio);
+            t.setWidthPercentage(100);
+            t.setHeaderRows(1);
+            String[] heads = bn
+                ? new String[]{"ক্রম", "নাম", "সাবেক বাকি", "নতুন বাকি", "আদায়", "বেশি বাকি", "বেশি আদায়", "সমাপনী বাকি", "বিক্রয়"}
+                : new String[]{"No.", "Name", "Previous due", "New due", "Collection", "More due", "More collected", "Closing due", "Sales"};
+            for (int i = 0; i < 9; i++)
+                t.addCell(box(k, heads[i], true, Element.ALIGN_CENTER, w[i], i == 3 || i == 4 || i == 7));
+            int no = 0;
+            for (Map<String, Object> r : (List<Map<String, Object>>) rep.get("rows")) {
+                boolean none = r.get("salespersonId") == null;
+                String serial = String.valueOf(++no);
+                t.addCell(box(k, bn ? bnDigits(serial) : serial, false, Element.ALIGN_CENTER, w[0], none));
+                t.addCell(box(k, none ? (bn ? "অন্যান্য" : "Others") : pick(bn, r.get("name"), r.get("nameBn")), false, Element.ALIGN_LEFT, w[1], none));
+                for (int i = 0; i < 7; i++)
+                    t.addCell(box(k, plain(r.get(DUE_COLS[i]), i == 3 || i == 4), false, Element.ALIGN_RIGHT, w[i + 2], none));
+            }
+            Map<String, Object> tot = (Map<String, Object>) rep.get("totals");
+            PdfPCell lab = box(k, bn ? "সর্বমোট:" : "Total:", true, Element.ALIGN_RIGHT, w[0] + w[1], false);
+            lab.setColspan(2);
+            t.addCell(lab);
+            for (int i = 0; i < 7; i++) t.addCell(box(k, plain(tot.get(DUE_COLS[i]), false), true, Element.ALIGN_RIGHT, w[i + 2], true));
+            PdfPCell gap = box(k, "", false, Element.ALIGN_LEFT, w[0], false);
+            gap.setColspan(6); gap.setBorder(Rectangle.NO_BORDER);
+            t.addCell(gap);
+            PdfPCell hw = box(k, bn ? "***হার্ডওয়্যার বিক্রয়:" : "***Hardware sales:", true, Element.ALIGN_RIGHT, w[6] + w[7], true);
+            hw.setColspan(2);
+            t.addCell(hw);
+            t.addCell(box(k, plain(rep.get("hardwareSales"), false), true, Element.ALIGN_RIGHT, w[8], true));
+            x.doc.add(t);
+            return x.close();
+        } catch (Exception e) {
+            throw new ApiException("Could not create the PDF: " + e.getMessage());
+        }
+    }
+
+    // ------------------------------------------------------------------ sales register
+    private static final Color REG_HEAD = new Color(0xE4, 0xFB, 0xCB);
+    private static final Color CREDIT_BAND = new Color(0xFD, 0xE9, 0xD0), CASH_BAND = new Color(0xD8, 0xF0, 0xDC);
+
+    private static PdfPCell reg(PdfKit k, String text, boolean bold, int align, float w, int span, Color fill, float line) {
+        PdfPCell c = k.cell(text, bold, 8, Color.BLACK, align, w, 2.6f);
+        if (!com.mim.erp.common.BanglaPdf.hasBengali(text)) { c.setPaddingTop(1.5f); c.setPaddingBottom(4f); }
+        c.setColspan(span);
+        c.setBorder(Rectangle.BOTTOM); c.setBorderWidthBottom(line); c.setBorderColorBottom(line > 0.5f ? Color.BLACK : new Color(215, 215, 215));
+        if (fill != null) c.setBackgroundColor(fill);
+        return c;
+    }
+
+    /** Bill by bill with items, like the old software's Sales Register, but credit and cash sales in their own parts. */
+    @SuppressWarnings("unchecked")
+    static byte[] salesRegister(Map<String, Object> rep, String mode, boolean bn) {
+        try {
+            Ctx x = new Ctx(com.lowagie.text.PageSize.A4, bn, 24);
+            PdfKit k = x.kit;
+            int L = Element.ALIGN_LEFT, R = Element.ALIGN_RIGHT;
+            String from = date(rep.get("from")), to = date(rep.get("to"));
+            header(x, bn ? "বিক্রয় রেজিস্টার" : "Sales Register", from.equals(to) ? from : from + (bn ? " থেকে " : " to ") + to,
+                bn ? "অঙ্ক বাংলাদেশি টাকায়" : "Amounts in BDT");
+            float[] ratio = {1.15f, 1.95f, 3.95f, 1.2f, 0.75f, 1.3f, 1.3f, 1.6f};
+            float[] w = k.cols(ratio);
+            PdfPTable t = new PdfPTable(ratio);
+            t.setWidthPercentage(100);
+            t.setHeaderRows(1);
+            String[] heads = bn
+                ? new String[]{"তারিখ", "বিল নং", "বিবরণ", "পরিমাণ", "একক", "দর", "যোগ / বাদ", "মোট টাকা"}
+                : new String[]{"Date", "Ref. No", "Particulars", "Qty", "Unit", "Rate", "Add / Less", "Total Amount"};
+            for (int i = 0; i < 8; i++) t.addCell(reg(k, heads[i], true, i < 3 || i == 4 ? L : R, w[i], 1, REG_HEAD, 1f));
+
+            float left3 = w[0] + w[1] + w[2], mid = w[3] + w[4] + w[5];
+            for (String part : List.of("credit", "cash")) {
+                boolean credit = "credit".equals(part);
+                if (credit ? "CASH".equalsIgnoreCase(mode) : "CREDIT".equalsIgnoreCase(mode)) continue;
+                Color band = credit ? CREDIT_BAND : CASH_BAND;
+                Map<String, Object> p = (Map<String, Object>) rep.get(part);
+                String title = credit ? (bn ? "বাকি বিক্রয়" : "Credit sales") : (bn ? "নগদ বিক্রয়" : "Cash sales");
+                String count = String.valueOf(p.get("count"));
+                t.addCell(reg(k, title + " (" + (bn ? bnDigits(count) + "টি বিল" : count + ("1".equals(count) ? " bill" : " bills")) + ")", true, L, k.pageWidth(), 8, band, 0.8f));
+                List<Map<String, Object>> bills = (List<Map<String, Object>>) p.get("bills");
+                if (bills.isEmpty()) t.addCell(reg(k, bn ? "কোনো বিক্রয় নেই" : "No sales", false, L, k.pageWidth(), 8, null, 0.4f));
+                for (Map<String, Object> b : bills) {
+                    String who = pick(bn, b.get("customer"), b.get("customerBn"));
+                    if ("BANK".equals(b.get("mode"))) who += bn ? " - ব্যাংক" : " - Bank";
+                    t.addCell(reg(k, date(b.get("date")), false, L, w[0], 1, null, 0.4f));
+                    t.addCell(reg(k, String.valueOf(b.get("refNo")), true, L, w[1], 1, null, 0.4f));
+                    t.addCell(reg(k, who, true, L, k.pageWidth() - w[0] - w[1], 6, null, 0.4f));
+                    for (Map<String, Object> l : (List<Map<String, Object>>) b.get("lines")) {
+                        t.addCell(reg(k, "", false, L, w[0] + w[1], 2, null, 0.4f));
+                        t.addCell(reg(k, pick(bn, l.get("name"), l.get("nameBn")), false, L, w[2], 1, null, 0.4f));
+                        t.addCell(reg(k, plain(l.get("qty"), false), false, R, w[3], 1, null, 0.4f));
+                        t.addCell(reg(k, k.qty(BigDecimal.ONE, String.valueOf(l.get("unit"))).substring(1).trim(), false, L, w[4], 1, null, 0.4f));
+                        t.addCell(reg(k, plain(l.get("rate"), false), false, R, w[5], 1, null, 0.4f));
+                        t.addCell(reg(k, "", false, R, w[6], 1, null, 0.4f));
+                        t.addCell(reg(k, plain(l.get("amount"), false), false, R, w[7], 1, null, 0.4f));
+                    }
+                    BigDecimal add = (BigDecimal) b.get("transport"), less = (BigDecimal) b.get("discount");
+                    boolean extra = add.signum() != 0 || less.signum() != 0;
+                    regTotal(t, k, w, bn ? "উপমোট:" : "Sub Total:", b.get("qty"), b.get("subTotal"), null, extra ? 0.4f : 0.8f);
+                    if (add.signum() != 0) regExtra(t, k, w, bn ? "যোগ: পরিবহন ও উঠানো-নামানো" : "Add: Transport & Lifting", add);
+                    if (less.signum() != 0) {
+                        String by = b.get("discountBy") == null || b.get("discountBy").toString().isBlank() ? "" : " (" + b.get("discountBy") + ")";
+                        regExtra(t, k, w, (bn ? "বাদ: ডিসকাউন্ট" : "Less: Discount") + by, less.negate());
+                    }
+                    if (extra) regTotal(t, k, w, bn ? "নিট মোট:" : "Net Total:", null, b.get("net"), null, 0.8f);
+                }
+                regSummary(t, k, w, title, p, band, bn);
+            }
+            if (!"CREDIT".equalsIgnoreCase(mode) && !"CASH".equalsIgnoreCase(mode))
+                regSummary(t, k, w, bn ? "সর্বমোট বিক্রয়" : "All sales", (Map<String, Object>) rep.get("total"), REG_HEAD, bn);
+            x.doc.add(t);
+            return x.close();
+        } catch (Exception e) {
+            throw new ApiException("Could not create the PDF: " + e.getMessage());
+        }
+    }
+
+    private static void regTotal(PdfPTable t, PdfKit k, float[] w, String label, Object qty, Object amount, Color fill, float line) {
+        t.addCell(reg(k, label, true, Element.ALIGN_LEFT, w[0] + w[1] + w[2], 3, fill, line));
+        t.addCell(reg(k, qty == null ? "" : plain(qty, false), true, Element.ALIGN_RIGHT, w[3], 1, fill, line));
+        t.addCell(reg(k, "", false, Element.ALIGN_RIGHT, w[4] + w[5] + w[6], 3, fill, line));
+        t.addCell(reg(k, plain(amount, false), true, Element.ALIGN_RIGHT, w[7], 1, fill, line));
+    }
+
+    private static void regExtra(PdfPTable t, PdfKit k, float[] w, String label, BigDecimal amount) {
+        t.addCell(reg(k, "", false, Element.ALIGN_LEFT, w[0] + w[1], 2, null, 0.4f));
+        t.addCell(reg(k, label, false, Element.ALIGN_LEFT, w[2] + w[3] + w[4] + w[5], 4, null, 0.4f));
+        t.addCell(reg(k, plain(amount, false), false, Element.ALIGN_RIGHT, w[6], 1, null, 0.4f));
+        t.addCell(reg(k, "", false, Element.ALIGN_RIGHT, w[7], 1, null, 0.4f));
+    }
+
+    /** Totals of one part: goods, transport added, discount taken off, net. */
+    private static void regSummary(PdfPTable t, PdfKit k, float[] w, String title, Map<String, Object> p, Color fill, boolean bn) {
+        BigDecimal add = (BigDecimal) p.get("transport"), less = (BigDecimal) p.get("discount");
+        if (add.signum() != 0 || less.signum() != 0) {
+            regTotal(t, k, w, title + (bn ? " - পণ্যের মূল্য" : " - goods"), p.get("qty"), p.get("subTotal"), fill, 0.4f);
+            regTotal(t, k, w, bn ? "মোট যোগ:" : "Total Add:", null, add, fill, 0.4f);
+            regTotal(t, k, w, bn ? "মোট বাদ:" : "Total Less:", null, less.negate(), fill, 0.4f);
+            regTotal(t, k, w, title + (bn ? " - নিট মোট" : " - net total"), null, p.get("net"), fill, 1.2f);
+        } else regTotal(t, k, w, title + (bn ? " - নিট মোট" : " - net total"), p.get("qty"), p.get("net"), fill, 1.2f);
     }
 
     // ------------------------------------------------------------------ receivables / payables aging (landscape)

@@ -71,6 +71,48 @@ public class ReportController {
         return reports.ledger(UUID.fromString(accountId), date(from, p.start()), date(to, LocalDate.now().isBefore(p.end()) ? LocalDate.now() : p.end()));
     }
 
+    /** All customers or all suppliers, one line each. */
+    @GetMapping("/reports/parties")
+    public Map<String, Object> parties(@RequestParam(defaultValue = "CUSTOMER") String type, @RequestParam(required = false) String from,
+                                       @RequestParam(required = false) String to) {
+        ReportService.Period p = reports.period(null);
+        return reports.partySummary(type, date(from, p.start()), date(to, LocalDate.now().isBefore(p.end()) ? LocalDate.now() : p.end()));
+    }
+
+    @GetMapping(value = "/reports/parties/pdf", produces = "application/pdf")
+    public ResponseEntity<byte[]> partiesPdf(@RequestParam(defaultValue = "CUSTOMER") String type, @RequestParam(required = false) String from,
+                                             @RequestParam(required = false) String to, @RequestParam(defaultValue = "en") String lang) {
+        boolean bn = com.mim.erp.common.PdfKit.isBn(lang);
+        return pdfResponse(StatementPdf.parties(parties(type, from, to), bn), "statement-" + type.toLowerCase() + (bn ? "-bn" : ""));
+    }
+
+    /** One day: previous due, new due, collection, closing due and sales per salesperson. */
+    @GetMapping("/reports/daily-due")
+    public Map<String, Object> dailyDue(@RequestParam(required = false) String date) {
+        return reports.dailyDue(date(date, LocalDate.now()));
+    }
+
+    @GetMapping(value = "/reports/daily-due/pdf", produces = "application/pdf")
+    public ResponseEntity<byte[]> dailyDuePdf(@RequestParam(required = false) String date, @RequestParam(defaultValue = "en") String lang) {
+        boolean bn = com.mim.erp.common.PdfKit.isBn(lang);
+        return pdfResponse(StatementPdf.dailyDue(dailyDue(date), bn), "daily-due" + (bn ? "-bn" : ""));
+    }
+
+    /** All bills of a period with their items; credit and cash sales apart. mode = CREDIT | CASH for one part only. */
+    @GetMapping("/reports/sales-register")
+    public Map<String, Object> salesRegister(@RequestParam(required = false) String from, @RequestParam(required = false) String to,
+                                             @RequestParam(required = false) String mode) {
+        LocalDate f = date(from, LocalDate.now());
+        return reports.salesRegister(f, date(to, f), mode);
+    }
+
+    @GetMapping(value = "/reports/sales-register/pdf", produces = "application/pdf")
+    public ResponseEntity<byte[]> salesRegisterPdf(@RequestParam(required = false) String from, @RequestParam(required = false) String to,
+                                                   @RequestParam(required = false) String mode, @RequestParam(defaultValue = "en") String lang) {
+        boolean bn = com.mim.erp.common.PdfKit.isBn(lang);
+        return pdfResponse(StatementPdf.salesRegister(salesRegister(from, to, mode), mode, bn), "sales-register" + (bn ? "-bn" : ""));
+    }
+
     @GetMapping("/reports/aging")
     public Map<String, Object> aging(@RequestParam(defaultValue = "CUSTOMER") String type, @RequestParam(required = false) String asOf) {
         return reports.aging(type, date(asOf, LocalDate.now()));

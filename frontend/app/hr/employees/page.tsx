@@ -1,16 +1,17 @@
 "use client";
 import DateInput from "@/components/DateInput";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { endpoints, type Employee, type Shop } from "@/lib/api";
 import { useI18n, DICT } from "@/lib/i18n";
 import { EditIcon, TrashIcon } from "@/components/Icons";
 import SearchSelect, { type Option } from "@/components/SearchSelect";
 import TopMessage from "@/components/TopMessage";
+import PictureField from "@/components/PictureField";
 import { Wallet, IdCard, FileText } from "lucide-react";
 
 const EMPTY: Partial<Employee> = {
-  basicSalary: 0, dailyConveyance: 0, transport: 0, active: true,
+  basicSalary: 0, dailyConveyance: 0, transport: 0, active: true, salesperson: false,
 };
 
 const DESIGNATIONS = [
@@ -32,7 +33,7 @@ export default function EmployeesPage() {
   const [f, setF] = useState<Partial<Employee>>({ ...EMPTY });
   const [editId, setEditId] = useState<string | null>(null);
   const [q, setQ] = useState("");
-  const [status, setStatus] = useState<"ALL" | "ACTIVE" | "INACTIVE">("ALL");
+  const [status, setStatus] = useState<"ALL" | "ACTIVE" | "INACTIVE" | "SALES">("ALL");
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
 
   const load = () => endpoints.employees().then(setRows).catch(() => {});
@@ -45,6 +46,7 @@ export default function EmployeesPage() {
   const designationOpts: Option[] = useMemo(
     () => DESIGNATIONS.map((d) => ({ value: d, label: t(d), keywords: `${DICT[d]?.en ?? d} ${DICT[d]?.bn ?? ""}` })), [t]);
 
+  const loadPhoto = useCallback(() => endpoints.employeePhoto(editId!), [editId]);
   const num = (v: any) => Number(v) || 0;
   const isMarketing = (f.designation ?? "").trim().toLowerCase().startsWith("marketing officer");
   const gross = num(f.basicSalary) + num(f.dailyConveyance) + (isMarketing ? num(f.transport) : 0);
@@ -78,6 +80,7 @@ export default function EmployeesPage() {
     const s = q.trim().toLowerCase();
     const byStatus = status === "ALL"
       ? [...rows].sort((a, b) => Number(a.active === b.active ? 0 : a.active ? -1 : 1))
+      : status === "SALES" ? rows.filter((r) => r.active && r.salesperson)
       : rows.filter((r) => r.active === (status === "ACTIVE"));
     if (!s) return byStatus;
     return byStatus.filter((r) => [r.code, r.name, r.nameBn, r.designation, r.mobile]
@@ -129,6 +132,12 @@ export default function EmployeesPage() {
             <select className="inp" value={f.active === false ? "INACTIVE" : "ACTIVE"} onChange={(e) => setF({ ...f, active: e.target.value === "ACTIVE" })}>
               <option value="ACTIVE">{t("Active")}</option><option value="INACTIVE">{t("Inactive")}</option>
             </select></div>
+          <div className="field"><label>{t("Salesperson")}</label>
+            <label style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 36, cursor: "pointer", color: "var(--text)", fontWeight: 400, fontSize: 14 }}>
+              <input type="checkbox" style={{ width: 18, height: 18 }} checked={!!f.salesperson} onChange={(e) => setF({ ...f, salesperson: e.target.checked })} />
+              {t("This employee is a salesperson")}</label></div>
+          <PictureField key={editId ?? "new"} label={t("Employee picture")} value={f.photo} onChange={(v) => setF((x) => ({ ...x, photo: v }))}
+            load={editId ? loadPhoto : undefined} />
           {f.active === false && (
             <div className="field"><label>{t("Exit date")}</label>
               <DateInput className="inp" value={f.exitDate ?? ""} onChange={(e) => setF({ ...f, exitDate: e.target.value })} /></div>
@@ -181,7 +190,8 @@ export default function EmployeesPage() {
       <div className="mb-3 flex items-center gap-3 flex-wrap">
         <input className="inp" style={{ maxWidth: 320 }} placeholder={t("Search…")} value={q} onChange={(e) => setQ(e.target.value)} />
         {([["ALL", t("All"), rows.length, "tone-all"], ["ACTIVE", t("Active"), activeCount, "tone-ok"],
-           ["INACTIVE", t("Inactive"), rows.length - activeCount, "tone-bad"]] as const).map(([k, label, n, tone]) => (
+           ["INACTIVE", t("Inactive"), rows.length - activeCount, "tone-bad"],
+           ["SALES", t("Salesperson"), rows.filter((r) => r.active && r.salesperson).length, "tone-all"]] as const).map(([k, label, n, tone]) => (
           <button key={k} type="button" className={`filter-btn ${tone}${status === k ? " on" : ""}`} onClick={() => setStatus(k)}>
             {label} <span className="n">{n}</span>
           </button>
@@ -198,7 +208,7 @@ export default function EmployeesPage() {
             {filtered.map((e) => (
               <tr key={e.id}>
                 <td className="font-mono text-[13px]">{e.code}</td>
-                <td>{dn(e)}</td>
+                <td>{dn(e)}{e.salesperson && <span className="chip ml-2">{t("Salesperson")}</span>}</td>
                 <td>{e.designation ? dn({ name: e.designation, nameBn: e.designationBn }) : "—"}</td>
                 <td>{shopName(e.shopId)}</td>
                 <td className="text-xs">{e.mobile ?? "—"}</td>
