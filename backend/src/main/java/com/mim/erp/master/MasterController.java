@@ -69,12 +69,17 @@ public class MasterController {
     @CacheEvict(cacheNames = MasterCache.NAME, allEntries = true)
     @PostMapping("/suppliers")
     public Supplier saveSupplier(@RequestBody Supplier s) {
+        checkCreditAmount(s);
         if (s.getCode() == null || s.getCode().isBlank()) s.setCode(nextSupplierCode());
         s.setName(upper(s.getName()));
         return suppliers.save(s);
     }
 
     private static final Pattern SUPPLIER_CODE = Pattern.compile("^SUP-(\\d+)$");
+    private static void checkCreditAmount(Supplier s) {
+        if (s.getCreditAmount() != null && s.getCreditAmount().signum() < 0) throw new ApiException("Credit amount can't be negative");
+    }
+
     private String nextSupplierCode() {
         int max = 0;
         for (Supplier s : suppliers.findAll()) {
@@ -255,6 +260,8 @@ public class MasterController {
         s.setAddress(in.getAddress()); s.setGroupId(in.getGroupId());
         if (in.getCreditDays() < 0) throw new ApiException("Credit days can't be negative");
         s.setCreditDays(in.getCreditDays());
+        checkCreditAmount(in);
+        s.setCreditAmount(in.getCreditAmount());
         return suppliers.save(s);
     }
 

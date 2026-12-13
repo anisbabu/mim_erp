@@ -6,7 +6,7 @@ import { endpoints, type Supplier, type SupplierGroup } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import TopMessage from "@/components/TopMessage";
 
-const blank = { groupId: undefined as string | undefined, code: "", name: "", nameBn: "", mobile: "", mobile2: "", mobile3: "", creditDays: 0, address: "" };
+const blank = { groupId: undefined as string | undefined, code: "", name: "", nameBn: "", mobile: "", mobile2: "", mobile3: "", creditDays: 0, creditAmount: "", address: "" };
 
 /** Right-hand drawer to add a supplier without leaving the current screen. */
 export default function QuickSupplier({ open, onClose, onCreated }: {
@@ -36,7 +36,7 @@ export default function QuickSupplier({ open, onClose, onCreated }: {
         groupId: f.groupId, code: f.code.trim() || undefined,
         name: f.name.trim(), nameBn: f.nameBn.trim() || undefined,
         mobile: f.mobile.trim() || undefined, mobile2: f.mobile2.trim() || undefined, mobile3: f.mobile3.trim() || undefined,
-        creditDays: f.creditDays, address: f.address.trim() || undefined,
+        creditDays: f.creditDays, creditAmount: f.creditAmount === "" ? null : Number(f.creditAmount), address: f.address.trim() || undefined,
       };
       const s = await endpoints.saveSupplier(payload);
       onCreated(s);
@@ -71,6 +71,8 @@ export default function QuickSupplier({ open, onClose, onCreated }: {
         <div className="field mt-3"><label>{t("Credit days")}</label>
           <input className="inp num" type="number" min={0} value={f.creditDays}
             onChange={(e) => set({ creditDays: Math.max(0, Math.floor(Number(e.target.value) || 0)) })} /></div>
+        <div className="field mt-3"><label>{t("Credit amount")}</label>
+          <input className="inp num" type="number" min={0} step="0.01" value={f.creditAmount} onChange={(e) => set({ creditAmount: e.target.value })} /></div>
         <div className="field mt-3"><label>{t("Address")}</label>
           <input className="inp" value={f.address} onChange={(e) => set({ address: e.target.value })} /></div>
         <TopMessage err={err} />

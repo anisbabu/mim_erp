@@ -134,6 +134,9 @@ export default function SuppliersPage() {
           <div className="field"><label>{t("Credit days")}</label>
             <input className="inp num" type="number" min={0} value={f.creditDays ?? 0}
               onChange={(e) => setF({ ...f, creditDays: Math.max(0, Math.floor(Number(e.target.value) || 0)) })} /></div>
+          <div className="field"><label>{t("Credit amount")}</label>
+            <input className="inp num" type="number" min={0} step="0.01" value={f.creditAmount ?? ""}
+              onChange={(e) => setF({ ...f, creditAmount: e.target.value === "" ? null : Math.max(0, Number(e.target.value) || 0) })} /></div>
           <div className="field"><label>{t("Address")}</label>
             <input className="inp" value={f.address ?? ""} onChange={(e) => setF({ ...f, address: e.target.value })} /></div>
         </div>
@@ -141,12 +144,13 @@ export default function SuppliersPage() {
       </div>
       <div className="card table-wrap mb-6">
         <table className="tbl">
-          <thead><tr><th>{t("Code")}</th><th>{t("Group")}</th><th>{t("Name")}</th><th>{t("Name (Bangla)")}</th><th>{t("Mobile")}</th><th className="text-right">{t("Actions")}</th></tr></thead>
+          <thead><tr><th>{t("Code")}</th><th>{t("Group")}</th><th>{t("Name")}</th><th>{t("Name (Bangla)")}</th><th>{t("Mobile")}</th><th className="text-right">{t("Credit amount")}</th><th className="text-right">{t("Actions")}</th></tr></thead>
           <tbody>
             {paged.map((s) => (
               <tr key={s.id}>
                 <td className="font-mono text-[13px]">{s.code}</td>
                 <td>{groupName(s.groupId)}</td><td>{s.name}</td><td className="muted">{s.nameBn ?? "—"}</td><td className="whitespace-nowrap">{[s.mobile, s.mobile2, s.mobile3].filter(Boolean).join(", ") || "—"}</td>
+                <td className="num">{s.creditAmount == null ? "—" : Number(s.creditAmount).toLocaleString("en-US", { minimumFractionDigits: 2 })}</td>
                 <td className="text-right whitespace-nowrap">
                   <button className="btn-icon btn-icon-edit mr-1" title="Edit" onClick={() => edit(s)}><EditIcon /></button>
                   <button className="btn-icon btn-icon-del" title="Delete" onClick={() => remove(s.id)}><TrashIcon /></button>

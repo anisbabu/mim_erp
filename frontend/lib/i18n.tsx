@@ -911,6 +911,7 @@ export const DICT: Record<string, { en: string; bn: string }> = {
   "Price band": { en: "Price band", bn: "মূল্যসীমা" },
   "Unit": { en: "Unit", bn: "একক" },
   "Credit limit": { en: "Credit limit", bn: "ক্রেডিট সীমা" },
+  "Credit amount": { en: "Credit amount", bn: "ক্রেডিট পরিমাণ" },
   "Credit days": { en: "Credit days", bn: "ক্রেডিট দিন" },
   "Individual (cash)": { en: "Individual (cash)", bn: "ব্যক্তি (নগদ)" },
   "Party (credit)": { en: "Party (credit)", bn: "পার্টি (বাকি)" },
