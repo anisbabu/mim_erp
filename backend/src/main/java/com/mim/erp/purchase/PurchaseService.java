@@ -152,6 +152,12 @@ public class PurchaseService {
             // different SKU (colour/substitute) received at the PO line's price
             UUID receivedProductId = rl.receivedProductId() != null
                 ? rl.receivedProductId() : poLine.getProductId();
+            if (!receivedProductId.equals(poLine.getProductId())) {
+                var sub = products.findById(receivedProductId).orElseThrow(() -> new ApiException("Product not found"));
+                if (!po.getSupplierId().equals(sub.getSupplierId()))
+                    throw new ApiException("\"" + (sub.getFullName() != null ? sub.getFullName() : sub.getName())
+                        + "\" is not a product of this order's supplier");
+            }
 
             // grn line
             GrnLine gl = new GrnLine();

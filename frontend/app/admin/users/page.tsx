@@ -11,6 +11,7 @@ export default function UsersPage() {
   const { t, dn } = useI18n();
   const roleLabel = (r: string) => t(r[0] + r.slice(1).toLowerCase());
   const [users, setUsers] = useState<UserView[]>([]);
+  const [q, setQ] = useState("");
   const [shops, setShops] = useState<Shop[]>([]);
 
   // create form
@@ -135,6 +136,15 @@ export default function UsersPage() {
   }
 
   const shopName = (id: string) => { const s = shops.find((x) => x.id === id); return s ? dn(s) : id; };
+
+  // every typed word must be found somewhere in the row: name, username, mobile, role, shop or status
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = users.filter((u) => {
+    const text = [u.username, u.fullName, u.fullNameBn, u.mobile, u.mobile?.replace(/\D/g, ""), u.role, roleLabel(u.role),
+      u.active ? t("active") : t("disabled"), ...(u.shopIds.length ? u.shopIds.map(shopName) : [t("company-wide")])]
+      .filter(Boolean).join(" ").toLowerCase();
+    return words.every((w) => text.includes(w));
+  });
 
   return (
     <div>
@@ -286,12 +296,17 @@ export default function UsersPage() {
       )}
 
       {/* user list */}
+      <div className="mb-3 flex items-center gap-3">
+        <input className="inp" type="search" name="user-list-search" autoComplete="off" style={{ maxWidth: 320 }}
+          placeholder={t("Search…")} aria-label={t("Search…")} value={q} onChange={(e) => setQ(e.target.value)} />
+        <span className="chip">{words.length ? `${shown.length} / ${users.length}` : users.length}</span>
+      </div>
       <div className="border border-line rounded-xl bg-white overflow-hidden">
         <div className="table-wrap">
         <table className="tbl">
           <thead><tr><th>{t("Username")}</th><th>{t("Name")}</th><th>{t("Mobile")}</th><th>{t("Role")}</th><th>{t("Shops")}</th><th>{t("Status")}</th><th></th></tr></thead>
           <tbody>
-            {users.map((u) => (
+            {shown.map((u) => (
               <tr key={u.id} className={editUser?.id === u.id ? "bg-teal-50" : ""}>
                 <td className="font-mono text-[13px]">{u.username}</td>
                 <td>{u.fullName ?? "—"}</td>
@@ -312,6 +327,7 @@ export default function UsersPage() {
                 </td>
               </tr>
             ))}
+            {words.length > 0 && shown.length === 0 && <tr><td colSpan={7} className="muted text-sm">{t("No matches")}</td></tr>}
           </tbody>
         </table>
         </div>

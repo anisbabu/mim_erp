@@ -174,7 +174,7 @@ export type PoLineView = {
   poLineId: string; productId: string; productName: string;
   qtyOrdered: number; qtyBalance: number; unitPrice: number; freeProduct: boolean;
 };
-export type PoView = { poId: string; poNo: string; status: string; lines: PoLineView[] };
+export type PoView = { poId: string; poNo: string; supplierId: string; status: string; lines: PoLineView[] };
 export type PoDetails = {
   poId: string; poNo: string;
   supplierId?: string; supplierName: string;
@@ -681,9 +681,9 @@ export const endpoints = {
   discountBySalesperson: (from: string, to: string) =>
                   api.get<DiscountBySalesperson>(`/api/accounting/reports/discount-by-salesperson?from=${from}&to=${to}`),
   reclassifySales: () => api.post<{ transport: number; discount: number; documents: unknown[] }>("/api/accounting/reclassify-sales", {}),
-  voucherPdf:   async (id: string, lang: "en" | "bn" = "en", anis = false): Promise<Blob> => {
+  voucherPdf:   async (id: string, lang: "en" | "bn" = "en"): Promise<Blob> => {
     const token = loadToken();
-    const res = await fetch(`${BASE}/api/accounting/payments/${id}/pdf?lang=${lang}${anis ? "&anis=true" : ""}`, {
+    const res = await fetch(`${BASE}/api/accounting/payments/${id}/pdf?lang=${lang}&anis=true`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
     if (!res.ok) throw new Error("Failed to generate the voucher");

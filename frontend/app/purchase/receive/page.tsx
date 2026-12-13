@@ -43,12 +43,14 @@ export default function ReceivePage() {
   }, []);
 
   const supplierById = useMemo(() => Object.fromEntries(suppliers.map((s) => [s.id, s])), [suppliers]);
-  const productOpts: Option[] = useMemo(
-    () => products.map((p) => ({
+  // only the PO supplier's own products can arrive on its PO (plus whatever was ordered)
+  const productOpts: Option[] = useMemo(() => {
+    const ordered = new Set(po?.lines.map((l) => l.productId));
+    return products.filter((p) => po && (p.supplierId === po.supplierId || ordered.has(p.id))).map((p) => ({
       value: p.id, label: p.fullName || (dn(p) + (p.thicknessMm ? ` (${p.thicknessMm}mm)` : "")), sublabel: p.sku,
       keywords: productKeywords(p, p.supplierId ? supplierById[p.supplierId] : undefined),
-    })),
-    [products, dn, supplierById]);
+    }));
+  }, [products, po, dn, supplierById]);
 
   function seed(v: PoView) {
     const sq: Record<string, string> = {}, sp: Record<string, string> = {}, sr: Record<string, boolean> = {}, pr: Record<string, string> = {};
