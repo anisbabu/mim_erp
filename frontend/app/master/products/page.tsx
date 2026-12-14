@@ -145,7 +145,7 @@ export default function ProductsPage() {
         className={`switch-box ${isDamage ? "is-on" : ""}`}
         onClick={() => setF((prev) => ({ ...prev, damage: !prev.damage }))}>
         <span className="switch-track"><span className="switch-knob" /></span>
-        {isDamage ? t("Yes") : t("No")}
+        <span className="switch-text">{isDamage ? t("Yes") : t("No")}</span>
       </button></div>
   );
 

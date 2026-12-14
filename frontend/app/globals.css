@@ -182,6 +182,7 @@ html.dark {
   .switch-box:focus-visible { outline: 2px solid var(--action); outline-offset: 1px; }
   .switch-track { @apply relative inline-block shrink-0 w-9 h-5 rounded-full transition-colors; background: var(--muted); }
   .switch-knob { @apply absolute left-0.5 top-0.5 w-4 h-4 rounded-full bg-white transition-transform; }
+  .switch-text { @apply flex-1 text-center; padding-right: 46px; }  /* 46px = track + gap, so the word sits in the middle of the box */
   .switch-box.is-on { background: var(--st-bounced-bg); color: var(--st-bounced-fg); border-bottom-color: var(--role-danger); }
   .switch-box.is-on .switch-track { background: var(--role-danger); }
   .switch-box.is-on .switch-knob { transform: translateX(16px); }
