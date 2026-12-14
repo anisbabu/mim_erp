@@ -9,6 +9,7 @@ import Drawer from "@/components/Drawer";
 import PageHeader from "@/components/PageHeader";
 import SearchSelect, { type Option } from "@/components/SearchSelect";
 import TopMessage from "@/components/TopMessage";
+import { followBanglaName } from "@/lib/banglaName";
 
 type Nature = AccountGroup["nature"];
 const NATURES: Nature[] = ["ASSET", "LIABILITY", "EQUITY", "INCOME", "EXPENSE"];
@@ -356,8 +357,8 @@ export default function ChartOfAccountsPage() {
         <input className="inp" value={gf.code} disabled={drawer?.kind === "group" && !!drawer.id}
           onChange={(e) => setGf({ ...gf, code: e.target.value })} />{fieldErr("code")}</div>
       <div className="field"><label>{t("Name")} <span className="req">*</span></label>
-        <input className="inp" value={gf.name} onChange={(e) => setGf({ ...gf, name: e.target.value })} />{fieldErr("name")}</div>
-      <div className="field"><label>{t("Name (Bangla)")}</label>
+        <input className="inp" value={gf.name} onChange={(e) => setGf({ ...gf, name: e.target.value, nameBn: followBanglaName(gf, e.target.value) ?? "" })} />{fieldErr("name")}</div>
+      <div className="field"><label>{t("Name (Bangla)")} ({t("auto")})</label>
         <input className="inp" value={gf.nameBn} onChange={(e) => setGf({ ...gf, nameBn: e.target.value })} /></div>
       <div className="field"><label>{t("Description")}</label>
         <textarea className="inp" rows={2} value={gf.description} onChange={(e) => setGf({ ...gf, description: e.target.value })} /></div>
@@ -381,8 +382,8 @@ export default function ChartOfAccountsPage() {
         <input className="inp" value={lf.code} disabled={drawer?.kind === "ledger" && !!drawer.id}
           onChange={(e) => { codeTouched.current = true; setLf({ ...lf, code: e.target.value }); }} />{fieldErr("code")}</div>
       <div className="field"><label>{t("Name")} <span className="req">*</span></label>
-        <input className="inp" value={lf.name} onChange={(e) => setLf({ ...lf, name: e.target.value })} />{fieldErr("name")}</div>
-      <div className="field"><label>{t("Name (Bangla)")}</label>
+        <input className="inp" value={lf.name} onChange={(e) => setLf({ ...lf, name: e.target.value, nameBn: followBanglaName(lf, e.target.value) ?? "" })} />{fieldErr("name")}</div>
+      <div className="field"><label>{t("Name (Bangla)")} ({t("auto")})</label>
         <input className="inp" value={lf.nameBn} onChange={(e) => setLf({ ...lf, nameBn: e.target.value })} /></div>
       <div className="field"><label>{t("Description")}</label>
         <textarea className="inp" rows={2} value={lf.description} onChange={(e) => setLf({ ...lf, description: e.target.value })} /></div>

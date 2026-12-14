@@ -4,6 +4,7 @@ import { endpoints, type Warehouse } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { EditIcon, TrashIcon } from "@/components/Icons";
 import TopMessage from "@/components/TopMessage";
+import { followBanglaName } from "@/lib/banglaName";
 
 export default function WarehousesPage() {
   const { t, dn } = useI18n();
@@ -47,8 +48,8 @@ export default function WarehousesPage() {
           <div className="field"><label>{t("Code")}</label>
             <input autoFocus className="inp" value={f.code ?? ""} onChange={(e) => setF({ ...f, code: e.target.value })} /></div>
           <div className="field"><label>{t("Name")}</label>
-            <input className="inp" value={f.name ?? ""} onChange={(e) => setF({ ...f, name: e.target.value.toUpperCase() })} /></div>
-          <div className="field" style={{ gridColumn: "span 2" }}><label>{t("Name (Bangla)")}</label>
+            <input className="inp" value={f.name ?? ""} onChange={(e) => setF((prev) => ({ ...prev, name: e.target.value.toUpperCase(), nameBn: followBanglaName(prev, e.target.value) }))} /></div>
+          <div className="field" style={{ gridColumn: "span 2" }}><label>{t("Name (Bangla)")} ({t("auto")})</label>
             <input className="inp" value={f.nameBn ?? ""} onChange={(e) => setF({ ...f, nameBn: e.target.value })} /></div>
           <div className="field" style={{ gridColumn: "span 2" }}><label>Branch</label>
             <input className="inp" value={f.branch ?? ""} onChange={(e) => setF({ ...f, branch: e.target.value })} /></div>

@@ -228,6 +228,7 @@ public class MasterController {
         p.setSupplierId(in.getSupplierId()); p.setCategory(in.getCategory()); p.setColor(in.getColor());
         p.setProductGroupId(in.getProductGroupId());
         p.setSupplierTag(in.getSupplierTag());
+        p.setManufacturer(in.getManufacturer());
         p.setSide(in.getSide());
         p.setEdgingSize(in.getEdgingSize());
         p.setFullName(in.getFullName());

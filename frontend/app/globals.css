@@ -66,6 +66,9 @@
 html[lang="bn"] { font-size: 112%; }
 html[lang="bn"] body,
 html[lang="bn"] body * { font-weight: 700; }
+/* Bangla words run together with Latin spacing: no squeeze, wider gaps (form controls don't inherit word-spacing) */
+html[lang="bn"] body { letter-spacing: 0; }
+html[lang="bn"] body, html[lang="bn"] body :is(input, textarea, select, button) { word-spacing: 0.16em; }
 
 html.dark {
   --st-pending-bg:     #0c4a6e;  --st-pending-fg:  #bae6fd;
@@ -184,7 +187,9 @@ html.dark {
   .switch-knob { @apply absolute left-0.5 top-0.5 w-4 h-4 rounded-full bg-white transition-transform; }
   .switch-text { @apply flex-1 text-center; padding-right: 46px; }  /* 46px = track + gap, so the word sits in the middle of the box */
   .switch-box.is-on { background: var(--st-bounced-bg); color: var(--st-bounced-fg); border-bottom-color: var(--role-danger); }
+  .switch-box.is-good.is-on { background: var(--st-cashed-bg); color: var(--st-cashed-fg); border-bottom-color: var(--role-save); }
   .switch-box.is-on .switch-track { background: var(--role-danger); }
+  .switch-box.is-good.is-on .switch-track { background: var(--role-save); }
   .switch-box.is-on .switch-knob { transform: translateX(16px); }
   textarea.inp { @apply h-auto min-h-[64px] py-1.5 leading-relaxed; border: 1px solid var(--input-border); border-radius: 3px; }
   .inp:disabled, .inp[readonly] {

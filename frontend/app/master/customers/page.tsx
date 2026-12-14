@@ -8,6 +8,7 @@ import TopMessage from "@/components/TopMessage";
 import CustomerPapersFields, { missingPapers } from "@/components/CustomerPapersFields";
 import SearchSelect, { type Option } from "@/components/SearchSelect";
 import { ChevronDown, ChevronRight, IdCard, Truck } from "lucide-react";
+import { followBanglaName } from "@/lib/banglaName";
 
 export default function CustomersPage() {
   const { t, dn, dnBoth } = useI18n();
@@ -172,8 +173,8 @@ export default function CustomersPage() {
           <div className="field"><label>{t("Code")} <span className="req">*</span></label>
             <input autoFocus className="inp" value={f.code ?? ""} onChange={(e) => setF({ ...f, code: e.target.value })} /></div>
           <div className="field"><label>{t("Name")} <span className="req">*</span></label>
-            <input className="inp" value={f.name ?? ""} onChange={(e) => setF({ ...f, name: e.target.value })} /></div>
-          <div className="field"><label>{t("Name (Bangla)")}</label>
+            <input className="inp" value={f.name ?? ""} onChange={(e) => setF((prev) => ({ ...prev, name: e.target.value, nameBn: followBanglaName(prev, e.target.value) }))} /></div>
+          <div className="field"><label>{t("Name (Bangla)")} ({t("auto")})</label>
             <input className="inp" value={f.nameBn ?? ""} onChange={(e) => setF({ ...f, nameBn: e.target.value })} /></div>
           <div className="field"><label>{t("Type")}</label>
             <Select className="inp" value={f.type} onChange={(e) => setType(e.target.value as "INDIVIDUAL" | "PARTY")}>

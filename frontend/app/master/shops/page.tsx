@@ -5,6 +5,7 @@ import { endpoints, type Shop } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { EditIcon, TrashIcon } from "@/components/Icons";
 import TopMessage from "@/components/TopMessage";
+import { followBanglaName } from "@/lib/banglaName";
 
 export default function ShopsPage() {
   const { t, dn } = useI18n();
@@ -53,8 +54,8 @@ export default function ShopsPage() {
           <div className="field"><label>{t("Code")}</label>
             <input autoFocus className="inp" value={f.code ?? ""} onChange={(e) => setF({ ...f, code: e.target.value })} /></div>
           <div className="field"><label>{t("Name")}</label>
-            <input className="inp" value={f.name ?? ""} onChange={(e) => setF({ ...f, name: e.target.value })} /></div>
-          <div className="field"><label>{t("Name (Bangla)")}</label>
+            <input className="inp" value={f.name ?? ""} onChange={(e) => setF((prev) => ({ ...prev, name: e.target.value, nameBn: followBanglaName(prev, e.target.value) }))} /></div>
+          <div className="field"><label>{t("Name (Bangla)")} ({t("auto")})</label>
             <input className="inp" value={f.nameBn ?? ""} onChange={(e) => setF({ ...f, nameBn: e.target.value })} /></div>
           <div className="field"><label>{t("Primary line")}</label>
             <Select className="inp" value={f.primaryLine} onChange={(e) => setF({ ...f, primaryLine: e.target.value })}>

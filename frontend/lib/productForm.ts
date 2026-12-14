@@ -3,6 +3,7 @@
 // drawer opened from other screens (e.g. a new purchase order) so both stay
 // in sync on categories, thicknesses, colors and the required-field rules.
 import type { Product } from "@/lib/api";
+import { banglaName, followBanglaName } from "@/lib/banglaName";
 
 export const CATEGORIES = ["MDF", "PLY", "MELAMINE", "HPL", "ACRYLIC SHEET", "FORMICA", "PVC", "EDGING", "PLAIN BOARD", "LOOSE VENEER", "VENEER", "ELEGANT", "WPC"];
 const THICKNESSES = [6, 12, 16.3, 18, 19, 25];
@@ -168,23 +169,35 @@ export function genHardwareSku(
   return `${n}${sup}`;
 }
 
-/** Full name with the brand in brackets at the end, e.g. "18MM GARJON PLY (AHMED)"; no brand = no brackets. */
+/** Full name with the brand in brackets at the end, e.g. "18MM GARJON PLY (AHMED)"; no brand = no brackets.
+ *  Damaged goods get DAMAGE after the thickness: "18MM DAMAGE GARJON PLY (AHMED)". */
 export function genFullName(
-  f: { type?: string; thicknessMm?: number; edgingSize?: string; name?: string; category?: string; color?: string; supplierTag?: string },
+  f: { type?: string; thicknessMm?: number; edgingSize?: string; name?: string; category?: string; color?: string; supplierTag?: string; damage?: boolean },
 ): string {
   const name = f.name?.trim() ?? "";
   const brand = f.supplierTag?.trim();
   // the typed name may already carry the brand: don't write it twice
   const brandPart = name && brand && !name.toUpperCase().includes(`(${brand.toUpperCase()})`) ? `(${brand})` : "";
-  if (f.type !== "BOARD") return [name, brandPart].filter(Boolean).join(" ");
+  // the typed name may already say DAMAGE too
+  const damagePart = f.damage && !isDamageName(name) ? "DAMAGE" : "";
+  if (f.type !== "BOARD") return [name && damagePart, name, brandPart].filter(Boolean).join(" ");
   const thicknessPart = f.category === "EDGING"
     ? (f.edgingSize ?? "")
     : (f.thicknessMm != null ? `${f.thicknessMm}MM` : "");
-  return [thicknessPart, name, f.category?.trim(), f.color?.trim(), brandPart].filter(Boolean).join(" ");
+  const category = f.category?.trim();
+  // a product named after its category: don't write it twice
+  return [thicknessPart, damagePart, name, category === name ? "" : category, f.color?.trim(), brandPart].filter(Boolean).join(" ");
 }
 
 /** A name with DAMAGE in it is always flagged damage (same rule as the backend's Product.flagDamageByName). */
 export const isDamageName = (name?: string) => /\bDAMAG/i.test(name ?? "");
+
+/** Picking a category names a product that has no name yet, and keeps following it until the user types one. */
+export function nameFromCategory(f: Partial<Product>, category?: string): Pick<Partial<Product>, "name" | "nameBn"> {
+  const typed = f.name?.trim();
+  if (typed && typed !== f.category) return { name: f.name, nameBn: f.nameBn };
+  return { name: category || undefined, nameBn: followBanglaName(f, category ?? "") };
+}
 
 /** Required fields missing from a product form, in the same order the full editor checks them. */
 export function missingProductFields(f: Partial<Product>, t: (s: string) => string): string[] {
@@ -192,7 +205,6 @@ export function missingProductFields(f: Partial<Product>, t: (s: string) => stri
   const isEdging = isBoard && f.category === "EDGING";
   const missing: string[] = [];
   if (!f.name)                        missing.push(t("Name"));
-  if (!f.nameBn)                      missing.push(t("Name (Bangla)"));
   if (isEdging && !f.edgingSize)      missing.push(t("Thickness"));
   if (isBoard && !isEdging && !f.thicknessMm) missing.push(t("Thickness"));
   if (isBoard && !f.category)         missing.push(t("Category"));
@@ -207,9 +219,11 @@ export function productSaveBody(f: Partial<Product>): Partial<Product> {
   const isEdging = isBoard && f.category === "EDGING";
   return {
     ...f,
+    nameBn: f.nameBn?.trim() || banglaName(f.name) || undefined,   // left empty = filled from the name
     thicknessMm: isBoard && !isEdging ? f.thicknessMm : undefined,
     edgingSize: isEdging ? f.edgingSize : undefined,
     category: isBoard ? f.category : undefined,   // hardware has no category
+    manufacturer: isBoard ? undefined : f.manufacturer?.trim() || undefined,   // hardware only
     productGroup: undefined,                       // name is read-only; the key is productGroupId
   };
 }

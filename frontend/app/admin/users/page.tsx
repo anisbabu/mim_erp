@@ -7,6 +7,7 @@ import { EditIcon } from "@/components/Icons";
 import { useI18n } from "@/lib/i18n";
 import TopMessage from "@/components/TopMessage";
 import { Pencil, UserPlus } from "lucide-react";
+import { followBanglaName } from "@/lib/banglaName";
 
 export default function UsersPage() {
   const { t, dn } = useI18n();
@@ -231,10 +232,13 @@ export default function UsersPage() {
             </div>
             <div>
               <label className="text-xs text-[#6b6960]">{t("Full name")}{editSingle && <span className="req">*</span>}</label>
-              <input className="inp mt-1" value={editFullName} onChange={(e) => setEditFullName(e.target.value)} />
+              <input className="inp mt-1" value={editFullName} onChange={(e) => {
+                setEditFullName(e.target.value);
+                setEditFullNameBn(followBanglaName({ name: editFullName, nameBn: editFullNameBn }, e.target.value) ?? "");
+              }} />
             </div>
             <div>
-              <label className="text-xs text-[#6b6960]">{t("Full name (Bangla)")}</label>
+              <label className="text-xs text-[#6b6960]">{t("Full name (Bangla)")} ({t("auto")})</label>
               <input className="inp mt-1" value={editFullNameBn} onChange={(e) => setEditFullNameBn(e.target.value)} />
             </div>
             <div>

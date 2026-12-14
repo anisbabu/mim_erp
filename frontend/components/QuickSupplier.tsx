@@ -6,6 +6,7 @@ import Drawer from "@/components/Drawer";
 import { endpoints, type Supplier, type SupplierGroup } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import TopMessage from "@/components/TopMessage";
+import { followBanglaName } from "@/lib/banglaName";
 
 const blank = { groupId: undefined as string | undefined, code: "", name: "", nameBn: "", mobile: "", mobile2: "", mobile3: "", creditDays: 0, creditAmount: "", address: "" };
 
@@ -60,8 +61,8 @@ export default function QuickSupplier({ open, onClose, onCreated }: {
         <div className="field mt-3"><label>{t("Code")}</label>
           <input className="inp" placeholder={t("Auto if blank")} value={f.code} onChange={(e) => set({ code: e.target.value })} /></div>
         <div className="field mt-3"><label>{t("Name")} <span className="req">*</span></label>
-          <input className="inp" autoFocus value={f.name} onChange={(e) => set({ name: e.target.value })} /></div>
-        <div className="field mt-3"><label>{t("Name (Bangla)")}</label>
+          <input className="inp" autoFocus value={f.name} onChange={(e) => set({ name: e.target.value, nameBn: followBanglaName(f, e.target.value) ?? "" })} /></div>
+        <div className="field mt-3"><label>{t("Name (Bangla)")} ({t("auto")})</label>
           <input className="inp" value={f.nameBn} onChange={(e) => set({ nameBn: e.target.value })} /></div>
         <div className="field mt-3"><label>{t("Mobile 1")}</label>
           <input className="inp" value={f.mobile} onChange={(e) => set({ mobile: e.target.value })} /></div>

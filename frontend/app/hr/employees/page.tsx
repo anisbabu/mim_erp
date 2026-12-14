@@ -10,6 +10,7 @@ import SearchSelect, { type Option } from "@/components/SearchSelect";
 import TopMessage from "@/components/TopMessage";
 import PictureField from "@/components/PictureField";
 import { Wallet, IdCard, FileText } from "lucide-react";
+import { followBanglaName } from "@/lib/banglaName";
 
 const EMPTY: Partial<Employee> = {
   basicSalary: 0, dailyConveyance: 0, transport: 0, active: true, salesperson: false,
@@ -99,8 +100,8 @@ export default function EmployeesPage() {
           <div className="field"><label>{t("Code")}</label>
             <input autoFocus className="inp" value={f.code ?? ""} onChange={(e) => setF({ ...f, code: e.target.value })} /></div>
           <div className="field"><label>{t("Name")}</label>
-            <input className="inp" value={f.name ?? ""} onChange={(e) => setF({ ...f, name: e.target.value })} /></div>
-          <div className="field"><label>{t("Name (Bangla)")}</label>
+            <input className="inp" value={f.name ?? ""} onChange={(e) => setF((prev) => ({ ...prev, name: e.target.value, nameBn: followBanglaName(prev, e.target.value) }))} /></div>
+          <div className="field"><label>{t("Name (Bangla)")} ({t("auto")})</label>
             <input className="inp" value={f.nameBn ?? ""} onChange={(e) => setF({ ...f, nameBn: e.target.value })} /></div>
           <div className="field"><label>{t("Designation")}</label>
             <SearchSelect options={designationOpts} value={f.designation ?? ""}

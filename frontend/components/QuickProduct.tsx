@@ -4,13 +4,14 @@ import { useEffect, useState } from "react";
 import Select from "@/components/Select";
 import Drawer from "@/components/Drawer";
 import { endpoints, type Brand, type Product, type Supplier } from "@/lib/api";
+import { followBanglaName } from "@/lib/banglaName";
 import { useI18n } from "@/lib/i18n";
 import TopMessage from "@/components/TopMessage";
 import BrandField from "@/components/BrandField";
 import {
   CATEGORIES, EDGING_SIZES, VENEER_THICKNESSES, HW_UNITS,
   thicknessOptionsFor, colorOptionsFor, unitForCategory, genBoardSku, genHardwareSku, genFullName,
-  missingProductFields, productSaveBody,
+  missingProductFields, productSaveBody, nameFromCategory,
 } from "@/lib/productForm";
 
 /**
@@ -56,7 +57,7 @@ export default function QuickProduct({ open, onClose, suppliers, initialSupplier
   }
   function handleCategory(category: string) {
     setF((prev) => ({
-      ...prev, category: category || undefined, thicknessMm: undefined, edgingSize: undefined, color: undefined,
+      ...prev, ...nameFromCategory(prev, category), category: category || undefined, thicknessMm: undefined, edgingSize: undefined, color: undefined,
       unit: unitForCategory(category),
     }));
   }
@@ -120,8 +121,9 @@ export default function QuickProduct({ open, onClose, suppliers, initialSupplier
         )}
 
         <div className="field mt-3"><label>{t("Name")} <span className="req">*</span></label>
-          <input className="inp" autoFocus value={f.name ?? ""} onChange={(e) => setF({ ...f, name: e.target.value })} /></div>
-        <div className="field mt-3"><label>{t("Name (Bangla)")} <span className="req">*</span></label>
+          <input className="inp" autoFocus value={f.name ?? ""} onChange={(e) => setF((prev) => ({ ...prev, name: e.target.value, nameBn: followBanglaName(prev, e.target.value) }))}
+                  onBlur={() => { if (f.category && !f.name?.trim()) setF((prev) => ({ ...prev, ...nameFromCategory(prev, prev.category) })); }} /></div>
+        <div className="field mt-3"><label>{t("Name (Bangla)")} ({t("auto")})</label>
           <input className="inp" value={f.nameBn ?? ""} onChange={(e) => setF({ ...f, nameBn: e.target.value })} /></div>
 
         {isBoard && (

@@ -31,6 +31,7 @@ public class Product {
     @org.hibernate.annotations.Formula("(select g.name from product_group g where g.id = product_group_id)")
     private String productGroup;
     private String supplierTag;     // brand name, picked from the brand table, e.g. AHMED, CHINA
+    private String manufacturer;    // hardware only, free text
     private String edgingSize;      // set instead of thicknessMm when category is EDGING
     private String color;
     private String side;            // O/S | B/S (one side / both side lamination)

@@ -363,12 +363,12 @@ export default function Shell({ children }: { children: ReactNode }) {
 
           {/* language tabs: both shown, the active one filled */}
           <div role="tablist" aria-label="Language"
-            className="flex items-center rounded-md overflow-hidden bg-white border border-slate-300 text-[12px] leading-none">
+            className="flex items-center rounded-md overflow-hidden border border-white/50 text-[12px] leading-none">
             {([["en", "EN"], ["bn", "বাংলা"]] as const).map(([code, label]) => (
               <button key={code} type="button" role="tab" aria-selected={lang === code}
                 onClick={() => setLang(code)}
                 className={`px-2.5 py-1.5 font-medium transition-colors ${
-                  lang === code ? "bg-brand text-white" : "text-slate-500 hover:bg-slate-100"}`}>
+                  lang === code ? "bg-white text-brand" : "text-white/90 hover:bg-white/15"}`}>
                 {label}
               </button>
             ))}

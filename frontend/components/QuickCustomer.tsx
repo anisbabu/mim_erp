@@ -8,6 +8,7 @@ import CustomerPapersFields, { missingPapers } from "@/components/CustomerPapers
 import { useI18n } from "@/lib/i18n";
 import TopMessage from "@/components/TopMessage";
 import SearchSelect, { type Option } from "@/components/SearchSelect";
+import { followBanglaName } from "@/lib/banglaName";
 
 /** Next free CUS-#### code, from the codes already loaded. */
 function nextCode(existing: Customer[]): string {
@@ -71,8 +72,8 @@ export default function QuickCustomer({ open, onClose, existing, onCreated }: {
       </>}>
       <div>
         <div className="field"><label>{t("Name")} <span className="req">*</span></label>
-          <input className="inp" autoFocus value={f.name} onChange={(e) => set({ name: e.target.value })} /></div>
-        <div className="field mt-3"><label>{t("Name (Bangla)")}</label>
+          <input className="inp" autoFocus value={f.name} onChange={(e) => set({ name: e.target.value, nameBn: followBanglaName(f, e.target.value) ?? "" })} /></div>
+        <div className="field mt-3"><label>{t("Name (Bangla)")} ({t("auto")})</label>
           <input className="inp" value={f.nameBn} onChange={(e) => set({ nameBn: e.target.value })} /></div>
         <div className="field mt-3"><label>{t("Mobile")} <span className="req">*</span></label>
           <input className="inp" value={f.mobile} onChange={(e) => set({ mobile: e.target.value })} /></div>

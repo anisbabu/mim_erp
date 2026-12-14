@@ -13,6 +13,7 @@ const solaimanLipi = localFont({
     { path: "./fonts/SolaimanLipi-Bold.ttf", weight: "700", style: "normal" },
   ],
   variable: "--font-sans",
+  declarations: [{ prop: "size-adjust", value: "110%" }],   // SolaimanLipi draws smaller than Inter at the same size
   display: "swap",
 });
 

@@ -5,7 +5,7 @@ import SearchSelect from "@/components/SearchSelect";
 import { useI18n } from "@/lib/i18n";
 import TopMessage from "@/components/TopMessage";
 
-/** Product group picker: choose from the list, or add a missing group with the + button. */
+/** Product group picker: choose from the list, or add a missing group with "+ New group". */
 export default function GroupField({ groups, value, onChange, onCreated }: {
   groups: ProductGroup[]; value: string;
   onChange: (id: string) => void; onCreated: (g: ProductGroup) => void;
@@ -30,14 +30,10 @@ export default function GroupField({ groups, value, onChange, onCreated }: {
   }
 
   return (
-    <div className="field"><label>{t("Product Group")}</label>
-      <div className="flex items-center gap-2">
-        <div className="flex-1 min-w-0">
-          <SearchSelect options={options} value={value} onChange={onChange} placeholder={t("Select group")} />
-        </div>
-        <button type="button" className="btn-ghost h-8 w-8 px-0 text-base leading-none" title={t("Add new group")}
-                aria-label={t("Add new group")} onClick={() => (adding ? close() : setAdding(true))}>+</button>
-      </div>
+    <div className="field"><label className="flex items-center justify-between"><span>{t("Product Group")}</span>
+        <button type="button" className="ml-2 text-[12px] font-medium" style={{ color: "var(--brand)" }}
+                onClick={() => (adding ? close() : setAdding(true))}>+ {t("New group")}</button></label>
+      <SearchSelect options={options} value={value} onChange={onChange} placeholder={t("Select group")} />
       {adding && (
         <>
           <div className="flex items-center gap-2 mt-2">
