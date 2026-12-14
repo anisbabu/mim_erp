@@ -1,5 +1,6 @@
 "use client";
 import DateInput from "@/components/DateInput";
+import Select from "@/components/Select";
 
 import { useEffect, useMemo, useState } from "react";
 import { endpoints, fmtDate, type FixedAsset, type LedgerRow } from "@/lib/api";
@@ -134,14 +135,14 @@ export default function FixedAssetsPage() {
           <div className="field"><label>{t("Asset name")}</label>
             <input className="inp" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></div>
           <div className="field"><label>{t("Category")}</label>
-            <select className="inp" value={categoryOther ? "Others" : f.category}
+            <Select className="inp" value={categoryOther ? "Others" : f.category}
               onChange={(e) => {
                 if (e.target.value === "Others") { setCategoryOther(true); setF({ ...f, category: "" }); }
                 else { setCategoryOther(false); setF({ ...f, category: e.target.value }); }
               }}>
               <option value="">{t("Select category")}</option>
               {ASSET_CATEGORIES.map((c) => <option key={c} value={c}>{t(c)}</option>)}
-            </select>
+            </Select>
             {categoryOther && (
               <input className="inp mt-1" placeholder={t("Specify category")} value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })} />
             )}</div>

@@ -95,7 +95,7 @@ public class SalesService {
         this.customers = customers; this.inventory = inventory;
         this.accounting = accounting; this.docNo = docNo; this.currentUser = currentUser;
         this.ledgers = ledgers; this.warehouses = warehouses;
-        this.linkSigner = linkSigner; this.publicBaseUrl = publicBaseUrl;
+        this.linkSigner = linkSigner; this.publicBaseUrl = DocLinkSigner.firstUrl(publicBaseUrl);
         this.cashService = cashService;
     }
 
@@ -154,6 +154,7 @@ public class SalesService {
         UUID shopId = resolveShop(req.shopId());
         UUID salespersonId = resolveSalesperson(req.salespersonId());
 
+        checkNotGroup(req.customerId());
         // validate GROSS unit price against band (discount is separately authorised via discountBy)
         for (var a : req.allocations())
             validatePrice(a.productId(), a.warehouseId(), a.unitPrice(), req.priceOverrideBy());
@@ -390,6 +391,7 @@ public class SalesService {
     public DeliveryChallan issueChallan(SalesDtos.IssueChallanRequest req) {
         if (req.warehouseId() == null)
             throw new ApiException("A challan must ship from one warehouse");
+        checkNotGroup(req.customerId());
         UUID shopId = resolveShop(req.shopId());
         UUID salespersonId = resolveSalesperson(req.salespersonId());
         for (var a : req.allocations()) {
@@ -1143,6 +1145,13 @@ public class SalesService {
         if (overrideBy == null || overrideBy.isBlank()) return null;
         Product p = products.findById(productId).orElse(null);
         return p != null && priceBreach(p, warehouseId, price) != null ? overrideBy : null;
+    }
+
+    /** A group (a customer with others under it) is only a heading: sales go to the customers under it. */
+    private void checkNotGroup(UUID customerId) {
+        if (customerId != null && customers.existsByParentId(customerId))
+            throw new ApiException(customers.findById(customerId).map(Customer::getName).orElse("This customer")
+                + " is a customer group. Select a customer under it.");
     }
 
     /** Credit limit (amount) check. */

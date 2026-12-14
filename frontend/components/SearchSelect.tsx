@@ -4,6 +4,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { createPortal } from "react-dom";
 import { useI18n } from "@/lib/i18n";
+import { ENTER_FIELD, nextField } from "@/lib/enterNav";
 
 // keywords: extra hidden text to search on (e.g. supplier, colour, thickness) - not displayed
 // tone: optional colour of the row - "ok" green, "warn" amber, "bad" red (e.g. stock on hand / sold out / none)
@@ -47,7 +48,7 @@ function editDistance(a: string, b: string): number {
 // Dropdown is portalled to document.body so it is never clipped by overflow:auto parents.
 // The list is virtualized: only the rows in view are in the DOM, so thousands of products open instantly.
 export default function SearchSelect({
-  options, value, onChange, placeholder: placeholderProp, disabled, className,
+  options, value, onChange, placeholder: placeholderProp, disabled, className, autoOpen, autoFocus, required, enterNext = true, onEnterEmpty,
 }: {
   options: Option[];
   value: string;
@@ -55,6 +56,14 @@ export default function SearchSelect({
   placeholder?: string;
   disabled?: boolean;
   className?: string;
+  autoOpen?: boolean;   // open the list as soon as the field appears (page load, new line), ready to type
+  autoFocus?: boolean;  // only put the cursor on the field; Enter or typing opens the list
+  // Mouse-free forms: Enter on the closed field opens the list, Enter on a row picks it and goes to the next field.
+  // Enter with nothing typed keeps the current value and goes on. If the field is empty: onEnterEmpty when given,
+  // `required` keeps the list open, otherwise the field is skipped. enterNext={false} = stay on the field (filters).
+  required?: boolean;
+  enterNext?: boolean;
+  onEnterEmpty?: () => void;
 }) {
   const { t } = useI18n();
   const placeholder = placeholderProp ?? t("Search…");
@@ -66,6 +75,11 @@ export default function SearchSelect({
   const dropRef = useRef<HTMLDivElement>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  // false while a list that opened by itself has had no typing or arrow keys yet:
+  // Enter then leaves the field as it is instead of picking the first row by accident
+  const touched = useRef(true);
+  // Enter has just finished this field and there was no next one: the next Enter saves the form, not reopen the list
+  const passed = useRef(false);
 
   const selected = useMemo(() => options.find((o) => o.value === value) || null, [options, value]);
 
@@ -77,8 +91,8 @@ export default function SearchSelect({
   // typing updates the box at once; the (heavier) filtering follows a moment later
   const dq = useDeferredValue(q);
 
-  const filtered = useMemo(() => {
-    const words = searchTokens(dq);
+  function search(text: string): Option[] {
+    const words = searchTokens(text);
     if (words.length === 0) return options;
     // every typed word must start some word of the option (label, sublabel or keywords), in any order:
     // "18 ahmed ply" / "12mela" / "12 mela" - numbers match whole-number starts, so "12" never hits SKU "P5126"
@@ -96,7 +110,8 @@ export default function SearchSelect({
       else if (words.every((w) => hit(w) || (w.length >= 4 && !/\p{N}/u.test(w) && toks.some((tk) => nearPrefix(w, tk))))) fuzzy.push(o);
     });
     return [...exact, ...numPrefix, ...fuzzy];
-  }, [dq, options, tokens]);
+  }
+  const filtered = useMemo(() => search(dq), [dq, options, tokens]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const hic = Math.min(hi, Math.max(filtered.length - 1, 0));
 
@@ -109,7 +124,7 @@ export default function SearchSelect({
 
   // keep the highlighted row in view while arrowing through the list
   useEffect(() => {
-    if (open && filtered.length) virt.scrollToIndex(hic, { align: "auto" });
+    if (open && hic >= 0 && filtered.length) virt.scrollToIndex(hic, { align: "auto" });
   }, [hic, open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -123,8 +138,15 @@ export default function SearchSelect({
   }, []);
 
   function toggle() {
+    if (open) { setOpen(false); return; }
+    touched.current = true;
+    setHi(0);
+    openList();
+  }
+
+  function openList() {
     if (disabled) return;
-    if (!open && boxRef.current) {
+    if (boxRef.current) {
       const r = boxRef.current.getBoundingClientRect();
       // at least 420px wide so long names/sublabels aren't cramped in a narrow table column,
       // but never wider than the viewport allows from the field's own left edge
@@ -139,16 +161,55 @@ export default function SearchSelect({
       const listH = Math.max(200, window.innerHeight - margin * 2 - searchBarH);
       setPos({ top, left, width, listH });
     }
-    setOpen((o) => !o);
+    setOpen(true);
   }
+
+  // the current value is highlighted, or nothing: arrow down then starts at the first row
+  function openUntouched() {
+    touched.current = false;
+    setHi(options.findIndex((o) => o.value === value));
+    openList();
+  }
+  // the value can be filled in while the list is already open (e.g. the only warehouse with stock): follow it
+  useEffect(() => {
+    if (open && !touched.current) setHi(options.findIndex((o) => o.value === value));
+  }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
+  const openRef = useRef(openUntouched);
+  openRef.current = openUntouched;
+
+  // offsetParent is null for the hidden copy on pages that render both a desktop row and a mobile card
+  useEffect(() => { if (autoOpen && btnRef.current?.offsetParent) openUntouched(); else if (autoFocus) btnRef.current?.focus(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Enter in the previous field lands here: open straight away
+  useEffect(() => {
+    const btn = btnRef.current;
+    const onEnterField = () => openRef.current();
+    btn?.addEventListener(ENTER_FIELD, onEnterField);
+    return () => btn?.removeEventListener(ENTER_FIELD, onEnterField);
+  }, []);
 
   // closing hands focus back to the field, so Tab carries on to the next field of the form
   function close() { setOpen(false); setQ(""); btnRef.current?.focus(); }
   // "mim:edit" tells the top message bar the user changed a field (a pick fires no input event)
   function pick(v: string) { onChange(v); close(); window.dispatchEvent(new Event("mim:edit")); }
 
+  function enterInList() {
+    if (touched.current) {
+      // a fast typist's Enter can come before the list has caught up with the text
+      const row = (dq === q ? filtered : search(q))[Math.max(hic, 0)];
+      if (!row) return;
+      pick(row.value);
+    } else if (!selected && onEnterEmpty) { close(); onEnterEmpty(); return; }
+    else if (!selected && required) return;
+    else close();
+    if (!enterNext) return;
+    passed.current = true;
+    // wait for the page to show fields that depend on this choice (e.g. Bank -> Bank ledger)
+    setTimeout(() => { if (btnRef.current && document.activeElement === btnRef.current) nextField(btnRef.current, false); });
+  }
+
   const row = (o: Option, i: number) => (
-    <button type="button" onMouseEnter={() => setHi(i)} onClick={() => pick(o.value)}
+    <button type="button" onMouseMove={(e) => { if (e.movementX || e.movementY) setHi(i); }} onClick={() => pick(o.value)}
       className={`w-full text-left px-3 py-2 text-sm transition-colors ${
         i === hic ? "bg-brand-soft" : o.value === value ? "bg-slate-50" : "bg-white"
       }`}
@@ -161,8 +222,13 @@ export default function SearchSelect({
 
   return (
     <div className={`relative ${className ?? ""}`} ref={boxRef}>
-      <button type="button" ref={btnRef} disabled={disabled} onClick={toggle}
+      <button type="button" ref={btnRef} disabled={disabled} onClick={toggle} onBlur={() => { passed.current = false; }}
         onKeyDown={(e) => {
+          if (enterNext && !open && !passed.current && e.key === "Enter" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            e.preventDefault();
+            if (!e.repeat) openUntouched();
+            return;
+          }
           // start typing on the focused field to search straight away
           if (open || e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 || e.key === " ") return;
           e.preventDefault();
@@ -170,7 +236,7 @@ export default function SearchSelect({
           toggle();
         }}
         className="inp text-left flex items-center justify-between" style={{ width: "100%" }}>
-        <span className={selected ? "" : "text-[#8b929b] font-normal"}
+        <span className={selected && value ? "" : "text-[#8b929b] font-normal"}
               style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {selected ? selected.label : placeholder}
         </span>
@@ -182,12 +248,16 @@ export default function SearchSelect({
              style={{ position: "absolute", top: pos.top, left: pos.left, width: pos.width, zIndex: 9999 }}>
           <div className="p-2 border-b border-slate-200">
             <input autoFocus className="inp" placeholder={placeholder} value={q}
-              onChange={(e) => { setQ(e.target.value); setHi(0); }}
+              onChange={(e) => { touched.current = true; setQ(e.target.value); setHi(0); }}
               onKeyDown={(e) => {
-                if (e.key === "ArrowDown") { e.preventDefault(); setHi(Math.min(hic + 1, filtered.length - 1)); }
-                else if (e.key === "ArrowUp") { e.preventDefault(); setHi(Math.max(hic - 1, 0)); }
-                else if (e.key === "Enter") { e.preventDefault(); if (filtered[hic]) pick(filtered[hic].value); }
-                else if (e.key === "Escape") close();
+                if (e.key === "ArrowDown") { e.preventDefault(); touched.current = true; setHi(Math.min(hic + 1, filtered.length - 1)); }
+                else if (e.key === "ArrowUp") { e.preventDefault(); touched.current = true; setHi(Math.max(hic - 1, 0)); }
+                else if (e.key === "Enter") {
+                  e.preventDefault();
+                  if (e.repeat) return;   // key still held from the previous field
+                  enterInList();
+                }
+                else if (e.key === "Escape") { e.stopPropagation(); close(); }   // closes the list, not the drawer around it
                 // the list lives at the end of <body>: go back to the field first so Tab moves on from there
                 else if (e.key === "Tab") close();
               }} />

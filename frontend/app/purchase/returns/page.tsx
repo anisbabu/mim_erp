@@ -1,5 +1,6 @@
 "use client";
 import DateInput from "@/components/DateInput";
+import Select from "@/components/Select";
 import { useEffect, useMemo, useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import PageHeader from "@/components/PageHeader";
@@ -9,6 +10,7 @@ import {
   endpoints, fmtDate, type Account, type GrnRow, type PurchaseReturnable, type PurchaseReturnRow,
 } from "@/lib/api";
 import TopMessage from "@/components/TopMessage";
+import { nextField } from "@/lib/enterNav";
 import { useStepCheck, type Problem } from "@/lib/useStepCheck";
 import { History, Printer, ScrollText, Undo2 } from "lucide-react";
 
@@ -66,6 +68,12 @@ export default function PurchaseReturnsPage() {
     : null;
   const check = useStepCheck(problem);
 
+  // the lines have arrived and the cursor still waits on the picker: go to the first return qty
+  useEffect(() => {
+    const el = document.activeElement;
+    if (data && el instanceof HTMLButtonElement && el.classList.contains("inp")) nextField(el, false);
+  }, [data]);
+
   async function submit() {
     if (!data) return;
     setMsg(null);
@@ -97,7 +105,7 @@ export default function PurchaseReturnsPage() {
     <div>
       <PageHeader crumbs={["Purchase", "Transactions"]} title={t("Purchase returns & debit notes")}
         subtitle={t("Send goods back to the supplier from the receipt they came on. Stock leaves that receipt's cost layer.")}
-        actions={<button className="btn" onClick={() => setOpen((v) => !v)}>{open ? t("Close") : t("New return")}</button>} />
+        actions={<button autoFocus className="btn" onClick={() => setOpen((v) => !v)}>{open ? t("Close") : t("New return")}</button>} />
 
       {open && (
         <div className="card p-5 mb-6">
@@ -105,7 +113,7 @@ export default function PurchaseReturnsPage() {
           <div className="form-grid cols-4">
             <div className="field" style={{ gridColumn: "span 2" }}>
               <label>{t("Goods receipt")} <span className="req">*</span></label>
-              <SearchSelect options={grnOpts} value={grnId} onChange={setGrnId} placeholder={t("Select…")} />
+              <SearchSelect autoOpen required enterNext={false} options={grnOpts} value={grnId} onChange={setGrnId} placeholder={t("Select…")} />
             </div>
             {data && (
               <div className="field" style={{ gridColumn: "span 2" }}>
@@ -173,18 +181,18 @@ export default function PurchaseReturnsPage() {
                 </div>
                 <div className="field">
                   <label>{t("Settle by")}</label>
-                  <select className="inp" value={settlement} onChange={(e) => setSettlement(e.target.value as "DEBIT_NOTE" | "CASH_REFUND")}>
+                  <Select className="inp" value={settlement} onChange={(e) => setSettlement(e.target.value as "DEBIT_NOTE" | "CASH_REFUND")}>
                     <option value="DEBIT_NOTE">{t("Debit note (reduces what we owe)")}</option>
                     <option value="CASH_REFUND">{t("Refund received from supplier")}</option>
-                  </select>
+                  </Select>
                 </div>
                 {settlement === "CASH_REFUND" && (
                   <div className="field" style={{ gridColumn: "span 2" }}>
                     <label>{t("Refund received into")}</label>
-                    <select className="inp" value={refundTo} onChange={(e) => setRefundTo(e.target.value)}>
+                    <Select className="inp" value={refundTo} onChange={(e) => setRefundTo(e.target.value)}>
                       <option value="1000">{t("Cash")} (1000)</option>
                       {banks.map((b) => <option key={b.code} value={b.code}>{(lang === "bn" && b.nameBn) || b.name} ({b.code})</option>)}
-                    </select>
+                    </Select>
                   </div>
                 )}
               </div>
@@ -203,7 +211,7 @@ export default function PurchaseReturnsPage() {
       <div className="flex flex-wrap items-center gap-2 mb-3">
         <div className="section-label tone-teal"><History size={16} />{t("Past returns")}</div>
         <div className="flex-1" />
-        <input className="inp" style={{ maxWidth: 260 }} placeholder={t("Search…")} value={q} onChange={(e) => setQ(e.target.value)} />
+        <input data-no-enter className="inp" style={{ maxWidth: 260 }} placeholder={t("Search…")} value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       <div className="card table-wrap">
         <table className="tbl" style={{ minWidth: 900 }}>

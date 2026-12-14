@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Select from "@/components/Select";
 import Drawer from "@/components/Drawer";
 import { endpoints, type Customer, type CustomerPapers, type Employee } from "@/lib/api";
 import CustomerPapersFields, { missingPapers } from "@/components/CustomerPapersFields";
@@ -78,10 +79,10 @@ export default function QuickCustomer({ open, onClose, existing, onCreated }: {
         <div className="field mt-3"><label>{t("Address")}</label>
           <input className="inp" value={f.address} onChange={(e) => set({ address: e.target.value })} /></div>
         <div className="field mt-3"><label>{t("Type")}</label>
-          <select className="inp" value={f.type} onChange={(e) => set({ type: e.target.value as "INDIVIDUAL" | "PARTY" })}>
+          <Select className="inp" value={f.type} onChange={(e) => set({ type: e.target.value as "INDIVIDUAL" | "PARTY" })}>
             <option value="INDIVIDUAL">{t("Individual (cash)")}</option>
             <option value="PARTY">{t("Party (credit)")}</option>
-          </select></div>
+          </Select></div>
         {party && (
           <>
             <div className="field mt-3"><label>{t("Salesperson")}</label>

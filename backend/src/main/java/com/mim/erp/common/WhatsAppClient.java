@@ -23,7 +23,7 @@ public class WhatsAppClient {
 
     public WhatsAppClient(@Value("${mim.whatsapp.token:}") String token,
                           @Value("${mim.whatsapp.phone-id:}") String phoneId,
-                          @Value("${mim.whatsapp.api-version:v21.0}") String apiVersion) {
+                          @Value("${mim.whatsapp.api-version:v26.0}") String apiVersion) {
         this.token = token;
         this.phoneId = phoneId;
         this.apiVersion = apiVersion;

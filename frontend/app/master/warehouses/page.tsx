@@ -45,7 +45,7 @@ export default function WarehousesPage() {
       <div className="card p-5 mb-6">
         <div className="form-grid cols-4">
           <div className="field"><label>{t("Code")}</label>
-            <input className="inp" value={f.code ?? ""} onChange={(e) => setF({ ...f, code: e.target.value })} /></div>
+            <input autoFocus className="inp" value={f.code ?? ""} onChange={(e) => setF({ ...f, code: e.target.value })} /></div>
           <div className="field"><label>{t("Name")}</label>
             <input className="inp" value={f.name ?? ""} onChange={(e) => setF({ ...f, name: e.target.value.toUpperCase() })} /></div>
           <div className="field" style={{ gridColumn: "span 2" }}><label>{t("Name (Bangla)")}</label>

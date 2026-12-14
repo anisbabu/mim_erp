@@ -32,16 +32,17 @@ public class MasterController {
     private final CustomerRepository customers;
     private final JdbcTemplate jdbc;
     private final ProductGroupRepository productGroups;
+    private final BrandRepository brands;
     private final CustomerPapersRepository papers;
     private final PictureStore pictures;
 
     public MasterController(ProductRepository products, WarehouseRepository warehouses,
                             SupplierRepository suppliers, SupplierGroupRepository supplierGroups,
                             ShopRepository shops, CustomerRepository customers, JdbcTemplate jdbc,
-                            ProductGroupRepository productGroups, CustomerPapersRepository papers,
+                            ProductGroupRepository productGroups, BrandRepository brands, CustomerPapersRepository papers,
                             PictureStore pictures) {
         this.papers = papers; this.pictures = pictures;
-        this.productGroups = productGroups;
+        this.productGroups = productGroups; this.brands = brands;
         this.jdbc = jdbc;
         this.products = products; this.warehouses = warehouses;
         this.suppliers = suppliers; this.supplierGroups = supplierGroups;
@@ -53,6 +54,7 @@ public class MasterController {
     @GetMapping("/warehouses") @Cacheable(value = MasterCache.NAME, key = "'warehouses'") public List<Warehouse> warehouses() { return warehouses.findAll(); }
     @GetMapping("/suppliers")  @Cacheable(value = MasterCache.NAME, key = "'suppliers'")  public List<Supplier>  suppliers()  { return suppliers.findAll(); }
     @GetMapping("/product-groups") @Cacheable(value = MasterCache.NAME, key = "'product-groups'") public List<ProductGroup> productGroups() { return productGroups.findAllByOrderByNameAsc(); }
+    @GetMapping("/brands")     @Cacheable(value = MasterCache.NAME, key = "'brands'")     public List<Brand>     brands()     { return brands.findAllByOrderByNameAsc(); }
     @GetMapping("/supplier-groups") @Cacheable(value = MasterCache.NAME, key = "'supplier-groups'") public List<SupplierGroup> supplierGroups() { return supplierGroups.findAll(); }
     @GetMapping("/shops")      @Cacheable(value = MasterCache.NAME, key = "'shops'")      public List<Shop>      shops()      { return shops.findAll(); }
     @GetMapping("/customers")  @Cacheable(value = MasterCache.NAME, key = "'customers'")  public List<Customer>  customers()  { return customers.findAllByOrderByCreatedAtDesc(); }
@@ -151,6 +153,20 @@ public class MasterController {
             ProductGroup g = new ProductGroup();
             g.setName(name);
             return productGroups.save(g);
+        });
+    }
+
+    /** Add a brand; a name that already exists (any case) returns the existing one. */
+    @CacheEvict(cacheNames = MasterCache.NAME, allEntries = true)
+    @PostMapping("/brands")
+    public Brand saveBrand(@RequestBody Brand in) {
+        String name = upper(in.getName());
+        if (name == null || name.isBlank()) throw new ApiException("Brand name is required");
+        if (name.length() > 100) throw new ApiException("Brand name is too long (max 100 characters)");
+        return brands.findByNameIgnoreCase(name).orElseGet(() -> {
+            Brand b = new Brand();
+            b.setName(name);
+            return brands.save(b);
         });
     }
 

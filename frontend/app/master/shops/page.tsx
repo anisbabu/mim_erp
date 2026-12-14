@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import Select from "@/components/Select";
 import { endpoints, type Shop } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { EditIcon, TrashIcon } from "@/components/Icons";
@@ -50,15 +51,15 @@ export default function ShopsPage() {
       <div className="card p-5 mb-6">
         <div className="form-grid cols-3">
           <div className="field"><label>{t("Code")}</label>
-            <input className="inp" value={f.code ?? ""} onChange={(e) => setF({ ...f, code: e.target.value })} /></div>
+            <input autoFocus className="inp" value={f.code ?? ""} onChange={(e) => setF({ ...f, code: e.target.value })} /></div>
           <div className="field"><label>{t("Name")}</label>
             <input className="inp" value={f.name ?? ""} onChange={(e) => setF({ ...f, name: e.target.value })} /></div>
           <div className="field"><label>{t("Name (Bangla)")}</label>
             <input className="inp" value={f.nameBn ?? ""} onChange={(e) => setF({ ...f, nameBn: e.target.value })} /></div>
           <div className="field"><label>{t("Primary line")}</label>
-            <select className="inp" value={f.primaryLine} onChange={(e) => setF({ ...f, primaryLine: e.target.value })}>
+            <Select className="inp" value={f.primaryLine} onChange={(e) => setF({ ...f, primaryLine: e.target.value })}>
               <option value="BOARD">{t("Board")}</option><option value="HARDWARE">{t("Hardware")}</option>
-            </select></div>
+            </Select></div>
           <div className="field"><label>{t("Mobile")}</label>
             <input className="inp" value={f.mobile ?? ""} onChange={(e) => setF({ ...f, mobile: e.target.value })} /></div>
           <div className="field"><label>{t("Location")}</label>

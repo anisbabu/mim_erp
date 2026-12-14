@@ -298,7 +298,7 @@ export default function StockPage() {
     <div className="field min-w-[220px] flex-1">
       <label>{label}</label>
       <div className="flex items-center gap-1">
-        <div className="flex-1 min-w-0"><SearchSelect options={opts} value={value} onChange={set} placeholder={t("All")} /></div>
+        <div className="flex-1 min-w-0"><SearchSelect enterNext={false} options={opts} value={value} onChange={set} placeholder={t("All")} /></div>
         {value && <button className="btn-ghost btn-sm" title={t("Clear")} onClick={() => set("")}>×</button>}
       </div>
     </div>

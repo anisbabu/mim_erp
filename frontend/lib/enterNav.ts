@@ -19,8 +19,27 @@ const FIELD_SELECTOR =
   "input:not([type=hidden]):not([disabled]), select:not([disabled]), " +
   "textarea:not([disabled]), button.inp:not([disabled])";
 
+// sent to a field reached with Enter; SearchSelect opens its list on it
+export const ENTER_FIELD = "mim:enter-field";
+
+export function enterField(el: HTMLElement) {
+  el.focus();
+  el.dispatchEvent(new Event(ENTER_FIELD));
+}
+
+/** Put the cursor in the first field flagged red by the form check. */
+export function focusInvalid() {
+  // after React has painted the flag
+  setTimeout(() => {
+    const el = Array.from(document.querySelectorAll<HTMLElement>(".inp.is-invalid, .is-invalid .inp, .is-error select"))
+      .find((x) => x.offsetParent !== null);
+    if (el) enterField(el);
+  });
+}
+
 function isVisible(el: HTMLElement): boolean {
-  return el.tabIndex !== -1 && el.offsetParent !== null;
+  // data-no-enter: a search box that shares the page with a form but is not part of it
+  return el.tabIndex !== -1 && el.offsetParent !== null && !el.closest("[data-no-enter]");
 }
 
 function isEligibleSaveButton(el: Element): el is HTMLButtonElement {
@@ -59,12 +78,20 @@ function onKeyDown(e: KeyboardEvent) {
   if (target.tagName === "TEXTAREA") return;         // Enter stays a newline
   if (!target.matches(FIELD_SELECTOR) || !isVisible(target)) return;
 
+  e.preventDefault();
+  nextField(target);
+}
+
+/**
+ * Go to the field after `target`; after the last one, press the form's Save button
+ * (`save: false` = stay on the last field instead, e.g. after picking from a list).
+ */
+export function nextField(target: HTMLElement, save = true) {
   const scope = findScope(target);
   const fields = Array.from(scope.querySelectorAll<HTMLElement>(FIELD_SELECTOR)).filter(isVisible);
   const i = fields.indexOf(target);
   if (i === -1) return;
 
-  e.preventDefault();
-  if (i < fields.length - 1) { fields[i + 1].focus(); return; }
-  Array.from(scope.querySelectorAll("button")).find(isEligibleSaveButton)?.click();
+  if (i < fields.length - 1) { enterField(fields[i + 1]); return; }
+  if (save) Array.from(scope.querySelectorAll("button")).find(isEligibleSaveButton)?.click();
 }

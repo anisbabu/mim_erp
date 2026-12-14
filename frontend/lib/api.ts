@@ -81,6 +81,7 @@ export type Product = {
 export type Warehouse = { id: string; code: string; name: string; nameBn?: string; branch?: string; address?: string };
 export type Supplier  = { id: string; code: string; name: string; nameBn?: string; mobile?: string; mobile2?: string; mobile3?: string; address?: string; groupId?: string; creditDays?: number; creditAmount?: number | null };
 export type ProductGroup = { id: string; name: string };
+export type Brand = { id: string; name: string };
 export type SupplierGroup = { id: string; code: string; name: string; nameBn?: string };
 export type Shop      = {
   id: string; code: string; name: string; nameBn?: string; primaryLine: string;
@@ -438,6 +439,8 @@ export const endpoints = {
   products:   () => cachedProducts(),
   productGroups: () => api.get<ProductGroup[]>("/api/master/product-groups"),
   createProductGroup: (name: string) => api.post<ProductGroup>("/api/master/product-groups", { name }),
+  brands: () => api.get<Brand[]>("/api/master/brands"),
+  createBrand: (name: string) => api.post<Brand>("/api/master/brands", { name }),
   warehouses: () => api.get<Warehouse[]>("/api/master/warehouses"),
   suppliers:  () => api.get<Supplier[]>("/api/master/suppliers"),
   supplierGroups: () => api.get<SupplierGroup[]>("/api/master/supplier-groups"),

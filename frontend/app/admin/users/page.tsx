@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Select from "@/components/Select";
 import { endpoints, type UserView, type Shop, type Role } from "@/lib/api";
 import { EditIcon } from "@/components/Icons";
 import { useI18n } from "@/lib/i18n";
@@ -159,7 +160,7 @@ export default function UsersPage() {
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="text-xs text-[#6b6960]">{t("Username")}</label>
-            <input className="inp mt-1" value={username} onChange={(e) => setUsername(e.target.value)} />
+            <input autoFocus className="inp mt-1" value={username} onChange={(e) => setUsername(e.target.value)} />
           </div>
           <div>
             <label className="text-xs text-[#6b6960]">{t("Full name")}{single && <span className="req">*</span>}</label>
@@ -175,13 +176,13 @@ export default function UsersPage() {
           </div>
           <div>
             <label className="text-xs text-[#6b6960]">{t("Role")}</label>
-            <select className="inp mt-1" value={role}
+            <Select className="inp mt-1" value={role}
               onChange={(e) => { setRole(e.target.value as Role); setShopIds([]); }}>
               <option value="SALESPERSON">{t("Salesperson")}</option>
               <option value="MANAGER">{t("Manager")}</option>
               <option value="ACCOUNTANT">{t("Accountant")}</option>
               <option value="ADMIN">{t("Admin")}</option>
-            </select>
+            </Select>
           </div>
         </div>
 
@@ -246,13 +247,13 @@ export default function UsersPage() {
             </div>
             <div>
               <label className="text-xs text-[#6b6960]">{t("Role")}</label>
-              <select className="inp mt-1" value={editRole}
+              <Select className="inp mt-1" value={editRole}
                 onChange={(e) => { setEditRole(e.target.value as Role); setEditShopIds([]); }}>
                 <option value="SALESPERSON">{t("Salesperson")}</option>
                 <option value="MANAGER">{t("Manager")}</option>
                 <option value="ACCOUNTANT">{t("Accountant")}</option>
                 <option value="ADMIN">{t("Admin")}</option>
-              </select>
+              </Select>
             </div>
             <div className="flex items-center gap-2 pt-4">
               <input id="editActive" type="checkbox" checked={editActive}

@@ -9,6 +9,8 @@ public interface CustomerRepository extends JpaRepository<Customer, UUID> {
 
     List<Customer> findAllByOrderByCreatedAtDesc();
 
+    boolean existsByParentId(UUID parentId);
+
     /** A root customer plus every descendant under it (sister concerns, sites), any depth. */
     @Query(value = """
         WITH RECURSIVE tree AS (

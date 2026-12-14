@@ -4,6 +4,7 @@ import { useI18n } from "@/lib/i18n";
 import PageHeader from "@/components/PageHeader";
 import { endpoints, type Shop, type Account } from "@/lib/api";
 import TopMessage from "@/components/TopMessage";
+import Select from "@/components/Select";
 
 export default function PettyCashPage() {
   const { t, dn } = useI18n();
@@ -41,17 +42,17 @@ export default function PettyCashPage() {
       <div className="space-y-4">
         <div>
           <label className="text-xs text-[#6b6960]">{t("Shop")}</label>
-          <select className="inp inp-shop mt-1" value={shopId} onChange={(e) => setShopId(e.target.value)}>
+          <select autoFocus className="inp inp-shop mt-1" value={shopId} onChange={(e) => setShopId(e.target.value)}>
             <option value="">{t("Select shop…")}</option>
             {shops.map((s) => <option key={s.id} value={s.id}>{dn(s)}</option>)}
           </select>
         </div>
         <div>
           <label className="text-xs text-[#6b6960]">{t("Expense account")}</label>
-          <select className="inp mt-1" value={expenseAccountId} onChange={(e) => setExpenseAccountId(e.target.value)}>
+          <Select className="inp mt-1" value={expenseAccountId} onChange={(e) => setExpenseAccountId(e.target.value)}>
             <option value="">{t("Select…")}</option>
             {accounts.map((a) => <option key={a.id} value={a.id}>{a.code} · {dn(a)}</option>)}
-          </select>
+          </Select>
         </div>
         <div>
           <label className="text-xs text-[#6b6960]">{t("Amount")}</label>

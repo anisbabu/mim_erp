@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Select from "@/components/Select";
 import { useI18n } from "@/lib/i18n";
 import { endpoints, type DeliveryChallan, type Customer, type ChallanLineView, type UserView, type Warehouse, type Account } from "@/lib/api";
 import TopMessage from "@/components/TopMessage";
@@ -259,30 +260,30 @@ export default function ConsolidatePage() {
           <div className="flex flex-wrap items-end gap-4 mb-4">
             <div className="field">
               <label>{t("Payment")}</label>
-              <select className="inp mt-1" value={paymentMode} onChange={(e) => setPaymentMode(e.target.value as "CASH" | "BANK" | "CREDIT")}>
+              <Select className="inp mt-1" value={paymentMode} onChange={(e) => setPaymentMode(e.target.value as "CASH" | "BANK" | "CREDIT")}>
                 <option value="CASH">{t("Cash")}</option>
                 <option value="BANK">{t("Bank")}</option>
                 <option value="CREDIT">{t("Credit (party)")}</option>
-              </select>
+              </Select>
             </div>
             {paymentMode === "BANK" && (
               <div className="field">
                 <label>{t("Bank ledger")}</label>
-                <select className="inp mt-1" value={bankLedger} onChange={(e) => setBankLedger(e.target.value)}>
+                <Select className="inp mt-1" value={bankLedger} onChange={(e) => setBankLedger(e.target.value)}>
                   {banks.map((b) => <option key={b.id} value={b.code}>{dn(b as any)} ({b.code})</option>)}
-                </select>
+                </Select>
               </div>
             )}
             {(anyOut || paymentMode === "CREDIT") && (
               <div className="field flex-1" style={{ minWidth: 200 }}>
                 <label>{t("Authoriser")} {anyOut ? t("(price out of band)") : t("(credit limit)")}</label>
-                <select className="inp mt-1" value={overrideBy} onChange={(e) => setOverrideBy(e.target.value)}
+                <Select className="inp mt-1" value={overrideBy} onChange={(e) => setOverrideBy(e.target.value)}
                   style={{ borderColor: (anyOut || paymentMode === "CREDIT") && !overrideBy ? "#b3261e" : undefined }}>
                   <option value="">{t("Select…")}</option>
                   {authorisers.map((u) => (
                     <option key={u.id} value={u.fullName || u.username}>{u.fullName || u.username} ({t(u.role)})</option>
                   ))}
-                </select>
+                </Select>
               </div>
             )}
             <button className="btn" onClick={submit} disabled={busy || linesLoading}>

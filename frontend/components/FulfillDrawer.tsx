@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Select from "@/components/Select";
 import Drawer from "@/components/Drawer";
 import TopMessage from "@/components/TopMessage";
 import { useStepCheck, type Problem } from "@/lib/useStepCheck";
@@ -173,15 +174,15 @@ export default function FulfillDrawer({ open, soId, soNo, customerName, warehous
               </div>
               <div className="flex items-end gap-2 mt-2">
                 {l.service ? (
-                  <select className={`inp text-[12px] ${check.bad(`wh-${l.id}`)}`} value={draft.warehouseId}
+                  <Select className={`inp text-[12px] ${check.bad(`wh-${l.id}`)}`} value={draft.warehouseId}
                           onChange={(e) => set(l.id, { warehouseId: e.target.value })}>
                     <option value="">{t("Select warehouse…")}</option>
                     {Object.entries(warehouseById).map(([id, w]) => (
                       <option key={id} value={id}>{dn(w)}</option>
                     ))}
-                  </select>
+                  </Select>
                 ) : stocked.length > 1 ? (
-                  <select className={`inp text-[12px] ${check.bad(`wh-${l.id}`)}`} value={draft.warehouseId}
+                  <Select className={`inp text-[12px] ${check.bad(`wh-${l.id}`)}`} value={draft.warehouseId}
                           onChange={(e) => set(l.id, { warehouseId: e.target.value })}>
                     <option value="">{t("Select warehouse…")}</option>
                     {stocked.map((s) => (
@@ -189,7 +190,7 @@ export default function FulfillDrawer({ open, soId, soNo, customerName, warehous
                         {warehouseById[s.warehouseId] ? dn(warehouseById[s.warehouseId]) : s.warehouseId} ({s.qty})
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 ) : stocked.length === 1 ? (
                   <span className="text-[12px] muted">{warehouseById[stocked[0].warehouseId] ? dn(warehouseById[stocked[0].warehouseId]) : stocked[0].warehouseId} ({stocked[0].qty})</span>
                 ) : (

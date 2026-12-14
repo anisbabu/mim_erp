@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { endpoints, type Product, type Supplier } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import SearchSelect, { type Option } from "@/components/SearchSelect";
@@ -28,6 +28,11 @@ export default function NewPoPage() {
   const [busy, setBusy]   = useState(false);
   const [newSupplier, setNewSupplier] = useState(false);
   const [newProductLine, setNewProductLine] = useState<number | null>(null);
+  const poNoRef = useRef<HTMLInputElement>(null);
+  const noteRef = useRef<HTMLInputElement>(null);
+
+  // keyboard-only entry: the cursor starts in PO no, Enter walks through the rest
+  useEffect(() => { poNoRef.current?.focus(); }, []);
 
   useEffect(() => {
     endpoints.suppliers().then(setSuppliers).catch(() => {});
@@ -51,7 +56,20 @@ export default function NewPoPage() {
   const update     = (i: number, patch: Partial<Line>) =>
     setLines((ls) => ls.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));
   const addLine    = () => setLines((ls) => [...ls, { productId: "", qty: "", unitPrice: "", free: false }]);
+  // Enter in the last field of the last line (price, or qty when Free) starts a new line
+  const enterAddsLine = (e: KeyboardEvent, i: number) => {
+    if (e.key !== "Enter" || i !== lines.length - 1) return;
+    e.preventDefault();
+    if (!e.repeat) addLine();
+  };
   const removeLine = (i: number) => setLines((ls) => ls.filter((_, idx) => idx !== i));
+
+  // Enter on a new line's empty product = no more products: drop the blank line, go to Narration
+  const finishLines = (i: number) => {
+    noteRef.current?.focus();
+    const l = lines[i];
+    if (!l.qty && !l.unitPrice) removeLine(i);
+  };
 
   const totalQty   = lines.reduce((s, l) => s + (Number(l.qty) || 0), 0);
   const totalValue = lines.reduce((s, l) => s + (l.free ? 0 : (Number(l.qty) * Number(l.unitPrice) || 0)), 0);
@@ -97,6 +115,7 @@ export default function NewPoPage() {
       const po: any = await endpoints.createPo(payload);
       setMsg({ kind: "ok", text: `${t("New purchase order")} ${po.poNo} ✓` });
       setLines([{ productId: "", qty: "", unitPrice: "", free: false }]); setNote(""); setPoNo(""); check.reset();
+      poNoRef.current?.focus();   // ready for the next order
     } catch (e: any) { setMsg({ kind: "err", text: e.message }); } finally { setBusy(false); }
   }
 
@@ -106,14 +125,14 @@ export default function NewPoPage() {
 
       <div className="form-grid cols-3 mb-5">
         <div className={`field ${bad("poNo")}`}><label>{t("PO no")} <span className="req">*</span></label>
-          <input className="inp" value={poNo} onChange={(e) => setPoNo(e.target.value)}
+          <input ref={poNoRef} className="inp" value={poNo} onChange={(e) => setPoNo(e.target.value)}
             placeholder={t("Supplier's PO number")} /></div>
         <div className="field"><label>{t("Purchase date")} <span className="req">*</span></label>
           <DateInput className={`inp ${bad("date")}`} max={today()} value={orderDate} onChange={(e) => setOrderDate(e.target.value)} /></div>
         <div className={`field ${bad("supplier")}`}>
           <label className="flex items-center justify-between"><span>{t("Supplier")} <span className="req">*</span></span>
             <button type="button" className="text-[12px] font-medium" style={{ color: "var(--brand)" }} onClick={() => setNewSupplier(true)}>+ {t("New supplier")}</button></label>
-          <SearchSelect options={supplierOpts} value={supplierId}
+          <SearchSelect required options={supplierOpts} value={supplierId}
             onChange={(v) => {
               setSupplierId(v);
               setLines((ls) => ls.map((l) => (l.productId && productById[l.productId]?.supplierId !== v)
@@ -139,7 +158,8 @@ export default function NewPoPage() {
                     <div className={bad(`product-${i}`)}>
                       <div className="flex items-center gap-1">
                         <div className="flex-1 min-w-0">
-                          <SearchSelect options={productOpts} value={l.productId}
+                          <SearchSelect autoOpen={i > 0} required onEnterEmpty={i > 0 ? () => finishLines(i) : undefined}
+                            options={productOpts} value={l.productId}
                             onChange={(v) => update(i, {
                               productId: v,
                               unitPrice: l.unitPrice ? l.unitPrice : (lastPrices[v] != null ? String(lastPrices[v]) : l.unitPrice),
@@ -157,7 +177,8 @@ export default function NewPoPage() {
                   </td>
                   <td className="text-right align-top">
                     <input className={`inp num ${bad(`qty-${i}`)}`} style={{ width: 80, marginLeft: "auto" }} type="number" min={0}
-                      value={l.qty} onChange={(e) => update(i, { qty: e.target.value })} />
+                      value={l.qty} onChange={(e) => update(i, { qty: e.target.value })}
+                      onKeyDown={(e) => { if (l.free) enterAddsLine(e, i); }} />
                     <div className="h-4 mt-1" />
                   </td>
                   <td className="text-right align-top">
@@ -165,7 +186,7 @@ export default function NewPoPage() {
                       type="number" min={0}
                       value={l.free ? "" : l.unitPrice} disabled={l.free}
                       onChange={(e) => update(i, { unitPrice: e.target.value })}
-                      onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (i === lines.length - 1) addLine(); } }}
+                      onKeyDown={(e) => enterAddsLine(e, i)}
                       placeholder={l.free ? t("Free") : ""} />
                     <div className="h-4 mt-1" />
                   </td>
@@ -201,7 +222,7 @@ export default function NewPoPage() {
       </div>
 
       <div className="field mb-5"><label>{t("Narration")}</label>
-        <input className="inp" value={note} onChange={(e) => setNote(e.target.value)} placeholder={t("optional narration")} /></div>
+        <input ref={noteRef} className="inp" value={note} onChange={(e) => setNote(e.target.value)} placeholder={t("optional narration")} /></div>
 
       <button className="btn" onClick={submit} disabled={busy}>{busy ? "…" : t("Save")}</button>
       <TopMessage msg={check.msg ?? msg} />

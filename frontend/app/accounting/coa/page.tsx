@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import Select from "@/components/Select";
 import { endpoints, type AccountGroup, type LedgerRow } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { EditIcon, TrashIcon } from "@/components/Icons";
@@ -346,10 +347,10 @@ export default function ChartOfAccountsPage() {
           onChange={(v) => setGf((f) => ({ ...f, parentId: v, nature: v ? groupById[v]?.nature ?? f.nature : f.nature }))} />
         <div className="h-4 leading-4 text-[12px] muted">{gf.parentId ? pathOf(gf.parentId) : ""}</div></div>
       <div className="field"><label>{t("Nature")}</label>
-        <select className="inp" value={gf.nature} disabled={!!gf.parentId || (drawer?.kind === "group" && !!drawer.id)}
+        <Select className="inp" value={gf.nature} disabled={!!gf.parentId || (drawer?.kind === "group" && !!drawer.id)}
           onChange={(e) => setGf({ ...gf, nature: e.target.value as Nature })}>
           {NATURES.map((n) => <option key={n} value={n}>{t(n)}</option>)}
-        </select>
+        </Select>
         <div className="h-4 leading-4 text-[12px] muted">{gf.parentId ? t("Inherited from the parent group") : ""} {t("Normal balance")}: {normalBalance(gf.nature)}</div></div>
       <div className="field"><label>{t("Code")} <span className="req">*</span></label>
         <input className="inp" value={gf.code} disabled={drawer?.kind === "group" && !!drawer.id}

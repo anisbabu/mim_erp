@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { focusInvalid } from "@/lib/enterNav";
 
 /** The first thing missing on a form: `key` names the field (e.g. "customer", "qty-2"), `text` the message. */
 export type Problem = { key: string; text: string } | null;
@@ -7,7 +8,7 @@ export type Problem = { key: string; text: string } | null;
 /**
  * Step-by-step form check. The page works out `problem` live (the first missing field, in the
  * order of the form). On Save, `stop()` flags that field and returns true; the message shows in the
- * top bar and the field turns red (`bad(key)` -> "is-invalid"). As soon as the field gets its value,
+ * top bar, the cursor goes to the field and it turns red (`bad(key)` -> "is-invalid"). As soon as the field gets its value,
  * the message disappears. The next missing field shows on the next Save.
  *
  *   const check = useStepCheck(problem);
@@ -27,6 +28,7 @@ export function useStepCheck(problem: Problem) {
   const stop = useCallback(() => {
     if (!problem) return false;
     setFlagged(problem.key);
+    focusInvalid();
     return true;
   }, [problem]);
 

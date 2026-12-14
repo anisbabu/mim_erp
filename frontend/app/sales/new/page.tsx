@@ -1,6 +1,7 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import Select from "@/components/Select";
 import {
   endpoints, type Product, type Warehouse, type Shop, type Customer, type Supplier, type WarehouseStock, type UserView, type StockStatusRow, type Account,
 } from "@/lib/api";
@@ -11,6 +12,8 @@ import QuickCustomer from "@/components/QuickCustomer";
 import SearchSelect, { type Option } from "@/components/SearchSelect";
 import { productKeywords } from "@/lib/productSearch";
 import { useI18n } from "@/lib/i18n";
+import { enterField } from "@/lib/enterNav";
+import { salesCustomers } from "@/lib/salesCustomers";
 import TopMessage from "@/components/TopMessage";
 import { useStepCheck, type Problem } from "@/lib/useStepCheck";
 
@@ -86,6 +89,17 @@ export default function NewSalePage() {
   const [demo, setDemo] = useState<{ id: string; code: string; skipped: string[] } | null>(null);
   const [newCust, setNewCust] = useState(false);
   const [demoLoaded, setDemoLoaded] = useState(false);
+  const customerRef  = useRef<HTMLDivElement>(null);
+  const shopRef      = useRef<HTMLSelectElement>(null);
+  const transportRef = useRef<HTMLInputElement>(null);
+  const saveRef      = useRef<HTMLButtonElement>(null);
+
+  // keyboard-only entry: start at the shop when one must be chosen, else with the customer list open
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("demo")) return;   // arrives already filled
+    const el = shopRef.current ?? customerRef.current?.querySelector<HTMLElement>("button.inp");
+    if (el) enterField(el);
+  }, []);
 
   // stock-by-warehouse reference panel for whichever line's product was picked last — informational only;
   // delivery (which warehouse, how much now vs pending) is decided later on Sales orders → Fulfill.
@@ -125,9 +139,10 @@ export default function NewSalePage() {
     if (!id) return;
     endpoints.demoInvoice(id).then((d) => {
       const r = d.request;
-      const cust = (r.customerId && customers.find((c) => c.id === r.customerId))
-        || customers.find((c) => c.mobile && r.customerMobile && c.mobile === r.customerMobile)
-        || customers.find((c) => c.name === r.customerName);
+      const buyers = salesCustomers(customers);
+      const cust = (r.customerId && buyers.find((c) => c.id === r.customerId))
+        || buyers.find((c) => c.mobile && r.customerMobile && c.mobile === r.customerMobile)
+        || buyers.find((c) => c.name === r.customerName);
       if (cust) setCustomerId(cust.id);
       // the slip carries the (possibly corrected) name/mobile/address: use them as delivery details
       setDeliveryAddress(r.customerAddress || (cust ? (cust.deliveryAddress || cust.address || "") : ""));
@@ -160,7 +175,7 @@ export default function NewSalePage() {
     [suppliers, lang]);   // eslint-disable-line react-hooks/exhaustive-deps
   const warehouseById = useMemo(() => Object.fromEntries(warehouses.map((w) => [w.id, w])), [warehouses]);
   const customerOpts: Option[] = useMemo(
-    () => customers.map((c) => ({ value: c.id, label: `${dn(c)} (${t(c.type)})`, sublabel: c.mobile, keywords: dnBoth(c) })),
+    () => salesCustomers(customers).map((c) => ({ value: c.id, label: `${dn(c)} (${t(c.type)})`, sublabel: c.mobile, keywords: dnBoth(c) })),
     [customers, lang]);
   const needsSalesperson = user?.role !== "SALESPERSON";
   const salespersonOpts: Option[] = useMemo(
@@ -247,12 +262,18 @@ export default function NewSalePage() {
     if (m === "normal") setMasters((ms) => ms.map((mm) => ({ ...mm, details: mm.details.map((d) => ({ ...d, discount: "" })) })));
   }
 
-  // Enter in a Detail's qty / price / total moves to the next Detail (same line, then the next line's
-  // first Detail), adding a new Detail to the current line once there's nowhere left to go.
+  // Enter walks a Detail's own fields (qty, price, discount %, then who does the work and their pay on a
+  // Service), skipping the gross total. After the last one it moves to the next Detail (same line, then the
+  // next line's first Detail), adding a new Detail or line once there's nowhere left to go.
   function detailEnter(e: KeyboardEvent<HTMLElement>, mi: number, di: number) {
     const el = e.target as HTMLElement;
     if (e.key !== "Enter" || !e.currentTarget.contains(el) || (el.tagName !== "INPUT" && el.tagName !== "SELECT")) return;
+    if (e.nativeEvent.isComposing) return;
     e.preventDefault();
+    if (e.repeat) return;
+    const next = Array.from(document.querySelectorAll<HTMLElement>(`[data-mi="${mi}"][data-di="${di}"] :is(input.inp, button.inp):not([data-total])`))
+      .find((f) => f.offsetParent !== null && !!(el.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING));
+    if (next) { enterField(next); return; }
     const m = masters[mi];
     if (di < m.details.length - 1) { setFocusTarget({ mi, di: di + 1 }); return; }
     if (mi < masters.length - 1) { setFocusTarget({ mi: mi + 1, di: 0 }); return; }
@@ -262,6 +283,20 @@ export default function NewSalePage() {
     setFocusTarget({ mi: mi + 1, di: 0 });
   }
 
+  // Enter on an empty product = nothing more to add: drop the blank row. In a Custom line carry on with a new
+  // line; otherwise go to Transport & Lifting, or Save when that isn't shown.
+  function finishLines(mi: number, di: number) {
+    const m = masters[mi];
+    if (di > 0) {
+      removeDetail(mi, di);
+      if (mi === masters.length - 1) addLine();
+      setFocusTarget({ mi: mi + 1, di: 0 });
+      return;
+    }
+    (transportRef.current ?? saveRef.current)?.focus();
+    if (!m.custom && !m.details[0].qty && !m.details[0].unitPrice) removeLine(mi);
+  }
+
   // focus the product field of a detail once it is on screen (desktop row or mobile card, whichever shows)
   useEffect(() => {
     if (!focusTarget) return;
@@ -269,7 +304,7 @@ export default function NewSalePage() {
     if (mi >= masters.length || di >= masters[mi].details.length) return;
     const btn = Array.from(document.querySelectorAll<HTMLElement>(`[data-mi="${mi}"][data-di="${di}"] button.inp`))
       .find((b) => b.offsetParent !== null);
-    btn?.focus();
+    if (btn) enterField(btn);
     setFocusTarget(null);
   }, [focusTarget, masters]);
 
@@ -350,10 +385,18 @@ export default function NewSalePage() {
         cashAccount:         paymentMode === "BANK" ? (bankLedger || null) : null,
       });
       if (demo) { endpoints.linkDemoInvoice(demo.id, res.soId).catch(() => {}); setDemo(null); }
-      setMsg({ kind: "ok", text: `${t("Sale")} ${res.soNo} ${t("created")} — ${t("fulfill it from Sales orders to deliver")}` });
+      const saved = { kind: "ok" as const, text: `${t("Sale")} ${res.soNo} ${t("created")} — ${t("fulfill it from Sales orders to deliver")}` };
+      setMsg(saved);
+      // the invoice PDF goes to the customer's WhatsApp by itself. Not awaited: the order is already saved, so a
+      // failed send never blocks the next one. The result is added to the message only while it is still this order's.
+      const addToMsg = (note: string) => setMsg((m) => (m === saved ? { ...saved, text: `${saved.text} · ${note}` } : m));
+      endpoints.shareOrderInvoiceWhatsApp(res.soId, lang)
+        .then((r) => addToMsg(`${t("Sent to WhatsApp")} ${r.sentTo}`))
+        .catch((e: any) => addToMsg(`${t("Invoice not sent to WhatsApp")}: ${e.message}`));
       setMasters([blankMaster()]);
       setTransport(""); setDeliveryAddress(""); setDeliveryMobile("");
       setPanelProductId(""); setStockPanel([]);
+      customerRef.current?.querySelector<HTMLElement>("button.inp")?.focus();   // ready for the next order
     } catch (e: any) {
       setMsg({ kind: "err", text: e.message });
     } finally { setBusy(false); }
@@ -388,7 +431,7 @@ export default function NewSalePage() {
             <span className="shop-bar-label">{t("Shop")} <span className="req">*</span></span>
             {activeShopId
               ? <b>{shops.find((x) => x.id === activeShopId) ? dn(shops.find((x) => x.id === activeShopId)!) : "…"}</b>
-              : <select className="shop-bar-select" value={localShopId} onChange={(e) => { setLocalShopId(e.target.value); setMsg(null); }}>
+              : <select ref={shopRef} className="shop-bar-select" value={localShopId} onChange={(e) => { setLocalShopId(e.target.value); setMsg(null); }}>
                   <option value="">{t("Select shop…")}</option>
                   {shops.map((x) => <option key={x.id} value={x.id}>{dn(x)}</option>)}
                 </select>}
@@ -432,10 +475,10 @@ export default function NewSalePage() {
 
       {/* Header fields */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 mb-5">
-        <div className={`field ${check.bad("customer")}`}>
+        <div ref={customerRef} className={`field ${check.bad("customer")}`}>
           <label className="flex items-center justify-between"><span>{t("Customer")} <span className="req">*</span></span>
             <button type="button" className="text-[12px] font-medium" style={{ color: "var(--brand)" }} onClick={() => setNewCust(true)}>+ {t("New customer")}</button></label>
-          <SearchSelect options={customerOpts} value={customerId}
+          <SearchSelect required options={customerOpts} value={customerId}
             onChange={pickCustomer} placeholder={t("Search name or mobile…")} />
         </div>
         <div className="field">
@@ -451,24 +494,24 @@ export default function NewSalePage() {
         {needsSalesperson && (
           <div className={`field ${check.bad("salesperson")}`}>
             <label>{t("Salesperson")} <span className="req">*</span></label>
-            <SearchSelect options={salespersonOpts} value={salespersonId}
+            <SearchSelect required options={salespersonOpts} value={salespersonId}
               onChange={setSalespersonId} placeholder={t("Search…")} />
           </div>
         )}
         <div className="field">
           <label>{t("Payment")}</label>
-          <select className="inp" value={paymentMode} onChange={(e) => setPaymentMode(e.target.value as "CASH" | "BANK" | "CREDIT")}>
+          <Select className="inp" value={paymentMode} onChange={(e) => setPaymentMode(e.target.value as "CASH" | "BANK" | "CREDIT")}>
             <option value="CASH">{t("Cash")}</option>
             <option value="BANK">{t("Bank")}</option>
             <option value="CREDIT">{t("Credit (party)")}</option>
-          </select>
+          </Select>
         </div>
         {paymentMode === "BANK" && (
           <div className="field">
             <label>{t("Bank ledger")}</label>
-            <select className="inp" value={bankLedger} onChange={(e) => setBankLedger(e.target.value)}>
+            <Select className="inp" value={bankLedger} onChange={(e) => setBankLedger(e.target.value)}>
               {banks.map((b) => <option key={b.id} value={b.code}>{dn(b as any)} ({b.code})</option>)}
-            </select>
+            </Select>
           </div>
         )}
       </div>
@@ -528,7 +571,8 @@ export default function NewSalePage() {
                     <Fragment key={di}>
                       <tr data-mi={mi} data-di={di} onKeyDown={(e) => detailEnter(e, mi, di)}>
                         <td className="align-top">
-                          <div className={check.bad(`product-${mi}-${di}`)}><SearchSelect options={productOpts} value={l.productId}
+                          <div className={check.bad(`product-${mi}-${di}`)}><SearchSelect required onEnterEmpty={mi + di > 0 ? () => finishLines(mi, di) : undefined}
+                            options={productOpts} value={l.productId}
                             onChange={(v) => selectDetailProduct(mi, di, v)} placeholder={t("Search name, code, supplier, mm…")} /></div>
                           <div className="h-4 mt-1" />
                         </td>
@@ -561,7 +605,7 @@ export default function NewSalePage() {
                         )}
                         <td className="text-right align-top">
                           <input className="inp text-right tabular-nums" style={{ width: 105, marginLeft: "auto" }}
-                            type="number" min={0} value={grossTotal ? grossTotal.toFixed(2) : ""}
+                            type="number" data-total min={0} value={grossTotal ? grossTotal.toFixed(2) : ""}
                             onChange={(e) => { const tot = Number(e.target.value), q = Number(l.qty); if (q > 0) updateDetail(mi, di, { unitPrice: String(tot / q) }); }}
                             placeholder="0.00" />
                           <div className="h-4 mt-1" />
@@ -588,7 +632,7 @@ export default function NewSalePage() {
                         </td>
                       </tr>
                       {isService && (
-                        <tr style={{ background: "var(--surface)" }}>
+                        <tr data-mi={mi} data-di={di} onKeyDown={(e) => detailEnter(e, mi, di)} style={{ background: "var(--surface)" }}>
                           <td colSpan={colCount} className="px-3 py-2">
                             <div className="flex flex-wrap items-center gap-2">
                               <span className="text-xs muted shrink-0">{t("Pasted by")} <span className="req">*</span></span>
@@ -660,7 +704,8 @@ export default function NewSalePage() {
                         </button>
                       )}
                     </div>
-                    <div className={check.bad(`product-${mi}-${di}`)}><SearchSelect options={productOpts} value={l.productId}
+                    <div className={check.bad(`product-${mi}-${di}`)}><SearchSelect required onEnterEmpty={mi + di > 0 ? () => finishLines(mi, di) : undefined}
+                            options={productOpts} value={l.productId}
                       onChange={(v) => selectDetailProduct(mi, di, v)} placeholder={t("Search name, code, supplier, mm…")} /></div>
                     <div className="grid grid-cols-2 gap-3">
                       <div>
@@ -676,7 +721,7 @@ export default function NewSalePage() {
                       </div>
                       <div>
                         <label className="text-xs muted block mb-1">{t("Gross total")}</label>
-                        <input className="inp text-right tabular-nums w-full" type="number" min={0}
+                        <input className="inp text-right tabular-nums w-full" type="number" data-total min={0}
                           value={grossTotal ? grossTotal.toFixed(2) : ""}
                           onChange={(e) => { const tot = Number(e.target.value), q = Number(l.qty); if (q > 0) updateDetail(mi, di, { unitPrice: String(tot / q) }); }}
                           placeholder="0.00" />
@@ -739,7 +784,7 @@ export default function NewSalePage() {
               <span className="tabular-nums text-right" style={{ color: "#b3261e" }}>-{totalDiscount.toFixed(2)}</span>
             </>)}
             <span className="text-xs muted text-right">{t("Transport & Lifting")}</span>
-            <input className="inp text-right tabular-nums" style={{ width: 120 }}
+            <input ref={transportRef} className="inp text-right tabular-nums" style={{ width: 120 }}
               type="number" min={0} placeholder="0"
               value={transport} onChange={(e) => setTransport(e.target.value)} />
             <span className="text-xs muted font-semibold text-right">{t("Net total")}</span>
@@ -751,7 +796,7 @@ export default function NewSalePage() {
       )}
 
       <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-        <button className="btn w-full sm:w-auto shrink-0" onClick={submit} disabled={busy}>
+        <button ref={saveRef} className="btn w-full sm:w-auto shrink-0" onClick={submit} disabled={busy}>
           {busy ? t("Creating…") : t("Save order")}
         </button>
         <TopMessage msg={check.msg ?? msg} />

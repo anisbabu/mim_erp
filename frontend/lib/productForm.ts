@@ -168,27 +168,19 @@ export function genHardwareSku(
   return `${n}${sup}`;
 }
 
+/** Full name with the brand in brackets at the end, e.g. "18MM GARJON PLY (AHMED)"; no brand = no brackets. */
 export function genFullName(
-  f: { type?: string; thicknessMm?: number; edgingSize?: string; name?: string; category?: string; color?: string; supplierId?: string },
-  suppliers: { id: string; name: string }[],
+  f: { type?: string; thicknessMm?: number; edgingSize?: string; name?: string; category?: string; color?: string; supplierTag?: string },
 ): string {
-  if (f.type === "BOARD") {
-    const supWords = suppliers.find((s) => s.id === f.supplierId)?.name?.trim().split(/\s+/) ?? [];
-    // a 9-letter-or-shorter first word (e.g. an initialism) isn't descriptive alone — tack on the next word
-    const supWord = supWords.length > 1 && supWords[0].length <= 9 ? `${supWords[0]} ${supWords[1]}` : supWords[0];
-    const supPart = supWord ? `(${supWord})` : "";
-    const thicknessPart = f.category === "EDGING"
-      ? (f.edgingSize ?? "")
-      : (f.thicknessMm != null ? `${f.thicknessMm}MM` : "");
-    return [
-      thicknessPart,
-      f.name?.trim() ?? "",
-      f.category?.trim() ?? "",
-      f.color?.trim() ?? "",
-      supPart,
-    ].filter(Boolean).join("-");
-  }
-  return f.name?.trim() ?? "";
+  const name = f.name?.trim() ?? "";
+  const brand = f.supplierTag?.trim();
+  // the typed name may already carry the brand: don't write it twice
+  const brandPart = name && brand && !name.toUpperCase().includes(`(${brand.toUpperCase()})`) ? `(${brand})` : "";
+  if (f.type !== "BOARD") return [name, brandPart].filter(Boolean).join(" ");
+  const thicknessPart = f.category === "EDGING"
+    ? (f.edgingSize ?? "")
+    : (f.thicknessMm != null ? `${f.thicknessMm}MM` : "");
+  return [thicknessPart, name, f.category?.trim(), f.color?.trim(), brandPart].filter(Boolean).join(" ");
 }
 
 /** Required fields missing from a product form, in the same order the full editor checks them. */
@@ -203,9 +195,6 @@ export function missingProductFields(f: Partial<Product>, t: (s: string) => stri
   if (isBoard && !f.category)         missing.push(t("Category"));
   if (isBoard && !f.supplierId)       missing.push(t("Supplier"));
   if (!f.unit)                        missing.push(t("Unit"));
-  const blank = (v: unknown) => v === undefined || v === null || v === "";
-  if (blank(f.priceLower))            missing.push(t("Price (low)"));
-  if (blank(f.priceUpper))            missing.push(t("Price (high)"));
   return missing;
 }
 

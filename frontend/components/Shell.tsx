@@ -199,11 +199,22 @@ export default function Shell({ children }: { children: ReactNode }) {
       if (!/^\d*\.?\d*$/.test(text)) e.preventDefault();
     }
 
+    // number boxes (qty, price, amount): reaching or clicking one selects the whole value, so typing
+    // replaces it. Click is needed too - mouse-up after focus would drop the selection.
+    function selectAll(e: Event) {
+      const el = e.target;
+      if (el instanceof HTMLInputElement && el.matches("input[type=number], input.num")) el.select();
+    }
+
+    document.addEventListener("focusin", selectAll);
+    document.addEventListener("click",   selectAll);
     document.addEventListener("input",   onInput,   true);
     document.addEventListener("blur",    onBlur,    true);
     document.addEventListener("keydown", onKeyDown, true);
     document.addEventListener("paste",   onPaste,   true);
     return () => {
+      document.removeEventListener("focusin", selectAll);
+      document.removeEventListener("click",   selectAll);
       document.removeEventListener("input",   onInput,   true);
       document.removeEventListener("blur",    onBlur,    true);
       document.removeEventListener("keydown", onKeyDown, true);

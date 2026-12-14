@@ -41,7 +41,7 @@ public class WhatsAppShareService {
         this.customers = customers;
         this.whatsapp = whatsapp;
         this.signer = signer;
-        this.publicBaseUrl = publicBaseUrl;
+        this.publicBaseUrl = DocLinkSigner.firstUrl(publicBaseUrl);
         this.templateEn = templateEn;
         this.templateBn = templateBn;
     }

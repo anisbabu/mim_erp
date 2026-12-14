@@ -110,7 +110,7 @@ export default function NewSupplierBillPage() {
       <form className="card p-5 mb-4" onSubmit={(e) => { e.preventDefault(); save(); }}>
         <div className="form-grid">
           <div className={`field ${check.bad("supplier")}`} style={{ gridColumn: "span 2" }}><label>{t("Supplier")} <span className="req">*</span></label>
-            <SearchSelect options={supplierOpts} value={supplierId} onChange={(v) => { setSupplierId(v); setPicked({}); setErr(""); }}
+            <SearchSelect autoOpen required options={supplierOpts} value={supplierId} onChange={(v) => { setSupplierId(v); setPicked({}); setErr(""); }}
               placeholder={t("Suppliers with goods not billed…")} />
             <div className="h-4 leading-4 text-[11px] muted">{supplierId ? `${mine.length} ${t("receipts not billed")}` : ""}</div></div>
           <div className="field"><label>{t("Supplier bill no.")} <span className="req">*</span></label>

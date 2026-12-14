@@ -28,6 +28,11 @@ public class DocLinkSigner {
         this.key = secret.getBytes(StandardCharsets.UTF_8);
     }
 
+    /** PUBLIC_URL may list several addresses (it also feeds CORS); links use the first one. */
+    public static String firstUrl(String urls) {
+        return urls.split(",")[0].trim().replaceAll("/+$", "");
+    }
+
     public record Payload(String kind, UUID id, List<UUID> dcIds, String lang) {}
 
     public String sign(String kind, UUID id, List<UUID> dcIds, String lang, Duration ttl) {

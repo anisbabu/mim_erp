@@ -305,7 +305,7 @@ export default function ChequesPage() {
       <div className="card p-5 mb-6">
         <div className="form-grid cols-4">
           <div className="field" style={{ gridColumn: "span 2" }}><label>{t("Customer")}</label>
-            <SearchSelect options={customerOpts} value={customerId} onChange={setCustomerId}
+            <SearchSelect autoFocus required options={customerOpts} value={customerId} onChange={setCustomerId}
               placeholder={t("Search name or mobile…")} />
             <div className="h-4 leading-4 text-[12px] muted">
               {customerId && custDue !== null && (

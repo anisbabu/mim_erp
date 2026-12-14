@@ -213,7 +213,7 @@ export default function JournalForm({ onPosted }: { onPosted: () => void }) {
       {salary ? <SalaryForm key={salary} mode={salary} ledgers={ledgers} onPosted={posted} /> : <>
       <div className="form-grid cols-2 mb-4">
         <div className="field"><label>{t("Date")}</label>
-          <DateInput className="inp" value={entryDate} onChange={(e) => setEntryDate(e.target.value)} /></div>
+          <DateInput autoFocus className="inp" value={entryDate} onChange={(e) => setEntryDate(e.target.value)} /></div>
         <div className="field"><label>{t("Narration")}</label>
           <input className="inp" value={narration} onChange={(e) => setNarration(e.target.value)} placeholder={t("What is this entry for?")} /></div>
       </div>
@@ -233,13 +233,19 @@ export default function JournalForm({ onPosted }: { onPosted: () => void }) {
                 <tr>
                   <td className="muted text-center" style={{ borderBottom: 0 }}>{i + 1}</td>
                   <td style={{ borderBottom: 0 }}><div className={check.bad(`acct-${i}`)}>
-                    <SearchSelect options={l.prefer ? preferred[l.prefer] ?? options : options} value={l.accountId} disabled={load !== "ready"}
+                    <SearchSelect autoOpen={i > 1} options={l.prefer ? preferred[l.prefer] ?? options : options} value={l.accountId} disabled={load !== "ready"}
                       onChange={(v) => setLedger(i, v)} placeholder={placeholder} /></div></td>
                   {(["debit", "credit"] as const).map((side) => (
                     <td key={side} style={{ borderBottom: 0 }}>
                       <input className={`inp num ${check.bad(`amt-${i}`)}`} style={{ width: "100%" }} type="number" min={0} step="0.01"
                         aria-label={`${t(side === "debit" ? "Debit" : "Credit")} ${i + 1}`}
-                        value={l[side]} onChange={(e) => setAmount(i, side, e.target.value)} /></td>
+                        value={l[side]} onChange={(e) => setAmount(i, side, e.target.value)}
+                        onKeyDown={(e) => {
+                          // last line and still not balanced: Enter adds a line for the difference
+                          if (e.key !== "Enter" || e.repeat || side !== "credit" || i !== lines.length - 1 || diff === 0) return;
+                          e.preventDefault();
+                          addLine();
+                        }} /></td>
                   ))}
                   <td className="text-right" style={{ borderBottom: 0 }}>
                     {lines.length > 2 && <button type="button" className="btn-icon btn-icon-del" title={t("Remove")} aria-label={t("Remove")} onClick={() => removeLine(i)}><TrashIcon /></button>}</td>

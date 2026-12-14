@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
+import Select from "@/components/Select";
 import { useI18n } from "@/lib/i18n";
 import { endpoints, type Product, type Supplier, type Warehouse } from "@/lib/api";
 import SearchSelect from "@/components/SearchSelect";
@@ -107,7 +108,7 @@ export default function AdjustPage() {
         <div>
           <label className="text-xs text-[#6b6960]">{t("Supplier")}</label>
           <div className="mt-1">
-            <SearchSelect
+            <SearchSelect autoFocus
               value={supplierId}
               onChange={setSupplierId}
               placeholder={t("All suppliers")}
@@ -125,7 +126,7 @@ export default function AdjustPage() {
         <div>
           <label className="text-xs text-[#6b6960]">{t("Product")}</label>
           <div className={`mt-1 ${check.bad("product")}`}>
-            <SearchSelect
+            <SearchSelect required
               value={productId}
               onChange={setProductId}
               placeholder={t("Select…")}
@@ -147,10 +148,10 @@ export default function AdjustPage() {
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="text-xs text-[#6b6960]">{isTransfer ? t("From warehouse") : t("Warehouse")}</label>
-            <select className={`inp mt-1 ${check.bad("from")}`} value={fromWarehouseId} onChange={(e) => { setFromWarehouseId(e.target.value); setToWarehouseId(""); }}>
+            <Select className={`inp mt-1 ${check.bad("from")}`} value={fromWarehouseId} onChange={(e) => { setFromWarehouseId(e.target.value); setToWarehouseId(""); }}>
               <option value="">{t("Select…")}</option>
               {warehouses.map((w) => <option key={w.id} value={w.id}>{dn(w)}</option>)}
-            </select>
+            </Select>
             <div className="h-4 leading-4 mt-0.5 text-xs text-[#6b6960]">
               {productId && fromWarehouseId
                 ? `${t("On hand:")} ${availability[fromWarehouseId] ?? 0}`
@@ -160,10 +161,10 @@ export default function AdjustPage() {
           {isTransfer && (
             <div>
               <label className="text-xs text-[#6b6960]">{t("To warehouse")}</label>
-              <select className={`inp mt-1 ${check.bad("to")}`} value={toWarehouseId} onChange={(e) => setToWarehouseId(e.target.value)}>
+              <Select className={`inp mt-1 ${check.bad("to")}`} value={toWarehouseId} onChange={(e) => setToWarehouseId(e.target.value)}>
                 <option value="">{t("Select…")}</option>
                 {warehouses.filter((w) => w.id !== fromWarehouseId).map((w) => <option key={w.id} value={w.id}>{dn(w)}</option>)}
-              </select>
+              </Select>
               <div className="h-4 leading-4 mt-0.5 text-xs text-[#6b6960]">
                 {productId && toWarehouseId
                   ? `${t("On hand:")} ${availability[toWarehouseId] ?? 0}`

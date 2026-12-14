@@ -1,10 +1,12 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { endpoints, type Product, type ProductGroup, type Supplier } from "@/lib/api";
+import Select from "@/components/Select";
+import { endpoints, type Brand, type Product, type ProductGroup, type Supplier } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { CopyIcon, EditIcon, TrashIcon } from "@/components/Icons";
 import TopMessage from "@/components/TopMessage";
 import GroupField from "@/components/GroupField";
+import BrandField from "@/components/BrandField";
 import SearchSelect, { type Option } from "@/components/SearchSelect";
 import QuickSupplier from "@/components/QuickSupplier";
 import {
@@ -20,6 +22,7 @@ export default function ProductsPage() {
   const [rows, setRows]         = useState<Product[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [groups, setGroups]    = useState<ProductGroup[]>([]);
+  const [brands, setBrands]    = useState<Brand[]>([]);
   const [f, setF]               = useState<Partial<Product>>({ type: "BOARD", unit: "PCS" });
   const [editId, setEditId]     = useState<string | null>(null);
   const [manualSku, setManualSku] = useState(false);
@@ -30,7 +33,7 @@ export default function ProductsPage() {
   const [newSupplier, setNewSupplier] = useState(false);
 
   const load = () => endpoints.products().then(setRows).catch(() => {});
-  useEffect(() => { load(); endpoints.suppliers().then(setSuppliers).catch(() => {}); endpoints.productGroups().then(setGroups).catch(() => {}); }, []);
+  useEffect(() => { load(); endpoints.suppliers().then(setSuppliers).catch(() => {}); endpoints.productGroups().then(setGroups).catch(() => {}); endpoints.brands().then(setBrands).catch(() => {}); }, []);
 
   // Auto-generate SKU when creating new
   useEffect(() => {
@@ -43,10 +46,10 @@ export default function ProductsPage() {
 
   // Auto-generate full name
   useEffect(() => {
-    const fn = genFullName(f, suppliers);
+    const fn = genFullName(f);
     setF((prev) => ({ ...prev, fullName: fn || undefined }));
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [f.type, f.thicknessMm, f.edgingSize, f.name, f.category, f.color, f.supplierId, suppliers]);
+  }, [f.type, f.thicknessMm, f.edgingSize, f.name, f.category, f.color, f.supplierTag]);
 
   function reset() { setF({ type: "BOARD", unit: "PCS" }); setEditId(null); setManualSku(false); setCopyOf(null); }
 
@@ -66,7 +69,7 @@ export default function ProductsPage() {
     setMsg(null);
     const missing = missingProductFields(f, t);
     if (missing.length) { setMsg({ kind: "err", text: `${t("Required")}: ${missing.join(", ")}` }); return; }
-    if (Number(f.priceLower) > Number(f.priceUpper)) {
+    if (f.priceLower != null && f.priceUpper != null && Number(f.priceLower) > Number(f.priceUpper)) {
       setMsg({ kind: "err", text: t("Price (low) cannot be above Price (high)") }); return;
     }
     // Code (SKU) is unique; an unchanged copy keeps the original's code
@@ -138,41 +141,41 @@ export default function ProductsPage() {
           <div className="form-grid cols-3">
             {/* row 1 */}
             <div className="field"><label>{t("Type")} <R /></label>
-              <select className="inp" value={f.type} onChange={(e) => handleType(e.target.value as "BOARD" | "HARDWARE")}>
+              <Select autoFocus className="inp" value={f.type} onChange={(e) => handleType(e.target.value as "BOARD" | "HARDWARE")}>
                 <option value="BOARD">{t("Board")}</option>
                 <option value="HARDWARE">{t("Hardware")}</option>
-              </select></div>
+              </Select></div>
             <div className="field"><label>{t("Category")} <R /></label>
-              <select className="inp" value={f.category ?? ""} onChange={(e) => handleCategory(e.target.value)}>
+              <Select className="inp" value={f.category ?? ""} onChange={(e) => handleCategory(e.target.value)}>
                 <option value="">— {t("Select")} —</option>
                 {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-              </select></div>
+              </Select></div>
             {f.category === "EDGING" ? (
               <div className="field"><label>{t("Thickness")} <R /></label>
-                <select className="inp" value={f.edgingSize ?? ""} onChange={(e) => setF({ ...f, edgingSize: e.target.value || undefined })}>
+                <Select className="inp" value={f.edgingSize ?? ""} onChange={(e) => setF({ ...f, edgingSize: e.target.value || undefined })}>
                   <option value="">— {t("Select")} —</option>
                   {EDGING_SIZES.map((v) => <option key={v} value={v}>{v}</option>)}
-                </select></div>
+                </Select></div>
             ) : f.category === "LOOSE VENEER" ? (
               <div className="field"><label>{t("Thickness")} <R /></label>
                 <div className="flex items-center gap-2">
-                  <select className="inp flex-1" value={f.thicknessMm ?? ""} onChange={(e) => setF({ ...f, thicknessMm: e.target.value ? Number(e.target.value) : undefined, thicknessLabel: undefined })}>
+                  <Select className="inp flex-1" value={f.thicknessMm ?? ""} onChange={(e) => setF({ ...f, thicknessMm: e.target.value ? Number(e.target.value) : undefined, thicknessLabel: undefined })}>
                     <option value="">— {t("Select")} —</option>
                     {(f.thicknessMm != null && !VENEER_THICKNESSES.includes(Number(f.thicknessMm))
                       ? [...VENEER_THICKNESSES, Number(f.thicknessMm)].sort((a, b) => a - b)
                       : VENEER_THICKNESSES).map((v) => (
                       <option key={v} value={v}>{f.thicknessLabel && v === Number(f.thicknessMm) ? f.thicknessLabel : v}</option>))}
-                  </select>
+                  </Select>
                   <span className="text-sm font-semibold muted">INCH</span>
                 </div></div>
             ) : (
               <div className="field"><label>{t("Thickness")} <R /></label>
                 <div className="flex items-center gap-2">
-                  <select className="inp flex-1" value={f.thicknessMm ?? ""} onChange={(e) => setF({ ...f, thicknessMm: e.target.value ? Number(e.target.value) : undefined, thicknessLabel: undefined })}>
+                  <Select className="inp flex-1" value={f.thicknessMm ?? ""} onChange={(e) => setF({ ...f, thicknessMm: e.target.value ? Number(e.target.value) : undefined, thicknessLabel: undefined })}>
                     <option value="">— {t("Select")} —</option>
                     {thicknessOptionsFor(f.category, f.thicknessMm).map((v) => (
                       <option key={v} value={v}>{f.thicknessLabel && v === Number(f.thicknessMm) ? f.thicknessLabel : v}</option>))}
-                  </select>
+                  </Select>
                   <span className="text-sm font-semibold muted">MM</span>
                 </div></div>
             )}
@@ -182,16 +185,16 @@ export default function ProductsPage() {
             <div className="field"><label>{t("Name (Bangla)")} <R /></label>
               <input className="inp" value={f.nameBn ?? ""} onChange={(e) => setF({ ...f, nameBn: e.target.value })} /></div>
             <div className="field"><label>{t("Color")}</label>
-              <select className="inp" value={f.color ?? ""} onChange={(e) => setF({ ...f, color: e.target.value || undefined })}>
+              <Select className="inp" value={f.color ?? ""} onChange={(e) => setF({ ...f, color: e.target.value || undefined })}>
                 <option value="">— {t("Select")} —</option>
                 {colorOptionsFor(f.category).map((c) => <option key={c} value={c}>{c}</option>)}
-              </select></div>
+              </Select></div>
             {sideApplicable && (
               <div className="field"><label>{t("One Side/Both Side")}</label>
-                <select className="inp" value={f.side ?? ""} onChange={(e) => setF({ ...f, side: e.target.value || undefined })}>
+                <Select className="inp" value={f.side ?? ""} onChange={(e) => setF({ ...f, side: e.target.value || undefined })}>
                   <option value="">— {t("Select")} —</option>
                   {SIDES.map((s) => <option key={s.value} value={s.value}>{s.value} ({s.label})</option>)}
-                </select></div>
+                </Select></div>
             )}
             {/* row 3 */}
             <div className="field"><label>{t("Unit")}</label>
@@ -200,11 +203,11 @@ export default function ProductsPage() {
                 <button type="button" className="text-[12px] font-medium" style={{ color: "var(--brand)" }} onClick={() => setNewSupplier(true)}>+ {t("New supplier")}</button></label>
               <SearchSelect options={supplierOpts} value={f.supplierId ?? ""}
                 onChange={(v) => setF({ ...f, supplierId: v || undefined })} placeholder={t("Search…")} /></div>
-            <div className="field"><label>{t("Price")} ({t("low")}) <R /></label>
+            <div className="field"><label>{t("Price")} ({t("low")})</label>
               <input className="inp num" type="number" value={f.priceLower ?? ""}
                 onChange={(e) => setF({ ...f, priceLower: e.target.value ? Number(e.target.value) : undefined })} /></div>
             {/* row 4 */}
-            <div className="field"><label>{t("Price")} ({t("high")}) <R /></label>
+            <div className="field"><label>{t("Price")} ({t("high")})</label>
               <input className="inp num" type="number" value={f.priceUpper ?? ""}
                 onChange={(e) => setF({ ...f, priceUpper: e.target.value ? Number(e.target.value) : undefined })} /></div>
             <div className="field"><label>{t("Code")} (auto)</label>
@@ -219,18 +222,18 @@ export default function ProductsPage() {
             <GroupField groups={groups} value={f.productGroupId ?? ""}
               onChange={(id) => setF((prev) => ({ ...prev, productGroupId: id || undefined }))}
               onCreated={(g) => setGroups((gs) => gs.some((x) => x.id === g.id) ? gs : [...gs, g].sort((a, b) => a.name.localeCompare(b.name)))} />
-            <div className="field"><label>{t("Supplier Tag")}</label>
-              <input className="inp" value={f.supplierTag ?? ""}
-                onChange={(e) => setF((prev) => ({ ...prev, supplierTag: e.target.value || undefined }))} /></div>
+            <BrandField brands={brands} value={f.supplierTag ?? ""}
+              onChange={(name) => setF((prev) => ({ ...prev, supplierTag: name || undefined }))}
+              onCreated={(b) => setBrands((bs) => bs.some((x) => x.id === b.id) ? bs : [...bs, b].sort((a, c) => a.name.localeCompare(c.name)))} />
           </div>
         ) : (
           <div className="form-grid cols-3">
             {/* row 1 */}
             <div className="field"><label>{t("Type")} <R /></label>
-              <select className="inp" value={f.type} onChange={(e) => handleType(e.target.value as "BOARD" | "HARDWARE")}>
+              <Select className="inp" value={f.type} onChange={(e) => handleType(e.target.value as "BOARD" | "HARDWARE")}>
                 <option value="BOARD">{t("Board")}</option>
                 <option value="HARDWARE">{t("Hardware")}</option>
-              </select></div>
+              </Select></div>
             {/* hardware has no category */}
             <div className="field"><label>{t("Name")} <R /></label>
               <input className="inp" value={f.name ?? ""} onChange={(e) => setF({ ...f, name: e.target.value })} /></div>
@@ -241,15 +244,15 @@ export default function ProductsPage() {
               <SearchSelect options={supplierOpts} value={f.supplierId ?? ""}
                 onChange={(v) => setF({ ...f, supplierId: v || undefined })} placeholder={t("Search…")} /></div>
             <div className="field"><label>{t("Unit")} <R /></label>
-              <select className="inp" value={f.unit ?? ""} onChange={(e) => setF({ ...f, unit: e.target.value || undefined })}>
+              <Select className="inp" value={f.unit ?? ""} onChange={(e) => setF({ ...f, unit: e.target.value || undefined })}>
                 <option value="">— {t("Select")} —</option>
                 {HW_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
-              </select></div>
-            <div className="field"><label>{t("Price")} ({t("low")}) <R /></label>
+              </Select></div>
+            <div className="field"><label>{t("Price")} ({t("low")})</label>
               <input className="inp num" type="number" value={f.priceLower ?? ""}
                 onChange={(e) => setF({ ...f, priceLower: e.target.value ? Number(e.target.value) : undefined })} /></div>
             {/* row 3 */}
-            <div className="field"><label>{t("Price")} ({t("high")}) <R /></label>
+            <div className="field"><label>{t("Price")} ({t("high")})</label>
               <input className="inp num" type="number" value={f.priceUpper ?? ""}
                 onChange={(e) => setF({ ...f, priceUpper: e.target.value ? Number(e.target.value) : undefined })} /></div>
             <div className="field"><label>{t("Code")} (auto)</label>
@@ -264,9 +267,9 @@ export default function ProductsPage() {
             <GroupField groups={groups} value={f.productGroupId ?? ""}
               onChange={(id) => setF((prev) => ({ ...prev, productGroupId: id || undefined }))}
               onCreated={(g) => setGroups((gs) => gs.some((x) => x.id === g.id) ? gs : [...gs, g].sort((a, b) => a.name.localeCompare(b.name)))} />
-            <div className="field"><label>{t("Supplier Tag")}</label>
-              <input className="inp" value={f.supplierTag ?? ""}
-                onChange={(e) => setF((prev) => ({ ...prev, supplierTag: e.target.value || undefined }))} /></div>
+            <BrandField brands={brands} value={f.supplierTag ?? ""}
+              onChange={(name) => setF((prev) => ({ ...prev, supplierTag: name || undefined }))}
+              onCreated={(b) => setBrands((bs) => bs.some((x) => x.id === b.id) ? bs : [...bs, b].sort((a, c) => a.name.localeCompare(c.name)))} />
             <div className="field"><label>&nbsp;</label>
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.service ?? false}
                 onChange={(e) => setF((prev) => ({ ...prev, service: e.target.checked }))} /> {t("Service item (no stock tracking)")}</label></div>

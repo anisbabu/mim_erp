@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import Select from "@/components/Select";
 import { endpoints, type Product, type Warehouse, type Shop, type Customer, type Supplier, type WarehouseStock, type UserView } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
+import { salesCustomers } from "@/lib/salesCustomers";
 import SearchSelect, { type Option } from "@/components/SearchSelect";
 import { TrashIcon } from "@/components/Icons";
 import { productKeywords } from "@/lib/productSearch";
@@ -61,6 +63,7 @@ export default function ChallanPage() {
   }, [salespeople, user, salespersonId]);
 
   const warehouseById = useMemo(() => Object.fromEntries(warehouses.map((w) => [w.id, w])), [warehouses]);
+  const saveRef = useRef<HTMLButtonElement>(null);
   const productById   = useMemo(() => Object.fromEntries(products.map((p) => [p.id, p])), [products]);
   const supplierById  = useMemo(() => Object.fromEntries(suppliers.map((s) => [s.id, s])), [suppliers]);
   const productOpts: Option[] = useMemo(
@@ -75,7 +78,7 @@ export default function ChallanPage() {
     }),
     [products, supplierById, lang]);
   const customerOpts: Option[] = useMemo(
-    () => customers.map((c) => ({ value: c.id, label: `${dn(c)} (${t(c.type)})`, sublabel: c.mobile, keywords: dnBoth(c) })),
+    () => salesCustomers(customers).map((c) => ({ value: c.id, label: `${dn(c)} (${t(c.type)})`, sublabel: c.mobile, keywords: dnBoth(c) })),
     [customers, lang, dn, dnBoth, t]);
   const needsSalesperson = user?.role !== "SALESPERSON";
   const salespersonOpts: Option[] = useMemo(
@@ -104,6 +107,18 @@ export default function ChallanPage() {
   const update = (i: number, patch: Partial<Line>) =>
     setLines((ls) => ls.map((l, idx) => idx === i ? { ...l, ...patch } : l));
   const addLine    = () => setLines((ls) => [...ls, { productId: "", warehouseId: "", qty: "", unitPrice: "", discount: "" }]);
+  // Enter in the last field of the last line (price, or discount % on a discount sale) starts a new line
+  const enterAddsLine = (e: KeyboardEvent, i: number) => {
+    if (e.key !== "Enter" || i !== lines.length - 1) return;
+    e.preventDefault();
+    if (!e.repeat) addLine();
+  };
+  // Enter on a new line's empty product = no more products: drop the blank line, go to the Issue button
+  const finishLines = (i: number) => {
+    saveRef.current?.focus();
+    const l = lines[i];
+    if (!l.warehouseId && !l.qty && !l.unitPrice) removeLine(i);
+  };
   const removeLine = (i: number) => setLines((ls) => ls.filter((_, idx) => idx !== i));
 
   function selectMode(m: "normal" | "discount") {
@@ -242,7 +257,7 @@ export default function ChallanPage() {
         {!activeShopId && (
           <div className={`field ${check.bad("shop")}`}>
             <label>{t("Shop")} <span className="req">*</span></label>
-            <select className="inp inp-shop mt-1" value={localShopId} onChange={(e) => setLocalShopId(e.target.value)}>
+            <select autoFocus className="inp inp-shop mt-1" value={localShopId} onChange={(e) => setLocalShopId(e.target.value)}>
               <option value="">{t("Select shop…")}</option>
               {shops.map((s) => <option key={s.id} value={s.id}>{dn(s)}</option>)}
             </select>
@@ -250,13 +265,13 @@ export default function ChallanPage() {
         )}
         <div className={`field ${check.bad("customer")}`}>
           <label>{t("Customer")} <span className="req">*</span></label>
-          <SearchSelect options={customerOpts} value={customerId}
+          <SearchSelect required autoOpen={!!activeShopId} options={customerOpts} value={customerId}
             onChange={setCustomerId} placeholder={t("Search name or mobile…")} />
         </div>
         {needsSalesperson && (
           <div className={`field ${check.bad("salesperson")}`}>
             <label>{t("Salesperson")} <span className="req">*</span></label>
-            <SearchSelect options={salespersonOpts} value={salespersonId}
+            <SearchSelect required options={salespersonOpts} value={salespersonId}
               onChange={setSalespersonId} placeholder={t("Search…")} />
           </div>
         )}
@@ -294,7 +309,8 @@ export default function ChallanPage() {
                 return (
                   <tr key={i}>
                     <td className="align-top">
-                      <div className={check.bad(`product-${i}`)}><SearchSelect options={productOpts} value={l.productId}
+                      <div className={check.bad(`product-${i}`)}><SearchSelect autoOpen={i > 0} required onEnterEmpty={i > 0 ? () => finishLines(i) : undefined}
+                        options={productOpts} value={l.productId}
                         onChange={(v) => selectProduct(i, v)} placeholder={t("Search name, code, supplier, mm…")} /></div>
                       <div className="text-[11px] mt-1 h-4 leading-4"
                         style={{ color: band === "out" ? "#b3261e" : "var(--muted)" }}>
@@ -304,14 +320,14 @@ export default function ChallanPage() {
                       </div>
                     </td>
                     <td className="align-top">
-                      <select className={`inp ${check.bad(`wh-${i}`)}`} value={l.warehouseId} onChange={(e) => update(i, { warehouseId: e.target.value })}>
+                      <Select className={`inp ${check.bad(`wh-${i}`)}`} value={l.warehouseId} onChange={(e) => update(i, { warehouseId: e.target.value })}>
                         <option value="">{t("Select…")}</option>
                         {stockedWarehouses.map((w) => (
                           <option key={w.id} value={w.id}>
                             {dn(w)}{qtyByWarehouse[w.id] != null ? ` (${qtyByWarehouse[w.id]})` : ""}
                           </option>
                         ))}
-                      </select>
+                      </Select>
                       <div className="text-[11px] mt-1 h-4 leading-4" style={{ color: "var(--muted)" }}>
                         {l.productId && lineStock && stockedWarehouses.length === 0 ? t("no stock") : ""}
                         {l.warehouseId && qtyByWarehouse[l.warehouseId] != null ? `${t("on hand")}: ${qtyByWarehouse[l.warehouseId]}` : ""}
@@ -328,7 +344,7 @@ export default function ChallanPage() {
                         style={{ width: 100, marginLeft: "auto", borderColor: band === "out" ? "#b3261e" : undefined }}
                         type="number" min={0} value={l.unitPrice}
                         onChange={(e) => update(i, { unitPrice: e.target.value })}
-                        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (i === lines.length - 1) addLine(); } }} />
+                        onKeyDown={(e) => { if (mode === "normal") enterAddsLine(e, i); }} />
                       <div className="text-[11px] mt-1 h-4 leading-4" style={{ color: "#b3261e" }}>
                         {band === "out" ? "✕" : ""}
                       </div>
@@ -337,7 +353,8 @@ export default function ChallanPage() {
                       <td className="text-right align-top">
                         <input className="inp text-right tabular-nums" style={{ width: 90, marginLeft: "auto" }}
                           type="number" min={0} max={100} value={l.discount}
-                          onChange={(e) => update(i, { discount: e.target.value })} />
+                          onChange={(e) => update(i, { discount: e.target.value })}
+                          onKeyDown={(e) => enterAddsLine(e, i)} />
                         <div className="h-4 mt-1" />
                       </td>
                     )}
@@ -387,7 +404,8 @@ export default function ChallanPage() {
                     </button>
                   )}
                 </div>
-                <div className={check.bad(`product-${i}`)}><SearchSelect options={productOpts} value={l.productId}
+                <div className={check.bad(`product-${i}`)}><SearchSelect autoOpen={i > 0} required onEnterEmpty={i > 0 ? () => finishLines(i) : undefined}
+                        options={productOpts} value={l.productId}
                   onChange={(v) => selectProduct(i, v)} placeholder={t("Search name, code, supplier, mm…")} /></div>
                 <div className="text-[11px] -mt-1" style={{ color: band === "out" ? "#b3261e" : "var(--muted)" }}>
                   {hasBand
@@ -396,14 +414,14 @@ export default function ChallanPage() {
                 </div>
                 <div className="field">
                   <label className="text-xs muted block mb-1">{t("Warehouse")}</label>
-                  <select className={`inp ${check.bad(`wh-${i}`)}`} value={l.warehouseId} onChange={(e) => update(i, { warehouseId: e.target.value })}>
+                  <Select className={`inp ${check.bad(`wh-${i}`)}`} value={l.warehouseId} onChange={(e) => update(i, { warehouseId: e.target.value })}>
                     <option value="">{t("Select…")}</option>
                     {stockedWarehouses.map((w) => (
                       <option key={w.id} value={w.id}>
                         {dn(w)}{qtyByWarehouse[w.id] != null ? ` (${qtyByWarehouse[w.id]})` : ""}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                   <div className="text-[11px] mt-1" style={{ color: "var(--muted)" }}>
                     {l.productId && lineStock && stockedWarehouses.length === 0 ? t("no stock") : ""}
                     {l.warehouseId && qtyByWarehouse[l.warehouseId] != null ? `${t("on hand")}: ${qtyByWarehouse[l.warehouseId]}` : ""}
@@ -422,7 +440,7 @@ export default function ChallanPage() {
                     <input className="inp text-right tabular-nums w-full" type="number" min={0}
                       style={{ borderColor: band === "out" ? "#b3261e" : undefined }}
                       value={l.unitPrice} onChange={(e) => update(i, { unitPrice: e.target.value })}
-                      onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (i === lines.length - 1) addLine(); } }} />
+                      onKeyDown={(e) => { if (mode === "normal") enterAddsLine(e, i); }} />
                   </div>
                   <div>
                     <label className="text-xs muted block mb-1">{t("Total")}</label>
@@ -436,7 +454,8 @@ export default function ChallanPage() {
                     <div>
                       <label className="text-xs muted block mb-1">{t("Discount")} %</label>
                       <input className="inp text-right tabular-nums w-full" type="number" min={0} max={100}
-                        value={l.discount} onChange={(e) => update(i, { discount: e.target.value })} />
+                        value={l.discount} onChange={(e) => update(i, { discount: e.target.value })}
+                          onKeyDown={(e) => enterAddsLine(e, i)} />
                     </div>
                     <div>
                       <label className="text-xs muted block mb-1">{t("New Price")}</label>
@@ -478,7 +497,7 @@ export default function ChallanPage() {
       )}
 
       <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-        <button className="btn w-full sm:w-auto shrink-0" onClick={submit} disabled={busy}>
+        <button ref={saveRef} className="btn w-full sm:w-auto shrink-0" onClick={submit} disabled={busy}>
           {mode === "discount"
             ? (busy ? t("Issuing discount sale…") : t("Issue discount sale"))
             : (busy ? t("Issuing…") : t("Issue challan"))}

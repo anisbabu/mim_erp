@@ -1,7 +1,8 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useI18n } from "@/lib/i18n";
+import { salesCustomers } from "@/lib/salesCustomers";
 import PageHeader from "@/components/PageHeader";
 import QuickCustomer from "@/components/QuickCustomer";
 import SearchSelect, { type Option } from "@/components/SearchSelect";
@@ -49,7 +50,7 @@ export default function DemoInvoicePage() {
   }, []);
 
   const custOpts: Option[] = useMemo(
-    () => customers.map((c) => ({ value: c.id, label: dn(c), sublabel: c.code, keywords: dnBoth(c) })), [customers, dn, dnBoth]);
+    () => salesCustomers(customers).map((c) => ({ value: c.id, label: dn(c), sublabel: c.code, keywords: dnBoth(c) })), [customers, dn, dnBoth]);
   const peopleOpts: Option[] = useMemo(
     () => people.map((p) => ({ value: p.id, label: p.fullName || p.username })), [people]);
   // default the seller to whoever is signed in; still changeable
@@ -81,6 +82,19 @@ export default function DemoInvoicePage() {
 
   function setRow(i: number, patch: Partial<Row>) {
     setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  }
+  const noteRef = useRef<HTMLInputElement>(null);
+  const saveRef = useRef<HTMLButtonElement>(null);
+  // Enter in the last row's discount starts a new row
+  function enterAddsRow(e: KeyboardEvent, i: number) {
+    if (e.key !== "Enter" || i !== rows.length - 1) return;
+    e.preventDefault();
+    if (!e.repeat) setRows((rs) => [...rs, blank()]);
+  }
+  // Enter on a new row's empty product = no more items: drop the blank row, go to Narration
+  function finishRows(i: number) {
+    noteRef.current?.focus();
+    if (!rows[i].price && !rows[i].disc) setRows((rs) => rs.filter((_, j) => j !== i));
   }
   // choosing a real product fills its name and unit
   function pickProduct(i: number, id: string) {
@@ -143,7 +157,7 @@ export default function DemoInvoicePage() {
       <PageHeader crumbs={["Sales", "Transactions"]} title={t("Demo invoice")}
         subtitle={t("A priced list for a customer to compare with the market. Each slip gets a unique code and is kept below; no stock or accounts are touched.")}
         actions={<><button className="btn-ghost" onClick={clear}>{t("Clear")}</button>
-          <button className="btn-ghost" onClick={() => download(false)} disabled={busy}>{t("Save & download PDF")}</button>
+          <button ref={saveRef} className="btn-ghost" onClick={() => download(false)} disabled={busy}>{t("Save & download PDF")}</button>
           <button className="btn" onClick={() => download(true)} disabled={busy}>{t("Submit to sales")}</button></>} />
 
       <QuickCustomer open={newCust} onClose={() => setNewCust(false)} existing={customers}
@@ -165,7 +179,7 @@ export default function DemoInvoicePage() {
           <div className="field" style={{ gridColumn: "span 2" }}>
             <label className="flex items-center justify-between">{t("Pick an existing customer (optional)")}
               <button type="button" className="text-[12px] font-medium" style={{ color: "var(--brand)" }} onClick={() => setNewCust(true)}>+ {t("New customer")}</button></label>
-            <SearchSelect options={custOpts} value={custId} onChange={pickCustomer} placeholder={t("Select…")} />
+            <SearchSelect autoOpen options={custOpts} value={custId} onChange={pickCustomer} placeholder={t("Select…")} />
           </div>
           <div className="field" style={{ gridColumn: "span 2" }}><label>{t("Customer name")}</label>
             <input className="inp" value={name} onChange={(e) => setName(e.target.value)} /></div>
@@ -203,7 +217,8 @@ export default function DemoInvoicePage() {
                     <div className="flex-1 min-w-0">
                       {r.custom
                         ? <input className="inp" placeholder={t("Type the item name")} value={r.name} onChange={(e) => setRow(i, { name: e.target.value, pid: "" })} />
-                        : <SearchSelect options={productOpts} value={r.pid} onChange={(id) => pickProduct(i, id)} placeholder={t("Search product…")} />}
+                        : <SearchSelect autoOpen={i > 0 && !r.pid} required onEnterEmpty={i > 0 ? () => finishRows(i) : undefined}
+                            options={productOpts} value={r.pid} onChange={(id) => pickProduct(i, id)} placeholder={t("Search product…")} />}
                     </div>
                     <button className="btn-ghost btn-sm" style={{ whiteSpace: "nowrap" }}
                       title={r.custom ? t("Choose from the product list") : t("Item not in the list? Type it")}
@@ -214,7 +229,8 @@ export default function DemoInvoicePage() {
                 <td><input className="inp num" type="number" min={0} value={r.qty} onChange={(e) => setRow(i, { qty: e.target.value })}
                   onFocus={(e) => e.target.select()} /></td>
                 <td><input className="inp num" type="number" min={0} value={r.price} onChange={(e) => setRow(i, { price: e.target.value })} /></td>
-                <td><input className="inp num" type="number" min={0} value={r.disc} onChange={(e) => setRow(i, { disc: e.target.value })} /></td>
+                <td><input className="inp num" type="number" min={0} value={r.disc} onChange={(e) => setRow(i, { disc: e.target.value })}
+                  onKeyDown={(e) => enterAddsRow(e, i)} /></td>
                 <td className="num">{money(lineAmt(r))}</td>
                 <td><button className="btn-ghost btn-sm" title={t("Remove")} disabled={rows.length === 1}
                   onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}>×</button></td>
@@ -235,7 +251,8 @@ export default function DemoInvoicePage() {
       </div>
       <div className="card p-5">
         <div className="field"><label>{t("Narration")}</label>
-          <input className="inp" value={note} onChange={(e) => setNote(e.target.value)} /></div>
+          <input ref={noteRef} className="inp" value={note} onChange={(e) => setNote(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); saveRef.current?.focus(); } }} /></div>
         <TopMessage err={err} />
         <TopMessage ok={okMsg} />
       </div>
@@ -243,7 +260,7 @@ export default function DemoInvoicePage() {
       <div className="flex flex-wrap items-center gap-2 mt-8 mb-3">
         <div className="section-label tone-teal"><History size={16} />{t("Saved demo invoices")}</div>
         <div className="flex-1" />
-        <input className="inp" style={{ maxWidth: 260 }} placeholder={t("Search…")} value={q} onChange={(e) => setQ(e.target.value)} />
+        <input data-no-enter className="inp" style={{ maxWidth: 260 }} placeholder={t("Search…")} value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       <div className="card table-wrap">
         <table className="tbl" style={{ minWidth: 760 }}>

@@ -1,5 +1,6 @@
 "use client";
 import DateInput from "@/components/DateInput";
+import Select from "@/components/Select";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { endpoints, type Employee, type Shop } from "@/lib/api";
@@ -96,7 +97,7 @@ export default function EmployeesPage() {
         {/* identity */}
         <div className="form-grid cols-3">
           <div className="field"><label>{t("Code")}</label>
-            <input className="inp" value={f.code ?? ""} onChange={(e) => setF({ ...f, code: e.target.value })} /></div>
+            <input autoFocus className="inp" value={f.code ?? ""} onChange={(e) => setF({ ...f, code: e.target.value })} /></div>
           <div className="field"><label>{t("Name")}</label>
             <input className="inp" value={f.name ?? ""} onChange={(e) => setF({ ...f, name: e.target.value })} /></div>
           <div className="field"><label>{t("Name (Bangla)")}</label>
@@ -118,10 +119,10 @@ export default function EmployeesPage() {
           <div className="field"><label>{t("Date of birth")}</label>
             <DateInput className="inp" value={f.dob ?? ""} onChange={(e) => setF({ ...f, dob: e.target.value })} /></div>
           <div className="field"><label>{t("Blood group")}</label>
-            <select className="inp" value={f.bloodGroup ?? ""} onChange={(e) => setF({ ...f, bloodGroup: e.target.value })}>
+            <Select className="inp" value={f.bloodGroup ?? ""} onChange={(e) => setF({ ...f, bloodGroup: e.target.value })}>
               <option value="">—</option>
               {["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].map((g) => <option key={g} value={g}>{g}</option>)}
-            </select></div>
+            </Select></div>
           <div className="field"><label>{t("Emergency contact")}</label>
             <input className="inp" value={f.emergencyContact ?? ""} onChange={(e) => setF({ ...f, emergencyContact: e.target.value })} /></div>
           <div className="field"><label>{t("Present address")}</label>
@@ -129,9 +130,9 @@ export default function EmployeesPage() {
           <div className="field"><label>{t("Permanent address")}</label>
             <input className="inp" value={f.permanentAddress ?? ""} onChange={(e) => setF({ ...f, permanentAddress: e.target.value })} /></div>
           <div className="field"><label>{t("Status")}</label>
-            <select className="inp" value={f.active === false ? "INACTIVE" : "ACTIVE"} onChange={(e) => setF({ ...f, active: e.target.value === "ACTIVE" })}>
+            <Select className="inp" value={f.active === false ? "INACTIVE" : "ACTIVE"} onChange={(e) => setF({ ...f, active: e.target.value === "ACTIVE" })}>
               <option value="ACTIVE">{t("Active")}</option><option value="INACTIVE">{t("Inactive")}</option>
-            </select></div>
+            </Select></div>
           <div className="field"><label>{t("Salesperson")}</label>
             <label style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 36, cursor: "pointer", color: "var(--text)", fontWeight: 400, fontSize: 14 }}>
               <input type="checkbox" style={{ width: 18, height: 18 }} checked={!!f.salesperson} onChange={(e) => setF({ ...f, salesperson: e.target.checked })} />

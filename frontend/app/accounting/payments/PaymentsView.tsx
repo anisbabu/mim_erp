@@ -1,5 +1,6 @@
 "use client";
 import { today } from "@/lib/fmt";
+import Select from "@/components/Select";
 import DateInput from "@/components/DateInput";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -190,7 +191,7 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
         <div className="form-grid cols-4">
           <div className="field" style={{ gridColumn: "span 2" }}>
             <label>{isPay ? t("Supplier") : t("Customer")} <span className="req">*</span></label>
-            <div className={check.bad("party")}><SearchSelect options={partyOpts} value={partyId} onChange={setPartyId} placeholder={t("Select…")} /></div>
+            <div className={check.bad("party")}><SearchSelect autoFocus required options={partyOpts} value={partyId} onChange={setPartyId} placeholder={t("Select…")} /></div>
             <div className="h-4 leading-4 text-[12px] muted">
               {items && <>{isPay ? t("Payable") : t("Receivable")}: <b>{money(items.balance)}</b>
                 {items.advanceTotal > 0 && <> · {t("Advance")}: {money(items.advanceTotal)}</>}</>}
@@ -200,9 +201,9 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
             <DateInput className="inp" max={today()} value={date} onChange={(e) => setDate(e.target.value)} />
             <div className="h-4 leading-4" /></div>
           <div className="field"><label>{t("Method")}</label>
-            <select className="inp" value={method} onChange={(e) => setMethod(e.target.value as "CASH" | "BANK")}>
+            <Select className="inp" value={method} onChange={(e) => setMethod(e.target.value as "CASH" | "BANK")}>
               <option value="CASH">{t("Cash")}</option><option value="BANK">{t("Bank")}</option>
-            </select><div className="h-4 leading-4" /></div>
+            </Select><div className="h-4 leading-4" /></div>
           <div className="field"><label>{t("Amount")} <span className="req">*</span></label>
             <input className={`inp num ${check.bad("amount")}`} type="number" min={0} value={amount} onChange={(e) => setAmount(e.target.value)} /></div>
           <div className="field" style={{ gridColumn: "span 2" }}><label>{t("Reference")}</label>
@@ -210,9 +211,9 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
               value={reference} onChange={(e) => setReference(e.target.value)} /></div>
           {method === "BANK" && (<>
             <div className="field"><label>{t("Bank ledger")}</label>
-              <select className="inp" value={bankLedger} onChange={(e) => setBankLedger(e.target.value)}>
+              <Select className="inp" value={bankLedger} onChange={(e) => setBankLedger(e.target.value)}>
                 {banks.map((b) => <option key={b.id} value={b.code}>{dn(b as any)} ({b.code})</option>)}
-              </select></div>
+              </Select></div>
             <div className="field"><label>{t("Bank account number")} <span className="req">*</span></label>
               <input className={`inp ${check.bad("bankAcc")}`} value={bankAcc} onChange={(e) => setBankAcc(e.target.value)} /></div>
             <div className="field" style={{ gridColumn: "span 2" }}><label>{t("Bank branch")}</label>

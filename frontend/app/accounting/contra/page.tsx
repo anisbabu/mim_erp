@@ -1,5 +1,6 @@
 "use client";
 import DateInput from "@/components/DateInput";
+import Select from "@/components/Select";
 import { useEffect, useState } from "react";
 import PageHeader from "@/components/PageHeader";
 import { endpoints, fmtDate, type ContraRow, type MoneyLedger } from "@/lib/api";
@@ -68,15 +69,15 @@ export default function ContraPage() {
       <div className="card p-5 mb-5">
         <div className="form-grid cols-3">
           <div className="field"><label>{t("Date")} <span className="req">*</span></label>
-            <DateInput className="inp" max={today()} value={date} onChange={(e) => setDate(e.target.value)} />
+            <DateInput autoFocus className="inp" max={today()} value={date} onChange={(e) => setDate(e.target.value)} />
             <div className="h-4 leading-4" /></div>
           <div className="field"><label>{t("From (paid out of)")} <span className="req">*</span></label>
-            <select className={`inp ${check.bad("from")}`} value={from} onChange={(e) => setFrom(e.target.value)}>
-              <option value="">{t("Select…")}</option>{opts}</select>
+            <Select className={`inp ${check.bad("from")}`} value={from} onChange={(e) => setFrom(e.target.value)}>
+              <option value="">{t("Select…")}</option>{opts}</Select>
             <div className="h-4 leading-4 text-[11px] muted">{t("Credited")}</div></div>
           <div className="field"><label>{t("To (paid into)")} <span className="req">*</span></label>
-            <select className={`inp ${check.bad("to")}`} value={to} onChange={(e) => setTo(e.target.value)}>
-              <option value="">{t("Select…")}</option>{opts}</select>
+            <Select className={`inp ${check.bad("to")}`} value={to} onChange={(e) => setTo(e.target.value)}>
+              <option value="">{t("Select…")}</option>{opts}</Select>
             <div className="h-4 leading-4 text-[11px] muted">{t("Debited")}</div></div>
           <div className="field"><label>{t("Amount")} <span className="req">*</span></label>
             <input className={`inp num ${check.bad("amount")}`} type="number" min={0} value={amount} onChange={(e) => setAmount(e.target.value)} />

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Select from "@/components/Select";
 import Drawer from "@/components/Drawer";
 import { endpoints, type Supplier, type SupplierGroup } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
@@ -52,10 +53,10 @@ export default function QuickSupplier({ open, onClose, onCreated }: {
       </>}>
       <div>
         <div className="field"><label>{t("Group")}</label>
-          <select className="inp" value={f.groupId ?? ""} onChange={(e) => set({ groupId: e.target.value || undefined })}>
+          <Select className="inp" value={f.groupId ?? ""} onChange={(e) => set({ groupId: e.target.value || undefined })}>
             <option value="">—</option>
             {groupsAsc.map((g) => <option key={g.id} value={g.id}>{dn(g)}</option>)}
-          </select></div>
+          </Select></div>
         <div className="field mt-3"><label>{t("Code")}</label>
           <input className="inp" placeholder={t("Auto if blank")} value={f.code} onChange={(e) => set({ code: e.target.value })} /></div>
         <div className="field mt-3"><label>{t("Name")} <span className="req">*</span></label>

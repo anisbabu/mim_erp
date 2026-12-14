@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
+import Select from "@/components/Select";
 import { endpoints, type Supplier, type SupplierGroup } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { EditIcon, TrashIcon } from "@/components/Icons";
@@ -110,15 +111,15 @@ export default function SuppliersPage() {
           <div className="flex items-center gap-2">
             <button className="btn" onClick={save}>{editId ? t("Update") : t("Add")}</button>
             {editId && <button className="btn-ghost" onClick={reset}>{t("Cancel")}</button>}
-            <input className="inp" style={{ maxWidth: 220 }} placeholder={t("Search…")} value={q} onChange={(e) => setQ(e.target.value)} />
+            <input data-no-enter className="inp" style={{ maxWidth: 220 }} placeholder={t("Search…")} value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
         </div>
         <div className="form-grid cols-3">
           <div className="field"><label>{t("Group")}</label>
-            <select className="inp" value={f.groupId ?? ""} onChange={(e) => setF({ ...f, groupId: e.target.value || undefined })}>
+            <Select autoFocus className="inp" value={f.groupId ?? ""} onChange={(e) => setF({ ...f, groupId: e.target.value || undefined })}>
               <option value="">—</option>
               {groupsAsc.map((g) => <option key={g.id} value={g.id}>{dn(g)}</option>)}
-            </select></div>
+            </Select></div>
           <div className="field"><label>{t("Code")}</label>
             <input className="inp" placeholder={editId ? "" : t("Auto if blank")} value={f.code ?? ""} onChange={(e) => setF({ ...f, code: e.target.value })} /></div>
           <div className="field"><label>{t("Name")}</label>
@@ -168,7 +169,7 @@ export default function SuppliersPage() {
           <div className="flex items-center gap-2">
             <button className="btn" onClick={addGroup}>{editGroupId ? t("Update") : t("Add")}</button>
             {editGroupId && <button className="btn-ghost" onClick={resetGroup}>{t("Cancel")}</button>}
-            <input className="inp" style={{ maxWidth: 220 }} placeholder={t("Search groups…")} value={gq} onChange={(e) => setGq(e.target.value)} />
+            <input data-no-enter className="inp" style={{ maxWidth: 220 }} placeholder={t("Search groups…")} value={gq} onChange={(e) => setGq(e.target.value)} />
           </div>
         </div>
         <div className="form-grid cols-3">

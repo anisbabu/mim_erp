@@ -1,5 +1,6 @@
 "use client";
 import { today } from "@/lib/fmt";
+import Select from "@/components/Select";
 import DateInput from "@/components/DateInput";
 
 import { useEffect, useMemo, useState } from "react";
@@ -27,8 +28,8 @@ export default function ReceivePage() {
   const [recv, setRecv] = useState<Record<string, string>>({});
   const [recvProduct, setRecvProduct] = useState<Record<string, string>>({});
   const [received, setReceived] = useState<Record<string, boolean>>({});  // per-line received flag
-  const [price, setPrice] = useState<Record<string, string>>({});        // supplier's billed unit price per line
-  const [bill, setBill] = useState({ billNo: "", billDate: "", freight: "", freightOnBill: true, priceApprovedBy: "" });
+  const [bill, setBill] = useState({ billNo: "", billDate: "", freight: "", freightOnBill: true });
+  const [receiptDate, setReceiptDate] = useState(today());   // goods arrived on; an earlier date = late entry
   const [billNow, setBillNow] = useState(true);   // the supplier's bill came with the goods: post it with the receipt
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -53,13 +54,12 @@ export default function ReceivePage() {
   }, [products, po, dn, supplierById]);
 
   function seed(v: PoView) {
-    const sq: Record<string, string> = {}, sp: Record<string, string> = {}, sr: Record<string, boolean> = {}, pr: Record<string, string> = {};
+    const sq: Record<string, string> = {}, sp: Record<string, string> = {}, sr: Record<string, boolean> = {};
     v.lines.forEach((l) => {
       sq[l.poLineId] = String(l.qtyBalance); sp[l.poLineId] = l.productId; sr[l.poLineId] = l.qtyBalance > 0;
-      pr[l.poLineId] = String(l.unitPrice);
     });
-    setRecv(sq); setRecvProduct(sp); setReceived(sr); setPrice(pr);
-    setBill({ billNo: "", billDate: "", freight: "", freightOnBill: true, priceApprovedBy: "" });
+    setRecv(sq); setRecvProduct(sp); setReceived(sr);
+    setBill({ billNo: "", billDate: "", freight: "", freightOnBill: true });
   }
   function loadPo(id: string) {
     if (!id) { setPo(null); setHistory([]); return; }
@@ -69,8 +69,7 @@ export default function ReceivePage() {
   useEffect(() => { loadPo(poId); }, [poId]);
 
   const isClosed = po?.status === "CLOSED";
-  const priceOf = (l: PoView["lines"][number]) => (l.freeProduct ? 0 : Number(price[l.poLineId] ?? l.unitPrice) || 0);
-  const priceChanged = (po?.lines ?? []).some((l) => received[l.poLineId] && !l.freeProduct && priceOf(l) !== l.unitPrice);
+  const priceOf = (l: PoView["lines"][number]) => (l.freeProduct ? 0 : l.unitPrice);   // always the order price
   const goodsValue = (po?.lines ?? []).reduce((s, l) => s + (received[l.poLineId] ? Number(recv[l.poLineId] || 0) * priceOf(l) : 0), 0);
   const freight = Number(bill.freight) || 0;
   const money = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -82,12 +81,11 @@ export default function ReceivePage() {
     setRecv((r) => ({ ...r, [id]: on ? String(bal) : "0" }));
   };
 
-  // first thing missing, in form order: warehouse, a ticked line with qty, price approver, bill no.
+  // first thing missing, in form order: warehouse, a ticked line with qty, bill no.
   const anyLine = (po?.lines ?? []).some((l) => received[l.poLineId] && Number(recv[l.poLineId] || 0) > 0);
   const problem: Problem =
     !warehouseId ? { key: "warehouse", text: t("Select a warehouse to receive into.") }
     : !anyLine ? { key: "lines", text: t("Tick at least one line as received with a quantity.") }
-    : priceChanged && !bill.priceApprovedBy.trim() ? { key: "approver", text: t("The billed price differs from the PO price - name who approved it.") }
     : billNow && !bill.billNo.trim() ? { key: "billNo", text: t("Enter the supplier's bill number, or untick 'bill came with the goods'.") }
     : null;
   const check = useStepCheck(problem);
@@ -99,26 +97,23 @@ export default function ReceivePage() {
       .filter((l) => received[l.poLineId])
       .map((l) => ({
         poLineId: l.poLineId, qtyReceived: Number(recv[l.poLineId] || 0), receivedProductId: recvProduct[l.poLineId] || l.productId,
-        billPrice: l.freeProduct ? null : Number(price[l.poLineId] ?? l.unitPrice),
       }))
       .filter((l) => l.qtyReceived > 0);
     if (lines.length === 0) { setMsg({ kind: "err", text: t("Tick at least one line as received with a quantity.") }); return; }
-    if (priceChanged && !bill.priceApprovedBy.trim()) { setMsg({ kind: "err", text: t("The billed price differs from the PO price - name who approved it.") }); return; }
     if (billNow && !bill.billNo.trim()) { setMsg({ kind: "err", text: t("Enter the supplier's bill number, or untick 'bill came with the goods'.") }); return; }
     setBusy(true); setMsg(null);
     try {
       await endpoints.receive(poId, {
-        warehouseId, lines,
-        billNo: bill.billNo.trim() || null, billDate: bill.billDate || null,   // received today; due = bill date + supplier credit days
+        warehouseId, lines, receiptDate: receiptDate || undefined,   // blank = today
+        billNo: bill.billNo.trim() || null, billDate: bill.billDate || null,   // due = bill date + supplier credit days
         freight: Number(bill.freight) || 0, freightOnBill: bill.freightOnBill,
-        priceApprovedBy: bill.priceApprovedBy.trim() || null,
         vat: 0,
         createBill: billNow,
       });
       setMsg({ kind: "ok", text: billNow
         ? t("Goods received. Stock created, PO balance updated and the supplier bill posted.")
         : t("Goods received. Stock created and PO balance updated. Enter the supplier bill in Accounting when it arrives.") });
-      const v = await endpoints.receiveView(poId); setPo(v); seed(v);
+      const v = await endpoints.receiveView(poId); setPo(v); seed(v); setReceiptDate(today());
       endpoints.receipts(poId).then(setHistory);
       endpoints.allPos()
         .then((r) => setAllPosList([...r].sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? "") || b.poNo.localeCompare(a.poNo))))
@@ -134,9 +129,9 @@ export default function ReceivePage() {
         A line can arrive as a different colour/SKU; price and balance stay tied to the order.
       </p>
 
-      <div className="form-grid cols-2 mb-6">
+      <div className="form-grid cols-3 mb-6">
         <div className="field"><label>{t("Purchase orders")}</label>
-          <SearchSelect
+          <SearchSelect autoOpen={!poId} required
             options={allPosList.map((p) => {
               const sup = supplierById[p.supplierId];
               return { value: p.id, label: sup ? `${p.poNo} · ${dn(sup)}` : p.poNo, sublabel: p.status, keywords: dnBoth(sup) };
@@ -145,11 +140,14 @@ export default function ReceivePage() {
             onChange={setPoId}
             placeholder={t("Search…")}
           /></div>
+        <div className="field"><label>{t("Receive date")}</label>
+          <DateInput className="inp" value={receiptDate} max={today()} disabled={isClosed}
+            onChange={(e) => setReceiptDate(e.target.value)} /></div>
         <div className="field"><label>{t("Warehouse")} <span className="req">*</span></label>
-          <select className={`inp ${check.bad("warehouse")}`} value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)} disabled={isClosed}>
+          <Select className={`inp ${check.bad("warehouse")}`} value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)} disabled={isClosed}>
             <option value="">—</option>
             {warehouses.map((w) => <option key={w.id} value={w.id}>{dn(w)}</option>)}
-          </select></div>
+          </Select></div>
       </div>
 
       {po && (
@@ -166,7 +164,6 @@ export default function ReceivePage() {
               <th className="text-center">{t("Qty")}</th>
               <th className="text-center">{t("New bal.")}</th>
               <th className="text-right">{t("PO price")}</th>
-              <th className="text-center">{t("Billed price")}</th>
               <th className="text-right">{t("Amount")}</th>
             </tr></thead>
             <tbody>
@@ -199,16 +196,6 @@ export default function ReceivePage() {
                       <div style={{ width: 90, marginLeft: "auto", marginRight: "auto", color: newBal === 0 ? "var(--brand)" : undefined }}>{newBal}</div>
                     </td>
                     <td className="num">{l.freeProduct ? t("Free") : money(l.unitPrice)}</td>
-                    <td className="text-center">
-                      {l.freeProduct ? (
-                        <span className="chip">{t("Free")}</span>
-                      ) : (
-                        <input className="inp num text-center" style={{ width: 100, marginLeft: "auto", marginRight: "auto",
-                          borderColor: priceOf(l) !== l.unitPrice ? "#b45309" : undefined }}
-                          type="text" inputMode="decimal" disabled={!on}
-                          value={price[l.poLineId] ?? ""}
-                          onChange={(e) => setPrice((p) => ({ ...p, [l.poLineId]: e.target.value.replace(/[^0-9.]/g, "") }))} />
-                      )}</td>
                     <td className="num">{money(r * priceOf(l))}</td>
                   </tr>
                 );
@@ -238,16 +225,11 @@ export default function ReceivePage() {
                   <div className="h-4 leading-4 text-[11px] muted">{t("Added to the stock cost")}</div></div>
                 {freight > 0 && (
                   <div className="field" style={{ gridColumn: "span 2" }}><label>{t("Freight paid")}</label>
-                    <select className="inp" value={bill.freightOnBill ? "BILL" : "CASH"}
+                    <Select className="inp" value={bill.freightOnBill ? "BILL" : "CASH"}
                       onChange={(e) => setBill({ ...bill, freightOnBill: e.target.value === "BILL" })}>
                       <option value="BILL">{t("Charged by the supplier on this bill")}</option>
                       <option value="CASH">{t("Paid to the carrier in cash")}</option>
-                    </select></div>
-                )}
-                {priceChanged && (
-                  <div className="field" style={{ gridColumn: "span 2" }}><label>{t("Price change approved by")} <span className="req">*</span></label>
-                    <input className={`inp ${check.bad("approver")}`} value={bill.priceApprovedBy} onChange={(e) => setBill({ ...bill, priceApprovedBy: e.target.value })} />
-                    <div className="h-4 leading-4 text-[11px]" style={{ color: "#b45309" }}>{t("A billed price differs from the PO price")}</div></div>
+                    </Select></div>
                 )}
               </div>
               <div className="flex justify-end gap-6 text-sm mt-2">

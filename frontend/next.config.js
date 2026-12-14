@@ -6,6 +6,8 @@ const nextConfig = {
     const backend = process.env.BACKEND_URL || 'http://localhost:8082';
     return [
       { source: '/api/:path*', destination: `${backend}/api/:path*` },
+      // signed links opened without a login: PDFs fetched by WhatsApp (/public/wa), gate-pass QR (/public/dc)
+      { source: '/public/:path*', destination: `${backend}/public/:path*` },
     ];
   },
 };
