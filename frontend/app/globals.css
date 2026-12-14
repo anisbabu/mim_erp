@@ -170,6 +170,21 @@ html.dark {
     border-bottom-color: var(--role-danger) !important;
     background: color-mix(in srgb, var(--role-danger) 9%, var(--inp-fill));
   }
+  /* on/off field, same height as .inp; red when on */
+  .switch-box {
+    @apply w-full h-8 box-border px-2 inline-flex items-center gap-2.5 text-[13px] font-semibold transition-colors;
+    background: var(--inp-fill);
+    color: var(--text);
+    border-bottom: 2px solid var(--inp-line);
+    border-radius: 3px 3px 0 0;
+  }
+  .switch-box:disabled { cursor: default; }
+  .switch-box:focus-visible { outline: 2px solid var(--action); outline-offset: 1px; }
+  .switch-track { @apply relative inline-block shrink-0 w-9 h-5 rounded-full transition-colors; background: var(--muted); }
+  .switch-knob { @apply absolute left-0.5 top-0.5 w-4 h-4 rounded-full bg-white transition-transform; }
+  .switch-box.is-on { background: var(--st-bounced-bg); color: var(--st-bounced-fg); border-bottom-color: var(--role-danger); }
+  .switch-box.is-on .switch-track { background: var(--role-danger); }
+  .switch-box.is-on .switch-knob { transform: translateX(16px); }
   textarea.inp { @apply h-auto min-h-[64px] py-1.5 leading-relaxed; border: 1px solid var(--input-border); border-radius: 3px; }
   .inp:disabled, .inp[readonly] {
     background: var(--input-disabled-bg);

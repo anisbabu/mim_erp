@@ -138,11 +138,15 @@ export default function ProductsPage() {
   }, [sideApplicable]);
 
   const damageByName = isDamageName(f.name);
+  const isDamage = damageByName || !!f.damage;
   const damageField = (
-    <div className="field"><label>&nbsp;</label>
-      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={damageByName || !!f.damage} disabled={damageByName}
-        onChange={(e) => setF((prev) => ({ ...prev, damage: e.target.checked }))} />
-        {t("Damage (product)")}</label></div>
+    <div className="field"><label htmlFor="product-damage">{t("Damage (product)")}</label>
+      <button id="product-damage" type="button" role="switch" aria-checked={isDamage} disabled={damageByName}
+        className={`switch-box ${isDamage ? "is-on" : ""}`}
+        onClick={() => setF((prev) => ({ ...prev, damage: !prev.damage }))}>
+        <span className="switch-track"><span className="switch-knob" /></span>
+        {isDamage ? t("Yes") : t("No")}
+      </button></div>
   );
 
   return (

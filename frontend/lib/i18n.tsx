@@ -1312,6 +1312,8 @@ export const DICT: Record<string, { en: string; bn: string }> = {
   "New brand": { en: "New brand", bn: "নতুন ব্র্যান্ড" },
   "No brand": { en: "No brand", bn: "ব্র্যান্ড নেই" },
   "Brand name": { en: "Brand name", bn: "ব্র্যান্ডের নাম" },
+  "Yes": { en: "Yes", bn: "হ্যাঁ" },
+  "No": { en: "No", bn: "না" },
   "Damage (product)": { en: "Damage", bn: "ড্যামেজ" },
   "Service item (no stock tracking)": { en: "Service item (no stock tracking)", bn: "সেবা পণ্য (স্টক ট্র্যাক হবে না)" },
   "None": { en: "None", bn: "কোনোটিই নয়" },
