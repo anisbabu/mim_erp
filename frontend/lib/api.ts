@@ -523,6 +523,8 @@ export const endpoints = {
   priceVariance: (scope: "warehouse" | "company") =>
     api.get<VarianceRow[]>(`/api/inventory/price-variance?scope=${scope}`),
   adjust: (b: unknown) => api.post("/api/inventory/adjustments", b),
+  lastCost: (productId: string, warehouseId: string) =>
+    api.get<{ unitCost: number | null }>(`/api/inventory/adjustments/last-cost?productId=${productId}&warehouseId=${warehouseId}`),
 
   // sales
   createOrder:  (b: unknown) => api.post("/api/sales/orders", b),

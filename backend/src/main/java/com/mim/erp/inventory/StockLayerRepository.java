@@ -30,6 +30,15 @@ public interface StockLayerRepository extends JpaRepository<StockLayer, UUID> {
     java.util.Optional<StockLayer> findFirstByProductIdAndWarehouseIdAndQtyRemainingGreaterThanOrderByReceivedDateAscSeqAsc(
         UUID productId, UUID warehouseId, BigDecimal minQty);
 
+    /** Latest non-zero cost of a product, sold-out layers included: the given warehouse first, then any other. */
+    @Query(value = """
+        SELECT unit_cost FROM stock_layer
+        WHERE product_id = :productId AND unit_cost > 0
+        ORDER BY (warehouse_id = :warehouseId) DESC, received_date DESC, seq DESC
+        LIMIT 1
+    """, nativeQuery = true)
+    BigDecimal lastCost(@Param("productId") UUID productId, @Param("warehouseId") UUID warehouseId);
+
     /** Available quantity of a product in one warehouse. */
     @Query("""
         select coalesce(sum(l.qtyRemaining),0) from StockLayer l

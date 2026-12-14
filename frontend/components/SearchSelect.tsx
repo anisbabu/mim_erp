@@ -88,12 +88,24 @@ export default function SearchSelect({
     () => options.map((o) => searchTokens(`${o.label} ${o.sublabel ?? ""} ${o.keywords ?? ""}`)),
     [options]);
 
+  const labelTokens = useMemo(() => options.map((o) => searchTokens(o.label)), [options]);
+
   // typing updates the box at once; the (heavier) filtering follows a moment later
   const dq = useDeferredValue(q);
 
   function search(text: string): Option[] {
     const words = searchTokens(text);
     if (words.length === 0) return options;
+    // a full name typed: show that name only, not others that merely contain the same words
+    // ("12mm garjon ply (ahmed)" hides "12MM DAMAGE GARJON PLY (AHMED)"). Names that carry on from
+    // the typed text stay below it, so "Rahim" does not hide "Rahim Store".
+    const full: Option[] = [], longer: Option[] = [];
+    options.forEach((o, i) => {
+      const name = labelTokens[i], last = words.length - 1;
+      if (!words.every((w, k) => name[k] === w || (k === last && !isNum(w) && !!name[k]?.startsWith(w)))) return;
+      (name.length === words.length && name[last] === words[last] ? full : longer).push(o);
+    });
+    if (full.length) return [...full, ...longer];
     // every typed word must start some word of the option (label, sublabel or keywords), in any order:
     // "18 ahmed ply" / "12mela" / "12 mela" - numbers match whole-number starts, so "12" never hits SKU "P5126"
     // Ranked in tiers, list order kept within a tier:
@@ -111,7 +123,7 @@ export default function SearchSelect({
     });
     return [...exact, ...numPrefix, ...fuzzy];
   }
-  const filtered = useMemo(() => search(dq), [dq, options, tokens]); // eslint-disable-line react-hooks/exhaustive-deps
+  const filtered = useMemo(() => search(dq), [dq, options, tokens, labelTokens]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const hic = Math.min(hi, Math.max(filtered.length - 1, 0));
 

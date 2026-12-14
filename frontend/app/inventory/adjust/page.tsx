@@ -14,6 +14,9 @@ export default function AdjustPage() {
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [supplierId, setSupplierId] = useState("");
+  const [countDir, setCountDir] = useState<"OUT" | "IN">("OUT");   // COUNT: less found / more found
+  const [unitCost, setUnitCost] = useState("");
+  const [costKnown, setCostKnown] = useState<boolean | null>(null);
   const [productId, setProductId] = useState("");
   const [fromWarehouseId, setFromWarehouseId] = useState("");
   const [toWarehouseId, setToWarehouseId] = useState("");
@@ -64,6 +67,21 @@ export default function AdjustPage() {
   }, [supplierId]);
 
   const isTransfer = type === "TRANSFER";
+  const isIncrease = type === "COUNT" && countDir === "IN";
+
+  // a higher count adds stock: suggest the latest cost of this product
+  useEffect(() => {
+    setUnitCost(""); setCostKnown(null);
+    if (!isIncrease || !productId || !fromWarehouseId) return;
+    let live = true;
+    endpoints.lastCost(productId, fromWarehouseId)
+      .then((r) => { if (live) { setUnitCost(r.unitCost != null ? String(r.unitCost) : ""); setCostKnown(r.unitCost != null); } })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [isIncrease, productId, fromWarehouseId]);
+
+  const onHand = availability[fromWarehouseId] ?? 0;
+  const after = isIncrease ? onHand + Number(qty) : onHand - Number(qty);
 
   // first thing missing, in form order: product, warehouse, destination (transfer), qty
   const problem: Problem =
@@ -71,6 +89,7 @@ export default function AdjustPage() {
     : !fromWarehouseId ? { key: "from", text: t("Select the warehouse.") }
     : isTransfer && !toWarehouseId ? { key: "to", text: t("Choose a destination warehouse.") }
     : !(Number(qty) > 0) ? { key: "qty", text: t("Enter the quantity.") }
+    : isIncrease && !(Number(unitCost) > 0) ? { key: "cost", text: t("Enter the cost per unit.") }
     : null;
   const check = useStepCheck(problem);
 
@@ -80,9 +99,12 @@ export default function AdjustPage() {
     setBusy(true);
     try {
       const a: any = await endpoints.adjust({
-        type, productId, fromWarehouseId,
-        toWarehouseId: isTransfer ? toWarehouseId : null,
+        type, productId,
+        // stock goes out of `from` and into `to`: a higher count only has a `to`
+        fromWarehouseId: isIncrease ? null : fromWarehouseId,
+        toWarehouseId: isTransfer ? toWarehouseId : isIncrease ? fromWarehouseId : null,
         qty: Number(qty), reason,
+        unitCost: isIncrease ? Number(unitCost) : null,
       });
       setMsg({ kind: "ok", text: `${t("Adjustment")} ${a.adjNo} ${t("posted.")}` });
       setQty(""); setReason("");
@@ -94,7 +116,7 @@ export default function AdjustPage() {
     <div className="max-w-lg">
       <h1 className="page-title mb-1">{t("Stock adjustment")}</h1>
       <p className="text-sm text-[#6b6960] mb-6">
-        {t("Write off damaged stock, correct a count, or transfer stock between warehouses. Damage and count post a loss at FIFO cost; transfer just moves cost layers (no profit impact).")}
+        {t("Write off damaged stock, correct a count (add or reduce), or transfer stock between warehouses. Damage and a lower count post a loss at FIFO cost; a higher count adds stock at its cost; transfer has no profit impact.")}
       </p>
       <div className="flex gap-1 mb-5 text-sm">
         {(["DAMAGE", "COUNT", "TRANSFER"] as const).map((k) => (
@@ -104,6 +126,19 @@ export default function AdjustPage() {
           </button>
         ))}
       </div>
+      {type === "COUNT" && (
+        <div role="radiogroup" aria-label={t("Count")} className="flex gap-2 mb-5">
+          {([["OUT", "−", "Reduce (found less)", "#b3261e"], ["IN", "+", "Add (found more)", "#15803d"]] as const).map(([d, sign, label, color]) => (
+            <button key={d} type="button" role="radio" aria-checked={countDir === d} onClick={() => setCountDir(d)}
+              className="flex-1 px-3 py-2 rounded-lg text-sm font-medium"
+              style={countDir === d
+                ? { background: color, color: "#fff", border: `1px solid ${color}` }
+                : { background: "var(--surface)", color: "var(--text)", border: "1px solid var(--border)" }}>
+              <span className="text-lg leading-none mr-1.5">{sign}</span>{t(label)}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="space-y-4">
         <div>
           <label className="text-xs text-[#6b6960]">{t("Supplier")}</label>
@@ -176,7 +211,20 @@ export default function AdjustPage() {
         <div>
           <label className="text-xs text-[#6b6960]">{t("Quantity")}</label>
           <input className={`inp mt-1 text-right tabular-nums ${check.bad("qty")}`} type="number" min={0} value={qty} onChange={(e) => setQty(e.target.value)} />
+          <div className="h-4 leading-4 mt-0.5 text-xs font-medium text-right tabular-nums" style={{ color: after < 0 ? "#b3261e" : "var(--text)" }}>
+            {!isTransfer && productId && fromWarehouseId && Number(qty) > 0
+              ? `${t("On hand:")} ${onHand} ${isIncrease ? "+" : "−"} ${Number(qty)} = ${after}` : ""}
+          </div>
         </div>
+        {isIncrease && (
+          <div>
+            <label className="text-xs text-[#6b6960]">{t("Cost per unit")} <span className="req">*</span></label>
+            <input className={`inp mt-1 text-right tabular-nums ${check.bad("cost")}`} type="number" min={0} step="any" value={unitCost} onChange={(e) => setUnitCost(e.target.value)} />
+            <div className="h-4 leading-4 mt-0.5 text-xs text-[#6b6960]">
+              {costKnown === null ? "" : costKnown ? t("Last known cost; change it if needed") : t("No past cost found; enter it")}
+            </div>
+          </div>
+        )}
         <div>
           <label className="text-xs text-[#6b6960]">{t("Reason")}</label>
           <input className="inp mt-1" value={reason} onChange={(e) => setReason(e.target.value)} />
