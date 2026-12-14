@@ -233,9 +233,6 @@ export default function ProductsPage() {
             <div className="field"><label>{t("Code")} (auto)</label>
               <input className="inp font-mono" value={f.sku ?? ""}
                 onChange={(e) => { setManualSku(true); setF((prev) => ({ ...prev, sku: e.target.value })); }} /></div>
-            <div className="field"><label>{t("Full Name")} (auto)</label>
-              <input className="inp" value={f.fullName ?? ""}
-                onChange={(e) => setF((prev) => ({ ...prev, fullName: e.target.value || undefined }))} /></div>
             <div className="field"><label>{t("Comments")}</label>
               <input className="inp" value={f.comments ?? ""}
                 onChange={(e) => setF((prev) => ({ ...prev, comments: e.target.value || undefined }))} /></div>
@@ -246,6 +243,10 @@ export default function ProductsPage() {
               onChange={(name) => setF((prev) => ({ ...prev, supplierTag: name || undefined }))}
               onCreated={(b) => setBrands((bs) => bs.some((x) => x.id === b.id) ? bs : [...bs, b].sort((a, c) => a.name.localeCompare(c.name)))} />
             {damageField}
+            {/* last: built from everything above */}
+            <div className="field"><label>{t("Full Name")} (auto)</label>
+              <input className="inp" value={f.fullName ?? ""}
+                onChange={(e) => setF((prev) => ({ ...prev, fullName: e.target.value || undefined }))} /></div>
           </div>
         ) : (
           <div className="form-grid cols-3">
@@ -279,9 +280,6 @@ export default function ProductsPage() {
             <div className="field"><label>{t("Code")} (auto)</label>
               <input className="inp font-mono" value={f.sku ?? ""}
                 onChange={(e) => { setManualSku(true); setF((prev) => ({ ...prev, sku: e.target.value })); }} /></div>
-            <div className="field"><label>{t("Full Name")} (auto)</label>
-              <input className="inp" value={f.fullName ?? ""}
-                onChange={(e) => setF((prev) => ({ ...prev, fullName: e.target.value || undefined }))} /></div>
             <div className="field"><label>{t("Comments")}</label>
               <input className="inp" value={f.comments ?? ""}
                 onChange={(e) => setF((prev) => ({ ...prev, comments: e.target.value || undefined }))} /></div>
@@ -295,6 +293,10 @@ export default function ProductsPage() {
             <div className="field"><label>&nbsp;</label>
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.service ?? false}
                 onChange={(e) => setF((prev) => ({ ...prev, service: e.target.checked }))} /> {t("Service item (no stock tracking)")}</label></div>
+            {/* last: built from everything above */}
+            <div className="field"><label>{t("Full Name")} (auto)</label>
+              <input className="inp" value={f.fullName ?? ""}
+                onChange={(e) => setF((prev) => ({ ...prev, fullName: e.target.value || undefined }))} /></div>
           </div>
         )}
 
