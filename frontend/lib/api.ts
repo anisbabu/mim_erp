@@ -76,6 +76,7 @@ export type Product = {
   id: string; sku: string; name: string; nameBn?: string; type: "BOARD" | "HARDWARE";
   thicknessMm?: number; thicknessLabel?: string; unit?: string; priceLower?: number; priceUpper?: number; taxRate?: number | null;
   supplierId?: string; category?: string; productGroup?: string; productGroupId?: string; supplierTag?: string; edgingSize?: string; color?: string; side?: string; fullName?: string; comments?: string; active?: boolean;
+  damage?: boolean;    // damaged goods; the backend always sets it when the name says DAMAGE
   service?: boolean;   // labor/service item: no stock, no FIFO (maps to the backend's isService()/"service" JSON field, like active)
 };
 export type Warehouse = { id: string; code: string; name: string; nameBn?: string; branch?: string; address?: string };

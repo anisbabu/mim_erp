@@ -183,6 +183,9 @@ export function genFullName(
   return [thicknessPart, name, f.category?.trim(), f.color?.trim(), brandPart].filter(Boolean).join(" ");
 }
 
+/** A name with DAMAGE in it is always flagged damage (same rule as the backend's Product.flagDamageByName). */
+export const isDamageName = (name?: string) => /\bDAMAG/i.test(name ?? "");
+
 /** Required fields missing from a product form, in the same order the full editor checks them. */
 export function missingProductFields(f: Partial<Product>, t: (s: string) => string): string[] {
   const isBoard = f.type === "BOARD";

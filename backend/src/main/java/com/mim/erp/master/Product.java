@@ -5,10 +5,13 @@ import lombok.Getter;
 import lombok.Setter;
 import java.math.BigDecimal;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 @Entity @Table(name = "product")
 @Getter @Setter
 public class Product {
+    private static final Pattern DAMAGE_NAME = Pattern.compile("\\bDAMAG", Pattern.CASE_INSENSITIVE);
+
     @Id @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
     private String sku;
@@ -35,6 +38,13 @@ public class Product {
     private String comments;
     private boolean active = true;
     @Column(name = "is_service") private boolean service;   // labor/service item: no stock, no FIFO, no inventory GL legs
+    @Column(name = "is_damage") private boolean damage;     // damaged goods; always true when the name says DAMAGE
     @Column(name = "created_at", insertable = false, updatable = false)
     private java.time.OffsetDateTime createdAt;
+
+    /** DAMAGE in the name sets the flag on every save; any other product keeps what the user ticked. */
+    @PrePersist @PreUpdate
+    void flagDamageByName() {
+        if (name != null && DAMAGE_NAME.matcher(name).find()) damage = true;
+    }
 }

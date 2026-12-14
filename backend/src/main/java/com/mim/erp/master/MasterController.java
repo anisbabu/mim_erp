@@ -234,6 +234,7 @@ public class MasterController {
         p.setComments(in.getComments());
         p.setActive(in.isActive());
         p.setService(in.isService());
+        p.setDamage(in.isDamage());
         Product saved = products.save(p);
         if (!sameMoney(oldLower, saved.getPriceLower()) || !sameMoney(oldUpper, saved.getPriceUpper()))
             auditBand(saved.getId(), oldLower, oldUpper, saved.getPriceLower(), saved.getPriceUpper());

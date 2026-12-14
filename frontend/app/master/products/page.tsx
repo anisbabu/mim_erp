@@ -12,7 +12,7 @@ import QuickSupplier from "@/components/QuickSupplier";
 import {
   CATEGORIES, EDGING_SIZES, VENEER_THICKNESSES, SIDES, SIDE_APPLICABLE_THICKNESSES, HW_UNITS,
   thicknessOptionsFor, colorOptionsFor, unitForCategory, genBoardSku, genHardwareSku, genFullName,
-  missingProductFields, productSaveBody,
+  missingProductFields, productSaveBody, isDamageName,
 } from "@/lib/productForm";
 
 const R = () => <span className="text-red-500 ml-0.5">*</span>;
@@ -28,6 +28,7 @@ export default function ProductsPage() {
   const [manualSku, setManualSku] = useState(false);
   const [copyOf, setCopyOf]     = useState<string | null>(null);   // name of the product being copied
   const [q, setQ]              = useState("");
+  const [damageOnly, setDamageOnly] = useState(false);
   const [page, setPage]         = useState(1);
   const [msg, setMsg]           = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [newSupplier, setNewSupplier] = useState(false);
@@ -63,6 +64,11 @@ export default function ProductsPage() {
       color: undefined,
       unit: prev.type === "BOARD" ? unitForCategory(category) : prev.unit,
     }));
+  }
+
+  // DAMAGE in the name ticks the flag; taking the word out again unticks it
+  function handleName(name: string) {
+    setF((prev) => ({ ...prev, name, damage: isDamageName(name) || (isDamageName(prev.name) ? false : prev.damage) }));
   }
 
   async function save() {
@@ -109,13 +115,15 @@ export default function ProductsPage() {
 
   const filtered = useMemo(() => {
     const s = q.trim().toLowerCase();
-    if (!s) return rows;
-    return rows.filter((p) =>
+    const base = damageOnly ? rows.filter((p) => p.damage) : rows;
+    if (!s) return base;
+    return base.filter((p) =>
       [p.sku, p.name, p.nameBn, p.category, p.productGroup, p.supplierTag, supplierName.get(p.supplierId ?? "")]
         .filter(Boolean).some((v) => v!.toLowerCase().includes(s)));
-  }, [q, rows, supplierName]);
+  }, [q, rows, supplierName, damageOnly]);
+  const damageCount = useMemo(() => rows.filter((p) => p.damage).length, [rows]);
 
-  useEffect(() => { setPage(1); }, [q]);
+  useEffect(() => { setPage(1); }, [q, damageOnly]);
 
   const PAGE_SIZE = 7;
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
@@ -128,6 +136,14 @@ export default function ProductsPage() {
     if (!sideApplicable && f.side) setF((prev) => ({ ...prev, side: undefined }));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sideApplicable]);
+
+  const damageByName = isDamageName(f.name);
+  const damageField = (
+    <div className="field"><label>&nbsp;</label>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={damageByName || !!f.damage} disabled={damageByName}
+        onChange={(e) => setF((prev) => ({ ...prev, damage: e.target.checked }))} />
+        {t("Damage (product)")}</label></div>
+  );
 
   return (
     <div>
@@ -181,7 +197,7 @@ export default function ProductsPage() {
             )}
             {/* row 2 */}
             <div className="field"><label>{t("Name")} <R /></label>
-              <input className="inp" value={f.name ?? ""} onChange={(e) => setF({ ...f, name: e.target.value })} /></div>
+              <input className="inp" value={f.name ?? ""} onChange={(e) => handleName(e.target.value)} /></div>
             <div className="field"><label>{t("Name (Bangla)")} <R /></label>
               <input className="inp" value={f.nameBn ?? ""} onChange={(e) => setF({ ...f, nameBn: e.target.value })} /></div>
             <div className="field"><label>{t("Color")}</label>
@@ -225,6 +241,7 @@ export default function ProductsPage() {
             <BrandField brands={brands} value={f.supplierTag ?? ""}
               onChange={(name) => setF((prev) => ({ ...prev, supplierTag: name || undefined }))}
               onCreated={(b) => setBrands((bs) => bs.some((x) => x.id === b.id) ? bs : [...bs, b].sort((a, c) => a.name.localeCompare(c.name)))} />
+            {damageField}
           </div>
         ) : (
           <div className="form-grid cols-3">
@@ -236,7 +253,7 @@ export default function ProductsPage() {
               </Select></div>
             {/* hardware has no category */}
             <div className="field"><label>{t("Name")} <R /></label>
-              <input className="inp" value={f.name ?? ""} onChange={(e) => setF({ ...f, name: e.target.value })} /></div>
+              <input className="inp" value={f.name ?? ""} onChange={(e) => handleName(e.target.value)} /></div>
             <div className="field"><label>{t("Name (Bangla)")} <R /></label>
               <input className="inp" value={f.nameBn ?? ""} onChange={(e) => setF({ ...f, nameBn: e.target.value })} /></div>
             <div className="field"><label className="flex items-center justify-between"><span>{t("Supplier")}</span>
@@ -270,6 +287,7 @@ export default function ProductsPage() {
             <BrandField brands={brands} value={f.supplierTag ?? ""}
               onChange={(name) => setF((prev) => ({ ...prev, supplierTag: name || undefined }))}
               onCreated={(b) => setBrands((bs) => bs.some((x) => x.id === b.id) ? bs : [...bs, b].sort((a, c) => a.name.localeCompare(c.name)))} />
+            {damageField}
             <div className="field"><label>&nbsp;</label>
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.service ?? false}
                 onChange={(e) => setF((prev) => ({ ...prev, service: e.target.checked }))} /> {t("Service item (no stock tracking)")}</label></div>
@@ -283,8 +301,14 @@ export default function ProductsPage() {
         </div>
       </div>
 
-      <div className="mb-3" style={{ maxWidth: 320 }}>
-        <input className="inp" placeholder={t("Search…")} value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="mb-3 flex items-center gap-4 flex-wrap">
+        <input className="inp" style={{ maxWidth: 320 }} placeholder={t("Search…")} value={q} onChange={(e) => setQ(e.target.value)} />
+        <div className="flex gap-2">
+          {[{ on: false, label: t("All"), n: rows.length }, { on: true, label: t("Damage (product)"), n: damageCount }].map((c) => (
+            <button key={String(c.on)} type="button" aria-pressed={damageOnly === c.on} onClick={() => setDamageOnly(c.on)}
+              className={damageOnly === c.on ? "btn" : "btn-ghost"}>{c.label} ({c.n})</button>
+          ))}
+        </div>
       </div>
 
       <div className="card table-wrap">
@@ -301,7 +325,7 @@ export default function ProductsPage() {
           <tbody>
             {pageItems.map((p) => (
               <tr key={p.id}>
-                <td><div className="font-medium">{dn(p)}</div>
+                <td><div className="font-medium">{dn(p)}{p.damage && <span className="chip chip-bounced ml-2">{t("Damage (product)")}</span>}</div>
                   {p.sku && <div className="font-mono text-[11px] muted">{p.sku}</div>}</td>
                 <td className="text-sm">{supplierName.get(p.supplierId ?? "") ?? "—"}
                   {p.supplierTag && <div className="text-[11px] muted">{p.supplierTag}</div>}</td>
