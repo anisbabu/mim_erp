@@ -152,6 +152,7 @@ export default function CustomersPage() {
   const nm = (c?: Customer) => (c ? (bn ? c.nameBn || banglaName(c.name) : c.name) : "");
   const n = (v: string | number | null | undefined) => (v == null ? "" : bn ? String(v).replace(/[0-9]/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]) : String(v));
   const isGroup = (c: Customer) => (childrenOf[c.id]?.length ?? 0) > 0;
+  const rc = (code?: string) => (code ?? "").replace(/^CUS-/i, "C-");   // report shows CUS-0259 as C-0259 (saved code unchanged)
   function reportRows() {
     const out: { c: Customer; level: number; root: Customer }[] = [];
     const walk = (c: Customer, level: number, root: Customer) => {
@@ -165,23 +166,25 @@ export default function CustomersPage() {
   const spName = spEmp ? (bn ? spEmp.nameBn || banglaName(spEmp.name) : spEmp.name) : "";
   const reportFile = () => `${t("Customers")}-${spName.replace(/[\\/:*?"<>|\s]+/g, "-")}-${today()}${bn ? "-bn" : ""}`;
   // Report columns, the same in English and Bangla: SL, Code, Name, Mobile, Address
-  const REPORT_COLS: [string, "L" | "R" | "C", number][] = [["SL", "C", 0.7], ["Code", "L", 1.4], ["Name", "L", 4.5], ["Mobile", "L", 2], ["Address", "L", 5]];
-  // Code column just as wide as the longest code (or its heading): 9pt text, about 5.6pt a character (6 in Bangla) + cell padding,
-  // turned into a weight against the other columns on the 539pt portrait page
-  function codeWeight(codes: string[]) {
-    const chars = Math.max(t("Code").length, ...codes.map((x) => x.length));
-    const pt = Math.min(200, chars * (bn ? 6 : 5.6) + 14);
-    const others = REPORT_COLS.filter(([l]) => l !== "Code").reduce((x, [, , w]) => x + w, 0);
-    return (pt * others) / (539 - pt);
+  const REPORT_COLS: [string, "L" | "R" | "C"][] = [["SL", "C"], ["Code", "L"], ["Name", "L"], ["Mobile", "L"], ["Address", "L"]];
+  // PDF widths in points on the 539pt portrait page: SL, Code and Mobile only as wide as their longest value
+  // (9pt text, about 5.2pt a character, 5.6 in Bangla, + 10pt cell padding); Name takes most of the rest, Address the remainder.
+  function pdfWidths(rows: string[][]): number[] {
+    const fit = (col: number) => Math.min(120, Math.max(...[t(REPORT_COLS[col][0]), ...rows.map((r) => r[col])].map((x) => x.length)) * (bn ? 5.6 : 5.2) + 10);
+    const sl = fit(0), code = fit(1), mobile = fit(3);
+    const rest = 539 - sl - code - mobile;
+    return [sl, code, rest * 0.6, mobile, rest * 0.4];
   }
   function downloadPdf() {
     if (!spEmp) return;
     const rs = reportRows();
+    const rows = rs.map(({ c, level }, i) => [n(i + 1), tx(rc(c.code)), "· ".repeat(level) + nm(c), tx(c.mobile), tx(c.address)]);
+    const widths = pdfWidths(rows);
     savePdf(() => endpoints.stockTablePdf({
       title: t("Customer list"),
       subtitle: `${t("Salesperson")}: ${spName}  ·  ${t("Customers")}: ${n(rs.length)}`,
-      columns: REPORT_COLS.map(([label, align, weight]) => ({ label: t(label), align, weight: label === "Code" ? codeWeight(rs.map(({ c }) => tx(c.code))) : weight })),
-      rows: rs.map(({ c, level }, i) => [n(i + 1), tx(c.code), "· ".repeat(level) + nm(c), tx(c.mobile), tx(c.address)]),
+      columns: REPORT_COLS.map(([label, align], i) => ({ label: t(label), align, weight: widths[i] })),
+      rows,
       boldRows: rs.flatMap(({ c }, i) => (isGroup(c) ? [i] : [])),   // groups and sub-groups
     }, bn ? "bn" : "en"), `${reportFile()}.pdf`, (m) => setMsg({ kind: "err", text: m }));
   }
@@ -193,7 +196,7 @@ export default function CustomersPage() {
       { cells: REPORT_COLS.map(([label]) => t(label)), bold: true },
       // English keeps SL as a number; mobile stays text so its leading 0 is kept
       ...rs.map(({ c, level }, i) => ({ bold: isGroup(c),
-        cells: [bn ? n(i + 1) : i + 1, tx(c.code), "    ".repeat(level) + nm(c), tx(c.mobile), tx(c.address)] })),
+        cells: [bn ? n(i + 1) : i + 1, tx(rc(c.code)), "    ".repeat(level) + nm(c), tx(c.mobile), tx(c.address)] })),
     ], t("Customers"));
   }
 
