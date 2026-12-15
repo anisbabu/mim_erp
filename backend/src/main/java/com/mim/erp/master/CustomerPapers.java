@@ -8,8 +8,6 @@ import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.UUID;
 
 /** A customer's identity papers and security cheque; readable by admin, manager and accountant only. */
@@ -33,17 +31,9 @@ public class CustomerPapers {
     @Transient private boolean hasCustomerPicture;
     @Transient private boolean hasChequePicture;
 
-    /** A new credit customer must have every paper; the cheque's date and amount may stay open. */
+    /** A new credit customer must have a trade licence; the other papers and the security cheque may stay open. */
     void requireComplete() {
-        List<String> missing = new ArrayList<>();
-        if (blank(nid)) missing.add("NID");
-        if (dob == null) missing.add("Date of birth");
-        if (blank(tradeLicense)) missing.add("Trade licence no");
-        if (blank(tin)) missing.add("TIN");
-        if (blank(bin)) missing.add("BIN");
-        if (blank(securityChequeNo)) missing.add("Security cheque no");
-        if (blank(securityChequeBank)) missing.add("Security cheque bank");
-        if (!missing.isEmpty()) throw new ApiException("Required for a credit customer: " + String.join(", ", missing));
+        if (blank(tradeLicense)) throw new ApiException("Required for a credit customer: Trade licence no");
     }
 
     static boolean blank(String s) { return s == null || s.isBlank(); }

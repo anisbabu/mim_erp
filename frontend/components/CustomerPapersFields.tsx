@@ -7,8 +7,7 @@ import { endpoints, type CustomerPapers } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 
 const REQUIRED: [keyof CustomerPapers, string][] = [
-  ["nid", "NID"], ["dob", "Date of birth"], ["tradeLicense", "Trade licence no"], ["tin", "TIN"], ["bin", "BIN"],
-  ["securityChequeNo", "Security cheque no"], ["securityChequeBank", "Security cheque bank"],
+  ["tradeLicense", "Trade licence no"],
 ];
 /** Labels of the papers a credit customer still lacks. */
 export const missingPapers = (p: CustomerPapers) => REQUIRED.filter(([k]) => !String(p[k] ?? "").trim()).map(([, label]) => label);
@@ -20,14 +19,14 @@ export default function CustomerPapersFields({ value, onChange, required, custom
   const { t } = useI18n();
   const loadPhoto = useCallback(() => endpoints.customerPicture(customerId!, "PHOTO"), [customerId]);
   const loadCheque = useCallback(() => endpoints.customerPicture(customerId!, "CHEQUE"), [customerId]);
-  const star = required ? <span className="req">*</span> : null;
+  const star = (k: keyof CustomerPapers) => required && REQUIRED.some(([r]) => r === k) ? <span className="req">*</span> : null;
   const text = (k: "nid" | "tradeLicense" | "tin" | "bin" | "securityChequeNo" | "securityChequeBank", label: string, max: number) => (
-    <div className="field"><label>{t(label)} {star}</label>
+    <div className="field"><label>{t(label)} {star(k)}</label>
       <input className="inp" maxLength={max} value={value[k] ?? ""} onChange={(e) => onChange({ [k]: e.target.value })} /></div>);
   return (
     <div className={`form-grid ${cols}`}>
       {text("nid", "NID", 40)}
-      <div className="field"><label>{t("Date of birth")} {star}</label>
+      <div className="field"><label>{t("Date of birth")}</label>
         <DateInput className="inp" value={value.dob ?? ""} onChange={(e) => onChange({ dob: e.target.value || undefined })} /></div>
       {text("tradeLicense", "Trade licence no", 60)}
       {text("tin", "TIN", 40)}

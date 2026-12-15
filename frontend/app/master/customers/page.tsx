@@ -166,13 +166,21 @@ export default function CustomersPage() {
   const reportFile = () => `${t("Customers")}-${spName.replace(/[\\/:*?"<>|\s]+/g, "-")}-${today()}${bn ? "-bn" : ""}`;
   // Report columns, the same in English and Bangla: SL, Code, Name, Mobile, Address
   const REPORT_COLS: [string, "L" | "R" | "C", number][] = [["SL", "C", 0.7], ["Code", "L", 1.4], ["Name", "L", 4.5], ["Mobile", "L", 2], ["Address", "L", 5]];
+  // Code column just as wide as the longest code (or its heading): 9pt text, about 5.6pt a character (6 in Bangla) + cell padding,
+  // turned into a weight against the other columns on the 539pt portrait page
+  function codeWeight(codes: string[]) {
+    const chars = Math.max(t("Code").length, ...codes.map((x) => x.length));
+    const pt = Math.min(200, chars * (bn ? 6 : 5.6) + 14);
+    const others = REPORT_COLS.filter(([l]) => l !== "Code").reduce((x, [, , w]) => x + w, 0);
+    return (pt * others) / (539 - pt);
+  }
   function downloadPdf() {
     if (!spEmp) return;
     const rs = reportRows();
     savePdf(() => endpoints.stockTablePdf({
       title: t("Customer list"),
       subtitle: `${t("Salesperson")}: ${spName}  ·  ${t("Customers")}: ${n(rs.length)}`,
-      columns: REPORT_COLS.map(([label, align, weight]) => ({ label: t(label), align, weight })),
+      columns: REPORT_COLS.map(([label, align, weight]) => ({ label: t(label), align, weight: label === "Code" ? codeWeight(rs.map(({ c }) => tx(c.code))) : weight })),
       rows: rs.map(({ c, level }, i) => [n(i + 1), tx(c.code), "· ".repeat(level) + nm(c), tx(c.mobile), tx(c.address)]),
       boldRows: rs.flatMap(({ c }, i) => (isGroup(c) ? [i] : [])),   // groups and sub-groups
     }, bn ? "bn" : "en"), `${reportFile()}.pdf`, (m) => setMsg({ kind: "err", text: m }));
