@@ -1113,6 +1113,7 @@ export const DICT: Record<string, { en: string; bn: string }> = {
   "Assigned shops (pick one or more)": { en: "Assigned shops (pick one or more)", bn: "নির্ধারিত দোকান (এক বা একাধিক বাছাই করুন)" },
   "Admins": { en: "Admins", bn: "অ্যাডমিনদের" },
   "Accountants": { en: "Accountants", bn: "হিসাবরক্ষকদের" },
+  "Inventory users": { en: "Inventory users", bn: "ইনভেন্টরি ব্যবহারকারীদের" },
   "have company-wide access — no shop binding.": { en: "have company-wide access — no shop binding.", bn: "পুরো কোম্পানিতে প্রবেশাধিকার আছে — দোকানের সাথে যুক্ত নয়।" },
   "Creating…": { en: "Creating…", bn: "তৈরি হচ্ছে…" },
   "Create user": { en: "Create user", bn: "ব্যবহারকারী তৈরি" },

@@ -12,7 +12,7 @@ import ChequeMaturityBoard, {
 export default function Dashboard() {
   const { t } = useI18n();
   const { user } = useAuth();
-  const showCheques = !!user && user.role !== "SALESPERSON";
+  const showCheques = !!user && user.role !== "SALESPERSON" && user.role !== "INVENTORY";
   // home screen: one tile per app the role can open (the dashboard itself is not a tile)
   const apps = user ? appsFor(user.role, !!user.superAdmin).filter((a) => a.href !== "/") : [];
   return (

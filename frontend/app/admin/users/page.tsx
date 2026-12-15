@@ -182,6 +182,7 @@ export default function UsersPage() {
               <option value="SALESPERSON">{t("Salesperson")}</option>
               <option value="MANAGER">{t("Manager")}</option>
               <option value="ACCOUNTANT">{t("Accountant")}</option>
+              <option value="INVENTORY">{t("Inventory")}</option>
               <option value="ADMIN">{t("Admin")}</option>
             </Select>
           </div>
@@ -209,7 +210,7 @@ export default function UsersPage() {
         )}
         {!bindsShops && (
           <div className="mt-3 text-[12px] text-[#6b6960]">
-            {t(role === "ADMIN" ? "Admins" : "Accountants")} {t("have company-wide access — no shop binding.")}
+            {t(role === "ADMIN" ? "Admins" : role === "INVENTORY" ? "Inventory users" : "Accountants")} {t("have company-wide access — no shop binding.")}
           </div>
         )}
 
@@ -256,6 +257,7 @@ export default function UsersPage() {
                 <option value="SALESPERSON">{t("Salesperson")}</option>
                 <option value="MANAGER">{t("Manager")}</option>
                 <option value="ACCOUNTANT">{t("Accountant")}</option>
+                <option value="INVENTORY">{t("Inventory")}</option>
                 <option value="ADMIN">{t("Admin")}</option>
               </Select>
             </div>
@@ -288,7 +290,7 @@ export default function UsersPage() {
           )}
           {!editBindsShops && (
             <div className="mt-3 text-[12px] text-[#6b6960]">
-              {t(editRole === "ADMIN" ? "Admins" : "Accountants")} {t("have company-wide access — no shop binding.")}
+              {t(editRole === "ADMIN" ? "Admins" : editRole === "INVENTORY" ? "Inventory users" : "Accountants")} {t("have company-wide access — no shop binding.")}
             </div>
           )}
 

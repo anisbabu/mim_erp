@@ -17,7 +17,7 @@ public class AppUser {
     private String fullName;
     private String fullNameBn;
     private String mobile;
-    private String role;            // SALESPERSON | MANAGER | ACCOUNTANT | ADMIN
+    private String role;            // SALESPERSON | MANAGER | ACCOUNTANT | ADMIN | INVENTORY
     private boolean active = true;
     /** ADMIN who may also read the activity log. Set only by migration / SQL, never through the API. */
     @Column(name = "super_admin")

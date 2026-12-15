@@ -45,7 +45,7 @@ export default function DemoInvoicePage() {
     loadSaved();
     endpoints.customers().then(setCustomers).catch(() => {});
     endpoints.products().then(setProducts).catch(() => {});
-    endpoints.users().then((u) => setPeople(u.filter((x) => x.active && x.role !== "ACCOUNTANT")
+    endpoints.users().then((u) => setPeople(u.filter((x) => x.active && x.role !== "ACCOUNTANT" && x.role !== "INVENTORY")
       .sort((p, q) => (p.fullName || p.username).localeCompare(q.fullName || q.username)))).catch(() => {});
   }, []);
 

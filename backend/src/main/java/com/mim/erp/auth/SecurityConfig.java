@@ -72,9 +72,9 @@ public class SecurityConfig {
                 // purchasing
                 .requestMatchers("/api/purchase/**").hasAnyRole("MANAGER", "ADMIN")
                 // stock adjustments + variance report
-                .requestMatchers("/api/inventory/adjustments/**").hasAnyRole("MANAGER", "ADMIN")
+                .requestMatchers("/api/inventory/adjustments/**").hasAnyRole("MANAGER", "INVENTORY", "ADMIN")
                 .requestMatchers("/api/inventory/opening-import").hasRole("ADMIN")
-                .requestMatchers("/api/inventory/price-variance").hasAnyRole("MANAGER", "ACCOUNTANT", "ADMIN")
+                .requestMatchers("/api/inventory/price-variance").hasAnyRole("MANAGER", "ACCOUNTANT", "INVENTORY", "ADMIN")
                 // sales floor
                 .requestMatchers(HttpMethod.POST, "/api/sales/returns").hasAnyRole("MANAGER", "ADMIN")
                 .requestMatchers("/api/sales/**").hasAnyRole("SALESPERSON", "MANAGER", "ADMIN")

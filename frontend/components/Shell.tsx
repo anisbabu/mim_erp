@@ -22,7 +22,7 @@ type Item = { href: string; label: string; roles: Role[]; icon: LucideIcon; also
 type Heading = { heading: string; inline?: boolean };   // caption that splits a group into sub-sections; inline = links straight in the navbar, no dropdown
 type Entry = Item | Heading;
 const isHeading = (e: Entry): e is Heading => "heading" in e;
-const ALL: Role[] = ["SALESPERSON", "MANAGER", "ACCOUNTANT", "ADMIN"];
+const ALL: Role[] = ["SALESPERSON", "MANAGER", "ACCOUNTANT", "ADMIN", "INVENTORY"];
 const SALES: Role[] = ["SALESPERSON", "MANAGER", "ADMIN"];
 const BOOKS: Role[] = ["ACCOUNTANT", "ADMIN"];
 
@@ -38,8 +38,8 @@ const groups: Group[] = [
   ]},
   { label: "Inventory", icon: Boxes, color: "#e99d00", items: [
     { href: "/inventory/stock", label: "Stock on hand", roles: ALL, icon: Boxes },
-    { href: "/inventory/variance", label: "Price variance", roles: ["MANAGER", "ACCOUNTANT", "ADMIN"], icon: Scale },
-    { href: "/inventory/adjust", label: "Stock adjustment", roles: ["MANAGER", "ADMIN"], icon: ArrowLeftRight },
+    { href: "/inventory/variance", label: "Price variance", roles: ["MANAGER", "ACCOUNTANT", "INVENTORY", "ADMIN"], icon: Scale },
+    { href: "/inventory/adjust", label: "Stock adjustment", roles: ["MANAGER", "INVENTORY", "ADMIN"], icon: ArrowLeftRight },
   ]},
   { label: "Sales", icon: ReceiptText, color: "#e46e78", items: [
     { href: "/sales/new", label: "Sales Order", roles: SALES, icon: ReceiptText },
