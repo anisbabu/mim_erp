@@ -40,6 +40,11 @@ const groups: Group[] = [
     { href: "/inventory/stock", label: "Stock on hand", roles: ALL, icon: Boxes },
     { href: "/inventory/variance", label: "Price variance", roles: ["MANAGER", "ACCOUNTANT", "INVENTORY", "ADMIN"], icon: Scale },
     { href: "/inventory/adjust", label: "Stock adjustment", roles: ["MANAGER", "INVENTORY", "ADMIN"], icon: ArrowLeftRight },
+    { heading: "Reports" },
+    { href: "/inventory/reports/store-ledger", label: "Store ledger", roles: ["MANAGER", "ACCOUNTANT", "INVENTORY", "ADMIN"], icon: BookOpen },
+    { href: "/inventory/reports/item-wise", label: "Item wise stock", roles: ALL, icon: Package },
+    { href: "/inventory/reports/group-wise", label: "Group wise stock", roles: ALL, icon: ListTree },
+    { href: "/inventory/reports/category-wise", label: "Category wise stock", roles: ALL, icon: LayoutGrid },
   ]},
   { label: "Sales", icon: ReceiptText, color: "#e46e78", items: [
     { href: "/sales/new", label: "Sales Order", roles: SALES, icon: ReceiptText },

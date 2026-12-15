@@ -117,4 +117,65 @@ public class StockReportService {
             rs.getBigDecimal("out_qty"), rs.getBigDecimal("out_val"),
             rs.getBigDecimal("close_qty"), rs.getBigDecimal("close_val")), args.toArray());
     }
+
+    /** Quantity per product and warehouse at the end of a day, from stock_movement (zero rows left out). */
+    public record LocationQty(UUID productId, UUID warehouseId, BigDecimal qty) {}
+
+    public List<LocationQty> multiLocation(LocalDate asOf) {
+        return jdbc.query("""
+            select product_id, warehouse_id, sum(qty) qty from stock_movement
+            where move_date <= ? group by product_id, warehouse_id having sum(qty) <> 0
+            """, (rs, i) -> new LocationQty((UUID) rs.getObject("product_id"), (UUID) rs.getObject("warehouse_id"),
+                rs.getBigDecimal("qty")), asOf);
+    }
+
+    /** One stock movement on the store ledger: who it was with, the document and the quantity at cost. */
+    public record LedgerLine(UUID productId, LocalDate date, String type, String refNo, String party, String partyBn,
+                             String warehouse, String warehouseBn, String otherWarehouse, String otherWarehouseBn,
+                             String reason, BigDecimal qty, BigDecimal unitCost) {}
+    public record Opening(UUID productId, BigDecimal qty, BigDecimal value) {}
+    public record StoreLedger(List<Opening> openings, List<LedgerLine> lines) {}
+
+    /** Store ledger of one product, or of every product of a type (BOARD / HARDWARE) when productId is null;
+     *  one warehouse or all. Openings are per product before {@code from}; then every movement up to {@code to}. */
+    public StoreLedger storeLedger(UUID productId, String productType, UUID warehouseId, LocalDate from, LocalDate to) {
+        String scope = productId != null ? " and m.product_id = ?"
+            : productType != null ? " and m.product_id in (select id from product where type = ?)" : "";
+        String wh = warehouseId == null ? "" : " and m.warehouse_id = ?";
+        List<Object> args = new ArrayList<>();
+        if (productId != null) args.add(productId); else if (productType != null) args.add(productType);
+        if (warehouseId != null) args.add(warehouseId);
+        args.add(from);
+        List<Opening> openings = jdbc.query("select m.product_id, sum(m.qty) q, sum(m.qty * m.unit_cost) v from stock_movement m "
+            + "where true" + scope + wh + " and m.move_date < ? group by m.product_id having sum(m.qty) <> 0 or sum(m.qty * m.unit_cost) <> 0",
+            (rs, i) -> new Opening((UUID) rs.getObject("product_id"), rs.getBigDecimal("q"), rs.getBigDecimal("v")), args.toArray());
+        args.add(to);
+        List<LedgerLine> lines = jdbc.query("""
+            select m.product_id, m.move_date, m.type, m.qty, m.unit_cost, w.name wh, w.name_bn wh_bn, wo.name ow, wo.name_bn ow_bn, a.reason,
+                   coalesce(g.grn_no, d.dc_no, sr.return_no, pr.return_no, a.adj_no) ref_no,
+                   coalesce(sup.name, cu.name, cu2.name, sup2.name) party,
+                   coalesce(sup.name_bn, cu.name_bn, cu2.name_bn, sup2.name_bn) party_bn
+            from stock_movement m
+            join warehouse w on w.id = m.warehouse_id
+            left join goods_receipt g on m.type = 'GRN' and g.id = m.ref_id
+            left join purchase_order po on po.id = g.po_id
+            left join supplier sup on sup.id = po.supplier_id
+            left join delivery_challan d on m.type = 'SALE' and d.id = m.ref_id
+            left join customer cu on cu.id = d.customer_id
+            left join sales_return sr on m.type = 'SALE_RETURN' and sr.id = m.ref_id
+            left join customer cu2 on cu2.id = sr.customer_id
+            left join purchase_return pr on m.type = 'PURCHASE_RETURN' and pr.id = m.ref_id
+            left join supplier sup2 on sup2.id = pr.supplier_id
+            left join stock_adjustment a on m.type in ('COUNT', 'DAMAGE', 'TRANSFER_IN', 'TRANSFER_OUT') and a.id = m.ref_id
+            left join warehouse wo on wo.id = case m.type when 'TRANSFER_IN' then a.from_warehouse_id
+                                                          when 'TRANSFER_OUT' then a.to_warehouse_id end
+            where true""" + scope + wh + """
+             and m.move_date between ? and ?
+            order by m.product_id, m.move_date, m.created_at, m.id
+            """, (rs, i) -> new LedgerLine((UUID) rs.getObject("product_id"), rs.getObject("move_date", LocalDate.class), rs.getString("type"),
+                rs.getString("ref_no"), rs.getString("party"), rs.getString("party_bn"),
+                rs.getString("wh"), rs.getString("wh_bn"), rs.getString("ow"), rs.getString("ow_bn"),
+                rs.getString("reason"), rs.getBigDecimal("qty"), rs.getBigDecimal("unit_cost")), args.toArray());
+        return new StoreLedger(openings, lines);
+    }
 }

@@ -398,7 +398,7 @@ final class StatementPdf {
         try {
             Ctx x = new Ctx(com.lowagie.text.PageSize.A4, bn, 20);
             PdfKit k = x.kit;
-            String day = LocalDate.parse(rep.get("date").toString()).format(DateTimeFormatter.ofPattern("dd.MM.yyyy"));
+            String day = LocalDate.parse(rep.get("date").toString()).format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
             x.doc.add(k.para("MIM ENTERPRISE", true, false, 14, Color.BLACK, Element.ALIGN_CENTER, 0, 3));
             x.doc.add(k.para(bn ? "নতুন বাকি ও আদায়ের হিসাব - " + bnDigits(day) : "New due and collection - " + day,
                 true, false, 11, Color.BLACK, Element.ALIGN_CENTER, 0, 8));

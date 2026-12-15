@@ -51,7 +51,7 @@ public class AccountingService {
             "select count(*) from financial_year where status = 'CLOSED' and ?::date between start_date and end_date",
             Integer.class, date.toString());
         if (closed != null && closed > 0)
-            throw new ApiException("The financial year containing " + date + " is closed - no new postings allowed");
+            throw new ApiException("The financial year containing " + com.mim.erp.common.PdfKit.date(date) + " is closed - no new postings allowed");
     }
 
     private static String currentUser() {

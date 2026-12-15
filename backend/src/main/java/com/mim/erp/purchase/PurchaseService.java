@@ -117,7 +117,7 @@ public class PurchaseService {
         LocalDate received = req.receiptDate() == null ? LocalDate.now() : req.receiptDate();
         if (received.isAfter(LocalDate.now())) throw new ApiException("The receipt date can't be in the future");
         if (po.getOrderDate() != null && received.isBefore(po.getOrderDate()))
-            throw new ApiException("Goods can't be received before the order date " + po.getOrderDate());
+            throw new ApiException("Goods can't be received before the order date " + com.mim.erp.common.PdfKit.date(po.getOrderDate()));
         accounting.assertPeriodOpen(received);
         grn.setReceiptDate(received);
         applyBill(grn, po.getSupplierId(), req.billNo(), req.billDate(), req.dueDate());

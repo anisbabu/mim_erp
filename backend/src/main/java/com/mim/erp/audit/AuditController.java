@@ -145,7 +145,7 @@ public class AuditController {
         w.write("ID,Time (" + TZ + "),User,Username,Role,Action,Module,Table,Record ID,IP address,User agent,Old values,New values\r\n");
         jdbc.query(sql, (RowCallbackHandler) rs -> {
             try {
-                w.write(csv(rs.getString("id"), rs.getString("at"), rs.getString("userName"), rs.getString("login"),
+                w.write(csv(rs.getString("id"), dmy(rs.getString("at")), rs.getString("userName"), rs.getString("login"),
                     rs.getString("userRole"), rs.getString("action"), rs.getString("module"), rs.getString("tableName"),
                     rs.getString("recordId"), rs.getString("ipAddress"), rs.getString("userAgent"),
                     rs.getString("old_json"), rs.getString("new_json")));
@@ -157,6 +157,11 @@ public class AuditController {
     }
 
     // ---- helpers ----
+
+    /** "2026-12-15 13:04:05" -> "15/12/2026 13:04:05" (reports show dates day first) */
+    private static String dmy(String at) {
+        return at == null ? null : at.replaceFirst("^(\\d{4})-(\\d{2})-(\\d{2})", "$3/$2/$1");
+    }
 
     private static String where(String user, String module, String action, LocalDate from, LocalDate to,
                                 String recordId, String q, List<Object> args) {

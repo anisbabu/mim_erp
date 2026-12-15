@@ -165,38 +165,85 @@ export default function CustomersPage() {
   const spEmp = employees.find((e) => e.id === spPick);
   const spName = spEmp ? (bn ? spEmp.nameBn || banglaName(spEmp.name) : spEmp.name) : "";
   const reportFile = () => `${t("Customers")}-${spName.replace(/[\\/:*?"<>|\s]+/g, "-")}-${today()}${bn ? "-bn" : ""}`;
-  // Report columns, the same in English and Bangla: SL, Code, Name, Mobile, Address
-  const REPORT_COLS: [string, "L" | "R" | "C"][] = [["SL", "C"], ["Code", "L"], ["Name", "L"], ["Mobile", "L"], ["Address", "L"]];
-  // PDF widths in points on the 539pt portrait page: SL, Code and Mobile only as wide as their longest value
-  // (9pt text, about 5.2pt a character, 5.6 in Bangla, + 10pt cell padding); Name takes most of the rest, Address the remainder.
-  function pdfWidths(rows: string[][]): number[] {
-    const fit = (col: number) => Math.min(120, Math.max(...[t(REPORT_COLS[col][0]), ...rows.map((r) => r[col])].map((x) => x.length)) * (bn ? 5.6 : 5.2) + 10);
-    const sl = fit(0), code = fit(1), mobile = fit(3);
-    const rest = 539 - sl - code - mobile;
-    return [sl, code, rest * 0.6, mobile, rest * 0.4];
+  // Report fields: SL and Name always; the rest are picked (saved in this browser). Default: Code, Mobile, Address.
+  // "fit" columns are as wide as their longest value; "flex" columns share what is left (Name gets the biggest share).
+  type RepRow = { c: Customer; level: number; i: number };
+  type RepField = { key: string; label: string; align: "L" | "R" | "C"; fit?: boolean; share?: number; en?: boolean;
+    val: (r: RepRow) => string | number; xl?: (r: RepRow) => string | number };
+  const REPORT_FIELDS: RepField[] = [
+    { key: "sl", label: "SL", align: "C", fit: true, val: (r) => n(r.i + 1), xl: (r) => (bn ? n(r.i + 1) : r.i + 1) },
+    { key: "code", label: "Code", align: "L", fit: true, val: (r) => tx(rc(r.c.code)) },
+    { key: "name", label: "Name", align: "L", share: 3, val: (r) => "· ".repeat(r.level) + nm(r.c), xl: (r) => "    ".repeat(r.level) + nm(r.c) },
+    { key: "under", label: "Under", align: "L", share: 2, val: (r) => nm(r.c.parentId ? byId[r.c.parentId] : undefined) },
+    { key: "type", label: "Type", align: "L", fit: true, val: (r) => (r.c.type === "PARTY" ? t("Party (credit)") : t("Individual (cash)")) },
+    { key: "mobile", label: "Mobile", align: "L", fit: true, val: (r) => tx(r.c.mobile) },
+    { key: "otherPhones", label: "Other phones", align: "L", share: 1.2, val: (r) => tx(r.c.otherPhones) },
+    { key: "contact", label: "Contact person", align: "L", share: 1.5, val: (r) => tx(r.c.contactPerson) },
+    { key: "email", label: "Email", align: "L", share: 1.5, en: true, val: (r) => r.c.email ?? "" },   // English only: left out in Bangla
+    { key: "address", label: "Address", align: "L", share: 2.5, val: (r) => tx(r.c.address) },
+    { key: "creditLimit", label: "Credit limit", align: "R", fit: true, val: (r) => (r.c.parentId ? "" : n(r.c.creditLimit ?? 0)),
+      xl: (r) => (r.c.parentId ? "" : bn ? n(r.c.creditLimit ?? 0) : Number(r.c.creditLimit ?? 0)) },
+    { key: "creditDays", label: "Credit days", align: "R", fit: true, val: (r) => (r.c.parentId ? "" : n(r.c.creditDays ?? 0)),
+      xl: (r) => (r.c.parentId ? "" : bn ? n(r.c.creditDays ?? 0) : Number(r.c.creditDays ?? 0)) },
+    { key: "delivery", label: "Delivery address", align: "L", share: 2, val: (r) => tx(r.c.deliveryAddress) },
+  ];
+  const ALWAYS = ["sl", "name"];
+  const [repKeys, setRepKeys] = useState<string[]>(["sl", "code", "name", "mobile", "address"]);
+  useEffect(() => {
+    try { const v = JSON.parse(localStorage.getItem("mim_cust_report_fields") ?? "null"); if (Array.isArray(v)) setRepKeys([...new Set([...ALWAYS, ...v])]); } catch { /* keep default */ }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  function toggleRepKey(k: string) {
+    setRepKeys((ks) => {
+      const next = ks.includes(k) ? ks.filter((x) => x !== k) : [...ks, k];
+      localStorage.setItem("mim_cust_report_fields", JSON.stringify(next));
+      return next;
+    });
+  }
+  const repFields = () => REPORT_FIELDS.filter((f) => repKeys.includes(f.key) && !(bn && f.en));
+
+  // PDF on A4 (portrait 539pt wide; over 6 fields the server prints landscape, 785pt): the biggest text size (9-16pt)
+  // at which the fit columns hold their longest value and each flex column still gets about 22 characters.
+  // Fewer fields = bigger text.
+  function pdfLayout(fs: RepField[], rows: string[][]): { size: number; widths: number[] } {
+    const longest = fs.map((f, ci) => Math.max(t(f.label).length, ...rows.map((r) => String(r[ci]).length)));
+    const cw = (size: number) => size * (bn ? 0.62 : 0.58);   // average character width
+    const fitW = (ci: number, size: number) => Math.min(16, longest[ci]) * cw(size) + 10;
+    const W = fs.length > 6 ? 785 : 539;
+    let size = 16;
+    for (; size > 9; size -= 0.5) {
+      const fixed = fs.reduce((x, f, ci) => x + (f.fit ? fitW(ci, size) : 0), 0);
+      const flexMin = fs.filter((f) => !f.fit).length * (22 * cw(size) + 10);
+      if (fixed + flexMin <= W) break;
+    }
+    const fixed = fs.reduce((x, f, ci) => x + (f.fit ? fitW(ci, size) : 0), 0);
+    const shares = fs.reduce((x, f) => x + (f.fit ? 0 : f.share ?? 1), 0) || 1;
+    return { size, widths: fs.map((f, ci) => (f.fit ? fitW(ci, size) : ((W - fixed) * (f.share ?? 1)) / shares)) };
   }
   function downloadPdf() {
     if (!spEmp) return;
+    const fs = repFields();
     const rs = reportRows();
-    const rows = rs.map(({ c, level }, i) => [n(i + 1), tx(rc(c.code)), "· ".repeat(level) + nm(c), tx(c.mobile), tx(c.address)]);
-    const widths = pdfWidths(rows);
+    const rows = rs.map(({ c, level }, i) => fs.map((f) => String(f.val({ c, level, i }))));
+    const { size, widths } = pdfLayout(fs, rows);
     savePdf(() => endpoints.stockTablePdf({
       title: t("Customer list"),
       subtitle: `${t("Salesperson")}: ${spName}  ·  ${t("Customers")}: ${n(rs.length)}`,
-      columns: REPORT_COLS.map(([label, align], i) => ({ label: t(label), align, weight: widths[i] })),
+      columns: fs.map((f, i) => ({ label: t(f.label), align: f.align, weight: widths[i] })),
       rows,
+      fontSize: size,
       boldRows: rs.flatMap(({ c }, i) => (isGroup(c) ? [i] : [])),   // groups and sub-groups
     }, bn ? "bn" : "en"), `${reportFile()}.pdf`, (m) => setMsg({ kind: "err", text: m }));
   }
   function downloadExcel() {
     if (!spEmp) return;
+    const fs = repFields();
     const rs = reportRows();
     downloadXlsx(`${reportFile()}.xlsx`, [
       { cells: [t("Customer list")], bold: true },
-      { cells: REPORT_COLS.map(([label]) => t(label)), bold: true },
-      // English keeps SL as a number; mobile stays text so its leading 0 is kept
-      ...rs.map(({ c, level }, i) => ({ bold: isGroup(c),
-        cells: [bn ? n(i + 1) : i + 1, tx(rc(c.code)), "    ".repeat(level) + nm(c), tx(c.mobile), tx(c.address)] })),
+      { cells: fs.map((f) => t(f.label)), bold: true },
+      // English keeps numbers as numbers; mobile stays text so its leading 0 is kept
+      ...rs.map(({ c, level }, i) => ({ bold: isGroup(c), cells: fs.map((f) => (f.xl ?? f.val)({ c, level, i })) })),
     ], t("Customers"));
   }
 
@@ -326,6 +373,17 @@ export default function CustomersPage() {
         <button className="btn-ghost" disabled={searching} onClick={() => setOpen(new Set(Object.keys(childrenOf)))}>{t("Expand all")}</button>
         <button className="btn-ghost" disabled={searching} onClick={() => setOpen(new Set())}>{t("Collapse all")}</button>
       </div>
+      {spPick && (
+        <div className="mb-3 flex items-center gap-2 flex-wrap">
+          <span className="text-sm muted">{t("Report fields")}:</span>
+          {REPORT_FIELDS.filter((f) => !(bn && f.en)).map((f) => {
+            const on = repKeys.includes(f.key), fixed = ALWAYS.includes(f.key);
+            return <button key={f.key} type="button" aria-pressed={on} disabled={fixed} onClick={() => toggleRepKey(f.key)}
+              className={`${on ? "btn" : "btn-ghost"} btn-sm`}>{on ? "✓ " : ""}{t(f.label)}</button>;
+          })}
+          <span className="text-xs muted">{t("Fewer fields print bigger text.")}</span>
+        </div>
+      )}
       <div className="card table-wrap">
         <table className="tbl">
           <thead><tr><th>{t("Code")}</th><th>{t("Name")}</th><th>{t("Type")}</th><th>{t("Salesperson")}</th>

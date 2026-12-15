@@ -235,7 +235,7 @@ public final class MoneyReceiptPdf {
             mrRow.setSpacingBefore(0f);
             PdfPCell mrNoCell = kit.cell(kit.l(isReceipt ? "MR NO" : "PV NO") + ": " + shortVoucherNo, true, false, 9.5f, Color.BLACK, Element.ALIGN_LEFT, mrW[0], 1f);
             mrNoCell.setBorder(Rectangle.NO_BORDER);
-            String displayDate = PdfKit.date(day(v.get("payment_date"))).replace('/', '-');
+            String displayDate = PdfKit.date(day(v.get("payment_date")));
             PdfPCell mrDateCell = kit.cell(kit.l("Date") + ": " + displayDate,
                 true, false, 9.5f, Color.BLACK, Element.ALIGN_RIGHT, mrW[1], 1f);
             mrDateCell.setBorder(Rectangle.NO_BORDER);

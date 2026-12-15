@@ -53,6 +53,24 @@ public class InventoryController {
         return reports.committed(productId);
     }
 
+    /** Quantity per product and warehouse at the end of a day (item / group / category wise multi-location reports). */
+    @GetMapping("/reports/multi-location")
+    public List<StockReportService.LocationQty> multiLocation(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate asOf) {
+        return reports.multiLocation(asOf);
+    }
+
+    /** Store ledger: one product (or every product of a type)'s movements with running balance at cost; all warehouses when warehouseId is left out. */
+    @GetMapping("/reports/store-ledger")
+    public StockReportService.StoreLedger storeLedger(@RequestParam(required = false) UUID productId,
+                                                      @RequestParam(required = false) String type,
+                                                      @RequestParam(required = false) UUID warehouseId,
+                                                      @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                                      @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        if (from.isAfter(to)) throw new ApiException("'from' must not be after 'to'");
+        if (type != null && !List.of("BOARD", "HARDWARE").contains(type)) throw new ApiException("type must be BOARD or HARDWARE");
+        return reports.storeLedger(productId, type, warehouseId, from, to);
+    }
+
     /** Opening / inward / outward / closing per product for a period; optional single warehouse. */
     @GetMapping("/stock-summary")
     public List<StockReportService.SummaryRow> stockSummary(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
@@ -126,7 +144,7 @@ public class InventoryController {
     /** A table exactly as shown on the stock page (current tab + filters, every row), printed as PDF. */
     public record PdfColumn(String label, String align, Float weight) {}
     public record PdfTable(String title, String subtitle, List<PdfColumn> columns, List<List<String>> rows, List<String> total,
-                           List<Integer> boldRows) {}   // boldRows: 0-based row numbers printed bold (group headings)
+                           List<Integer> boldRows, Float fontSize) {}   // boldRows: 0-based rows printed bold (group headings); fontSize: table text, default 9
 
     @PostMapping(value = "/stock-report/table", produces = "application/pdf")
     public ResponseEntity<byte[]> stockTablePdf(@RequestParam(defaultValue = "en") String lang, @RequestBody PdfTable t) {
@@ -154,9 +172,7 @@ public class InventoryController {
                 doc.add(co);
             }
             String title = t.title() == null || t.title().isBlank() ? (bn ? "মজুদ পণ্য" : "STOCK ON HAND") : t.title();
-            String sub = (bn ? "তারিখ: " + LocalDate.now().toString().chars()
-                    .mapToObj(ch -> Character.isDigit(ch) ? String.valueOf((char) ('০' + ch - '0')) : String.valueOf((char) ch))
-                    .collect(java.util.stream.Collectors.joining()) : "As of " + LocalDate.now())
+            String sub = (bn ? "তারিখ: " + bnDigits(PdfKit.date(LocalDate.now())) : "As of " + PdfKit.date(LocalDate.now()))
                 + (t.subtitle() == null || t.subtitle().isBlank() ? "" : "  ·  " + t.subtitle());
             addLine(doc, cb, cache, title, true, 11, Color.BLACK, pageW, 0);
             addLine(doc, cb, cache, sub, false, 9, grey, pageW, 6);
@@ -173,12 +189,13 @@ public class InventoryController {
             for (int i = 0; i < n; i++) aligns[i] = "R".equalsIgnoreCase(t.columns().get(i).align()) ? Element.ALIGN_RIGHT
                 : "C".equalsIgnoreCase(t.columns().get(i).align()) ? Element.ALIGN_CENTER : Element.ALIGN_LEFT;
 
+            float fs = t.fontSize() == null ? 9f : Math.max(7f, Math.min(18f, t.fontSize()));
             PdfPTable tbl = new PdfPTable(n);
             tbl.setTotalWidth(colW);
             tbl.setLockedWidth(true);
             tbl.setHeaderRows(1);
             for (int i = 0; i < n; i++) {
-                PdfPCell h = pdfText(true, cb, cache, nz(t.columns().get(i).label()), true, PdfKit.INK, aligns[i], colW[i], 3);
+                PdfPCell h = pdfText(true, cb, cache, nz(t.columns().get(i).label()), true, PdfKit.INK, aligns[i], colW[i], 3, fs);
                 h.setBackgroundColor(PdfKit.TINT);
                 tbl.addCell(h);
             }
@@ -186,11 +203,11 @@ public class InventoryController {
             if (t.rows() != null) for (int ri = 0; ri < t.rows().size(); ri++) {
                 List<String> r = t.rows().get(ri);
                 for (int i = 0; i < n; i++)
-                    tbl.addCell(pdfText(true, cb, cache, i < r.size() ? nz(r.get(i)) : "", bold.contains(ri), Color.BLACK, aligns[i], colW[i], 2.5f));
+                    tbl.addCell(pdfText(true, cb, cache, i < r.size() ? nz(r.get(i)) : "", bold.contains(ri), Color.BLACK, aligns[i], colW[i], 2.5f, fs));
             }
             if (t.total() != null && !t.total().isEmpty())
                 for (int i = 0; i < n; i++)
-                    tbl.addCell(pdfText(true, cb, cache, i < t.total().size() ? nz(t.total().get(i)) : "", true, Color.BLACK, aligns[i], colW[i], 4));
+                    tbl.addCell(pdfText(true, cb, cache, i < t.total().size() ? nz(t.total().get(i)) : "", true, Color.BLACK, aligns[i], colW[i], 4, fs));
             doc.add(tbl);
             doc.close();
             return ResponseEntity.ok()
@@ -204,6 +221,12 @@ public class InventoryController {
     }
 
     private static String nz(String s) { return s == null ? "" : s; }
+
+    private static String bnDigits(String s) {
+        StringBuilder b = new StringBuilder(s.length());
+        for (char ch : s.toCharArray()) b.append(ch >= '0' && ch <= '9' ? (char) ('০' + ch - '0') : ch);
+        return b.toString();
+    }
 
     /** A centred heading line: Bangla text is drawn as shaped outlines, anything else in Helvetica. */
     private static void addLine(Document doc, PdfContentByte cb, BanglaPdf.Cache cache, String text, boolean bold, float size,
@@ -251,7 +274,7 @@ public class InventoryController {
             doc.add(co);
 
             String titleText = bn ? "মজুদ পণ্য" : "STOCK ON HAND";
-            String dateText  = (bn ? "তারিখ: " : "As of ") + LocalDate.now();
+            String dateText  = bn ? "তারিখ: " + bnDigits(PdfKit.date(LocalDate.now())) : "As of " + PdfKit.date(LocalDate.now());
             if (bn) {
                 Image ti = BanglaPdf.text(cb, cache, titleText, true, 11, Color.BLACK, Element.ALIGN_CENTER, pageW);
                 doc.add(ti);
@@ -327,12 +350,17 @@ public class InventoryController {
     /** Table cell: Helvetica for English/digits, shaped vector outlines when the text has Bangla. 9pt, 5pt side padding. */
     private static PdfPCell pdfText(boolean bn, PdfContentByte cb, BanglaPdf.Cache cache, String text, boolean bold, Color color,
                                     int align, float colWidth, float padV) {
+        return pdfText(bn, cb, cache, text, bold, color, align, colWidth, padV, 9);
+    }
+
+    private static PdfPCell pdfText(boolean bn, PdfContentByte cb, BanglaPdf.Cache cache, String text, boolean bold, Color color,
+                                    int align, float colWidth, float padV, float size) {
         PdfPCell c;
         if (bn && BanglaPdf.hasBengali(text)) {
-            c = BanglaPdf.cell(cb, cache, text, bold, 9, color, align, colWidth, padV, 5);
+            c = BanglaPdf.cell(cb, cache, text, bold, size, color, align, colWidth, padV, 5);
         } else {
             c = new PdfPCell(new Phrase(text != null ? text : "",
-                FontFactory.getFont(bold ? FontFactory.HELVETICA_BOLD : FontFactory.HELVETICA, 9, Font.NORMAL, color)));
+                FontFactory.getFont(bold ? FontFactory.HELVETICA_BOLD : FontFactory.HELVETICA, size, Font.NORMAL, color)));
             c.setHorizontalAlignment(align);
             c.setPaddingTop(padV); c.setPaddingBottom(padV);
             c.setPaddingLeft(5);   c.setPaddingRight(5);

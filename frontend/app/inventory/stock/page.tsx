@@ -7,7 +7,7 @@ import { productKeywords } from "@/lib/productSearch";
 import { Fragment, useEffect, useState, useMemo } from "react";
 import { useI18n } from "@/lib/i18n";
 import { endpoints, type DetailStockRow, type StockStatusRow, type StockSummaryRow, type PdfTable,
-  type Product, type Warehouse, type Supplier } from "@/lib/api";
+  type Product, type Warehouse, type Supplier, fmtDate } from "@/lib/api";
 
 const PAGE_SIZE = 20;
 type View = "all" | "product" | "warehouse" | "supplier" | "summary";
@@ -220,7 +220,7 @@ export default function StockPage() {
       fSupplier  && `${t("Supplier")}: ${sName(fSupplier)}`,
       fWarehouse && `${t("Warehouse")}: ${wName(fWarehouse)}`,
       search.trim() && `${t("Search")}: "${search.trim()}"`,
-      view === "summary" && `${sumFrom} → ${sumTo}`,
+      view === "summary" && `${fmtDate(sumFrom)} → ${fmtDate(sumTo)}`,
     ].filter(Boolean) as string[];
     const L = (label: string, weight?: number) => ({ label, align: "L" as const, weight });
     const R = (label: string, weight?: number) => ({ label, align: "R" as const, weight });

@@ -75,6 +75,8 @@ public class SecurityConfig {
                 .requestMatchers("/api/inventory/adjustments/**").hasAnyRole("MANAGER", "INVENTORY", "ADMIN")
                 .requestMatchers("/api/inventory/opening-import").hasRole("ADMIN")
                 .requestMatchers("/api/inventory/price-variance").hasAnyRole("MANAGER", "ACCOUNTANT", "INVENTORY", "ADMIN")
+                // store ledger shows cost prices
+                .requestMatchers("/api/inventory/reports/store-ledger").hasAnyRole("MANAGER", "ACCOUNTANT", "INVENTORY", "ADMIN")
                 // sales floor
                 .requestMatchers(HttpMethod.POST, "/api/sales/returns").hasAnyRole("MANAGER", "ADMIN")
                 .requestMatchers("/api/sales/**").hasAnyRole("SALESPERSON", "MANAGER", "ADMIN")

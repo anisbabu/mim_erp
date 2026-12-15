@@ -275,12 +275,18 @@ export type PickupView = { dcId: string; dcNo: string; date: string; warehouseNa
 
 export type WarehouseStock = { warehouseId: string; qty: number; unitCost?: number | null };
 export type StockRow = { productId: string; warehouseId: string; qty: number; value: number };
+/** Quantity per product and warehouse at the end of a day (multi-location reports). */
+export type LocationQty = { productId: string; warehouseId: string; qty: number };
+/** One movement on the store ledger; qty is signed (+ in, - out), at FIFO cost. */
+export type LedgerLine = { productId: string; date: string; type: string; refNo?: string; party?: string; partyBn?: string;
+  warehouse: string; warehouseBn?: string; otherWarehouse?: string; otherWarehouseBn?: string; reason?: string; qty: number; unitCost: number };
+export type StoreLedger = { openings: { productId: string; qty: number; value: number }[]; lines: LedgerLine[] };
 export type SupplierStockRow = { supplierId: string | null; productId: string; qty: number; value: number };
 /** Stock per supplier + product + warehouse (supplier = PO supplier for received stock, else the product's). */
 export type DetailStockRow = { supplierId: string | null; productId: string; warehouseId: string; qty: number; value: number };
 /** A table exactly as shown, sent to the server to print as PDF. align: L | R | C. */
 export type PdfTable = { title: string; subtitle?: string; columns: { label: string; align: "L" | "R" | "C"; weight?: number }[];
-  rows: string[][]; total?: string[]; boldRows?: number[] };   // boldRows: 0-based rows printed bold
+  rows: string[][]; total?: string[]; boldRows?: number[]; fontSize?: number };   // boldRows: 0-based rows printed bold; fontSize: table text pt (default 9)
 export type StockStatusRow = { productId: string; onHand: number; committed: number; available: number; onOrder: number; value: number };
 export type CommittedRow = { soId: string; soNo: string; orderDate: string; customerId: string; customerName: string; qtyPending: number };
 export type StockSummaryRow = {
@@ -504,6 +510,10 @@ export const endpoints = {
   stockSummary:     (from: string, to: string, warehouseId?: string) =>
     api.get<StockSummaryRow[]>(`/api/inventory/stock-summary?from=${from}&to=${to}${warehouseId ? `&warehouseId=${warehouseId}` : ""}`),
   stockDetail:      () => api.get<DetailStockRow[]>("/api/inventory/overview/detail"),
+  multiLocation: (asOf: string) => api.get<LocationQty[]>(`/api/inventory/reports/multi-location?asOf=${asOf}`),
+  /** One item (productId) or every item of a type (BOARD / HARDWARE). */
+  storeLedger: (item: { productId: string } | { type: "BOARD" | "HARDWARE" }, from: string, to: string, warehouseId?: string) =>
+    api.get<StoreLedger>(`/api/inventory/reports/store-ledger?${"productId" in item ? `productId=${item.productId}` : `type=${item.type}`}&from=${from}&to=${to}${warehouseId ? `&warehouseId=${warehouseId}` : ""}`),
   stockTablePdf: async (table: PdfTable, lang: "en" | "bn" = "en"): Promise<Blob> => {
     const token = loadToken();
     const res = await fetch(`${BASE}/api/inventory/stock-report/table?lang=${lang}`, {

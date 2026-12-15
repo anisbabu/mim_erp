@@ -150,7 +150,7 @@ final class ReceiptCardPdf {
         text(receipt ? t("Receipt No", "রিসিট নং") : t("Voucher No", "ভাউচার নং"), true, 7.5f, Color.BLACK, q1, metaY + 10, CENTER, mw);
         text(t("Date", "তারিখ"), true, 7.5f, Color.BLACK, q3, metaY + 10, CENTER, mw);
         text(MoneyReceiptPdf.shortNo(str(v.get("voucher_no"))), true, 9.5f, Color.BLACK, q1, metaY + 25, CENTER, mw);
-        text(date(paid, "dd-MM-yyyy"), true, 9.5f, Color.BLACK, q3, metaY + 25, CENTER, mw);
+        text(date(paid, "dd/MM/yyyy"), true, 9.5f, Color.BLACK, q3, metaY + 25, CENTER, mw);
         y += HEADER;
         hLine(0, w, y, 1.4f, NAVY);
 
@@ -224,15 +224,15 @@ final class ReceiptCardPdf {
         ry += ROW;
         float rowH = Math.min(MAX_ROW, (h - ROW - TOTAL) / 2);
         row(x, ry, rowH, c, al, Color.WHITE, 8.5f, GRID, before.signum() < 0 ? advance : t("Previous Due", "পূর্ববর্তী বকেয়া"),
-            date(paid == null ? null : paid.minusDays(1), "dd-MM-yy"), money(before.abs()));
+            date(paid == null ? null : paid.minusDays(1), "dd/MM/yyyy"), money(before.abs()));
         ry += rowH;
         hLine(x, x + w, ry, 0.6f, GRID);
-        row(x, ry, rowH, c, al, STRIPE, 8.5f, GRID, deposit, date(paid, "dd-MM-yy"), "-" + money(amount));
+        row(x, ry, rowH, c, al, STRIPE, 8.5f, GRID, deposit, date(paid, "dd/MM/yyyy"), "-" + money(amount));
         ry += rowH;
         hLine(x, x + w, ry, 0.6f, GRID);
         float by = y + h - TOTAL;
         row(x, by, TOTAL, c, al, HEAD, 9f, GRID_DARK, after.signum() < 0 ? advance : t("Balance Due", "অবশিষ্ট বকেয়া"),
-            date(paid, "dd-MM-yy"), money(after.abs()));
+            date(paid, "dd/MM/yyyy"), money(after.abs()));
         hLine(x, x + w, by, 1.2f, NAVY);
         endTable(old, x, y, w, h);
     }
@@ -257,7 +257,7 @@ final class ReceiptCardPdf {
             total = total.add(got);
             String days = paid == null || billDate == null ? "-" : digits(String.valueOf(ChronoUnit.DAYS.between(billDate, paid)));
             row(x, ry, rowH, c, al, i++ % 2 == 0 ? Color.WHITE : STRIPE, 8.5f, GRID,
-                str(a.get("doc_no")), date(billDate, "dd-MM-yy"), money(got), days, "");
+                str(a.get("doc_no")), date(billDate, "dd/MM/yyyy"), money(got), days, "");
             boolean cleared = num(a.get("bill_paid")).compareTo(num(a.get("bill_amount"))) >= 0;
             pill(cleared ? t("Paid", "পরিশোধিত") : t("Partial", "জমা"), 7f, x + w - c[4] / 2, ry + rowH / 2, 11.5f, 5f, 0.7f, GREEN);
             ry += rowH;
@@ -265,7 +265,7 @@ final class ReceiptCardPdf {
         }
         if (advance.signum() > 0) {
             row(x, ry, rowH, c, al, i % 2 == 0 ? Color.WHITE : STRIPE, 8.5f, GRID,
-                t("Advance / on account", "অগ্রিম / হিসাবে জমা"), date(paid, "dd-MM-yy"), money(advance), "-", "-");
+                t("Advance / on account", "অগ্রিম / হিসাবে জমা"), date(paid, "dd/MM/yyyy"), money(advance), "-", "-");
             hLine(x, x + w, ry + rowH, 0.6f, GRID);
         }
         float by = y + h - TOTAL;

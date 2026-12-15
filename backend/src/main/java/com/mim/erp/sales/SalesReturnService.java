@@ -105,7 +105,7 @@ public class SalesReturnService {
         if (returnDate.isAfter(LocalDate.now())) throw new ApiException("A return can't be dated in the future");
         Object ordered = so.get("order_date");
         if (ordered instanceof java.sql.Date d && returnDate.isBefore(d.toLocalDate()))
-            throw new ApiException("A return can't be dated before its order (" + d.toLocalDate() + ")");
+            throw new ApiException("A return can't be dated before its order (" + com.mim.erp.common.PdfKit.date(d.toLocalDate()) + ")");
         accounting.assertPeriodOpen(returnDate);
 
         String refundFrom = "1000";

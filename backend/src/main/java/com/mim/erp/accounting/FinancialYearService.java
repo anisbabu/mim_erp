@@ -88,7 +88,7 @@ public class FinancialYearService {
         if (years.existsByStartDateBeforeAndStatus(fy.getStartDate(), "OPEN"))
             throw new ApiException("Close the earlier financial year first");
         FinancialYear next = years.findByStartDate(fy.getEndDate().plusDays(1)).orElseThrow(() ->
-            new ApiException("Create the next financial year first (it must start on " + fy.getEndDate().plusDays(1) + ")"));
+            new ApiException("Create the next financial year first (it must start on " + com.mim.erp.common.PdfKit.date(fy.getEndDate().plusDays(1)) + ")"));
         String from = fy.getStartDate().toString(), to = fy.getEndDate().toString();
 
         // 1. closing entry for income / expense
