@@ -164,41 +164,28 @@ export default function CustomersPage() {
   const spEmp = employees.find((e) => e.id === spPick);
   const spName = spEmp ? (bn ? spEmp.nameBn || banglaName(spEmp.name) : spEmp.name) : "";
   const reportFile = () => `${t("Customers")}-${spName.replace(/[\\/:*?"<>|\s]+/g, "-")}-${today()}${bn ? "-bn" : ""}`;
-  const typeOf = (c: Customer) => (c.type === "PARTY" ? t("Party (credit)") : t("Individual (cash)"));
+  // Report columns, the same in English and Bangla: SL, Code, Name, Mobile, Address
+  const REPORT_COLS: [string, "L" | "R" | "C", number][] = [["SL", "C", 0.7], ["Code", "L", 1.4], ["Name", "L", 4.5], ["Mobile", "L", 2], ["Address", "L", 5]];
   function downloadPdf() {
     if (!spEmp) return;
     const rs = reportRows();
-    const limit = spRoots.reduce((s, r) => s + Number(r.creditLimit ?? 0), 0);
-    const cols: [string, "L" | "R" | "C", number][] = [["SL", "C", 0.6], ["Code", "L", 1.3], ["Name", "L", 4], ["Under", "L", 2.4], ["Type", "L", 1.6],
-      ["Mobile", "L", 1.9], ["Contact person", "L", 2.2], ["Address", "L", 4], ["Credit limit", "R", 1.5], ["Credit days", "R", 1.1]];
     savePdf(() => endpoints.stockTablePdf({
       title: t("Customer list"),
       subtitle: `${t("Salesperson")}: ${spName}  ·  ${t("Customers")}: ${n(rs.length)}`,
-      columns: cols.map(([label, align, weight]) => ({ label: t(label), align, weight })),
-      rows: rs.map(({ c, level }, i) => [n(i + 1), tx(c.code), "· ".repeat(level) + nm(c), nm(c.parentId ? byId[c.parentId] : undefined), typeOf(c),
-        tx([c.mobile, c.otherPhones].filter(Boolean).join(", ")), tx(c.contactPerson), tx(c.address),
-        c.parentId ? "" : n(c.creditLimit ?? 0), c.parentId ? "" : n(c.creditDays ?? 0)]),
-      total: ["", "", t("Total"), "", "", "", "", "", n(limit), ""],
+      columns: REPORT_COLS.map(([label, align, weight]) => ({ label: t(label), align, weight })),
+      rows: rs.map(({ c, level }, i) => [n(i + 1), tx(c.code), "· ".repeat(level) + nm(c), tx(c.mobile), tx(c.address)]),
       boldRows: rs.flatMap(({ c }, i) => (isGroup(c) ? [i] : [])),   // groups and sub-groups
     }, bn ? "bn" : "en"), `${reportFile()}.pdf`, (m) => setMsg({ kind: "err", text: m }));
   }
   function downloadExcel() {
     if (!spEmp) return;
     const rs = reportRows();
-    const head = ["SL", "Code", "Name", "Under", "Type", "Mobile", "Other phones", "Contact person", ...(bn ? [] : ["Email", "Fax"]),
-      "Address", "Credit limit", "Credit days", "Delivery address", "Landmark", "Contact person", "Contact phone", "Note for driver"];
-    // English keeps numbers as numbers; Bangla digits are text
-    const v = (x: number) => (bn ? n(x) : x);
     downloadXlsx(`${reportFile()}.xlsx`, [
       { cells: [t("Customer list")], bold: true },
-      [t("Salesperson"), spName],
-      [t("Customers"), v(rs.length)],
-      [],
-      { bold: true, cells: head.map((h, i) => (i >= head.length - 5 && i < head.length - 1 && h === "Contact person" ? `${t(h)} (${t("Delivery address")})` : t(h))) },
-      ...rs.map(({ c, level }, i) => ({ bold: isGroup(c), cells: [v(i + 1), tx(c.code), "    ".repeat(level) + nm(c), nm(c.parentId ? byId[c.parentId] : undefined), typeOf(c),
-        tx(c.mobile), tx(c.otherPhones), tx(c.contactPerson), ...(bn ? [] : [c.email ?? "", c.fax ?? ""]),
-        tx(c.address), c.parentId ? "" : v(Number(c.creditLimit ?? 0)), c.parentId ? "" : v(Number(c.creditDays ?? 0)),
-        tx(c.deliveryAddress), tx(c.deliveryLandmark), tx(c.deliveryContactName), tx(c.deliveryContactPhone), tx(c.deliveryNote)] })),
+      { cells: REPORT_COLS.map(([label]) => t(label)), bold: true },
+      // English keeps SL as a number; mobile stays text so its leading 0 is kept
+      ...rs.map(({ c, level }, i) => ({ bold: isGroup(c),
+        cells: [bn ? n(i + 1) : i + 1, tx(c.code), "    ".repeat(level) + nm(c), tx(c.mobile), tx(c.address)] })),
     ], t("Customers"));
   }
 
