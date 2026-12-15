@@ -92,7 +92,7 @@ final class StatementPdf {
                 PdfContentByte cb = w.getDirectContent();
                 cb.beginText();
                 cb.setFontAndSize(f, 8);
-                cb.setColorFill(Color.GRAY);
+                cb.setColorFill(Color.BLACK);
                 cb.showTextAligned(Element.ALIGN_LEFT, printed, d.left(), 24, 0);
                 cb.showTextAligned(Element.ALIGN_RIGHT, "Page " + w.getPageNumber(), d.right(), 24, 0);
                 cb.endText();
@@ -104,8 +104,8 @@ final class StatementPdf {
         PdfKit k = x.kit;
         x.doc.add(k.para("MIM ENTERPRISE", true, false, 16, Color.BLACK, Element.ALIGN_CENTER, 0, 2));
         x.doc.add(k.para(name, true, false, 12, Color.BLACK, Element.ALIGN_CENTER, 0, 2));
-        x.doc.add(k.para(period, false, false, 9, Color.DARK_GRAY, Element.ALIGN_CENTER, 0, 1));
-        x.doc.add(k.para(sub, false, true, 8, Color.GRAY, Element.ALIGN_CENTER, 0, 6));
+        x.doc.add(k.para(period, false, false, 9, Color.BLACK, Element.ALIGN_CENTER, 0, 1));
+        x.doc.add(k.para(sub, false, true, 8, Color.BLACK, Element.ALIGN_CENTER, 0, 6));
     }
 
     /** Statement cell: no side borders; optional top rule and bottom rule (grand totals get a heavy one). */
@@ -450,8 +450,8 @@ final class StatementPdf {
         PdfPCell c = k.cell(text, bold, 8, Color.BLACK, align, w, 2.6f);
         if (!com.mim.erp.common.BanglaPdf.hasBengali(text)) { c.setPaddingTop(1.5f); c.setPaddingBottom(4f); }
         c.setColspan(span);
-        c.setBorder(Rectangle.BOTTOM); c.setBorderWidthBottom(line); c.setBorderColorBottom(line > 0.5f ? Color.BLACK : new Color(215, 215, 215));
-        if (fill != null) c.setBackgroundColor(fill);
+        // black and white only: no fills, thin black rules between rows (fill is kept in the signature, unused)
+        c.setBorder(Rectangle.BOTTOM); c.setBorderWidthBottom(line > 0.5f ? line : 0.25f); c.setBorderColorBottom(Color.BLACK);
         return c;
     }
 
