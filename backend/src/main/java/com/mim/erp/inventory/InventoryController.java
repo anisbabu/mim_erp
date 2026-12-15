@@ -145,11 +145,17 @@ public class InventoryController {
             float pageW = doc.right() - doc.left();
             Color grey = new Color(0x55, 0x55, 0x55);
 
-            Paragraph co = new Paragraph("MIM ENTERPRISE", FontFactory.getFont(FontFactory.HELVETICA_BOLD, 16));
-            co.setAlignment(Element.ALIGN_CENTER);
-            doc.add(co);
+            // lang=bn: Bangla only - company name and date digits too
+            if (bn) addLine(doc, cb, cache, "মিম এন্টারপ্রাইজ", true, 16, Color.BLACK, pageW, 0);
+            else {
+                Paragraph co = new Paragraph("MIM ENTERPRISE", FontFactory.getFont(FontFactory.HELVETICA_BOLD, 16));
+                co.setAlignment(Element.ALIGN_CENTER);
+                doc.add(co);
+            }
             String title = t.title() == null || t.title().isBlank() ? (bn ? "মজুদ পণ্য" : "STOCK ON HAND") : t.title();
-            String sub = ((bn ? "তারিখ: " : "As of ") + LocalDate.now())
+            String sub = (bn ? "তারিখ: " + LocalDate.now().toString().chars()
+                    .mapToObj(ch -> Character.isDigit(ch) ? String.valueOf((char) ('০' + ch - '0')) : String.valueOf((char) ch))
+                    .collect(java.util.stream.Collectors.joining()) : "As of " + LocalDate.now())
                 + (t.subtitle() == null || t.subtitle().isBlank() ? "" : "  ·  " + t.subtitle());
             addLine(doc, cb, cache, title, true, 11, Color.BLACK, pageW, 0);
             addLine(doc, cb, cache, sub, false, 9, grey, pageW, 6);

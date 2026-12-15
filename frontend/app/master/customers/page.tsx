@@ -8,10 +8,12 @@ import TopMessage from "@/components/TopMessage";
 import CustomerPapersFields, { missingPapers } from "@/components/CustomerPapersFields";
 import SearchSelect, { type Option } from "@/components/SearchSelect";
 import { ChevronDown, ChevronRight, IdCard, Truck } from "lucide-react";
-import { followBanglaName } from "@/lib/banglaName";
+import { banglaName, followBanglaName } from "@/lib/banglaName";
+import { downloadCsv, today } from "@/lib/fmt";
+import { savePdf } from "@/components/reports/ReportKit";
 
 export default function CustomersPage() {
-  const { t, dn, dnBoth } = useI18n();
+  const { t, dn, dnBoth, lang } = useI18n();
   const [rows, setRows] = useState<Customer[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [f, setF] = useState<Partial<Customer>>({ type: "INDIVIDUAL" });
@@ -116,7 +118,16 @@ export default function CustomersPage() {
     }
     return keep;
   }, [q, rows, byId]);
-  const shownRoots = visible ? roots.filter((r) => visible.has(r.id)) : roots;
+  // salesperson picked above the list: only their customers, and the PDF / Excel report of them
+  const [spPick, setSpPick] = useState("");
+  const spPickOpts: Option[] = useMemo(() => {
+    const used = new Set(rows.filter((r) => !r.parentId && r.salespersonId).map((r) => r.salespersonId!));
+    const list = employees.filter((e) => used.has(e.id)).map((e) => ({ value: e.id, label: dn(e), sublabel: e.code, keywords: dnBoth(e) }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+    return [{ value: "", label: t("All salespersons") }, ...list];
+  }, [rows, employees, dn, dnBoth, t]);
+  const spRoots = spPick ? roots.filter((r) => r.salespersonId === spPick) : roots;
+  const shownRoots = visible ? spRoots.filter((r) => visible.has(r.id)) : spRoots;
   const isOpen = (id: string) => (searching ? true : open.has(id));
   function toggle(id: string) {
     setOpen((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
@@ -128,10 +139,63 @@ export default function CustomersPage() {
   // Paging counts top-level rows only, so a group is never split across pages.
   const PAGE_SIZE = 15;
   const [page, setPage] = useState(1);
-  useEffect(() => { setPage(1); }, [q]);
+  useEffect(() => { setPage(1); }, [q, spPick]);
   const totalPages = Math.max(1, Math.ceil(shownRoots.length / PAGE_SIZE));
   const pageClamped = Math.min(page, totalPages);
   const pagedRoots = shownRoots.slice((pageClamped - 1) * PAGE_SIZE, pageClamped * PAGE_SIZE);
+
+  // Report of the picked salesperson's customers, every level, all in one language:
+  // Bangla turns names, addresses and digits into Bangla and leaves out email (English only).
+  const bn = lang === "bn";
+  const tx = (v?: string | null) => (v ? (bn ? banglaName(v) : v) : "");
+  const nm = (c?: Customer) => (c ? (bn ? c.nameBn || banglaName(c.name) : c.name) : "");
+  const n = (v: string | number | null | undefined) => (v == null ? "" : bn ? String(v).replace(/[0-9]/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]) : String(v));
+  function reportRows() {
+    const out: { c: Customer; level: number; root: Customer }[] = [];
+    const walk = (c: Customer, level: number, root: Customer) => {
+      out.push({ c, level, root });
+      for (const k of childrenOf[c.id] ?? []) walk(k, level + 1, root);
+    };
+    for (const r of spRoots) walk(r, 0, r);
+    return out;
+  }
+  const spEmp = employees.find((e) => e.id === spPick);
+  const spName = spEmp ? (bn ? spEmp.nameBn || banglaName(spEmp.name) : spEmp.name) : "";
+  const reportFile = () => `${t("Customers")}-${spName.replace(/[\\/:*?"<>|\s]+/g, "-")}-${today()}${bn ? "-bn" : ""}`;
+  const typeOf = (c: Customer) => (c.type === "PARTY" ? t("Party (credit)") : t("Individual (cash)"));
+  function downloadPdf() {
+    if (!spEmp) return;
+    const rs = reportRows();
+    const limit = spRoots.reduce((s, r) => s + Number(r.creditLimit ?? 0), 0);
+    const cols: [string, "L" | "R" | "C", number][] = [["SL", "C", 0.6], ["Code", "L", 1.3], ["Name", "L", 4], ["Under", "L", 2.4], ["Type", "L", 1.6],
+      ["Mobile", "L", 1.9], ["Contact person", "L", 2.2], ["Address", "L", 4], ["Credit limit", "R", 1.5], ["Credit days", "R", 1.1]];
+    savePdf(() => endpoints.stockTablePdf({
+      title: t("Customer list"),
+      subtitle: `${t("Salesperson")}: ${spName}  ·  ${t("Customers")}: ${n(rs.length)}`,
+      columns: cols.map(([label, align, weight]) => ({ label: t(label), align, weight })),
+      rows: rs.map(({ c, level }, i) => [n(i + 1), tx(c.code), "· ".repeat(level) + nm(c), nm(c.parentId ? byId[c.parentId] : undefined), typeOf(c),
+        tx([c.mobile, c.otherPhones].filter(Boolean).join(", ")), tx(c.contactPerson), tx(c.address),
+        c.parentId ? "" : n(c.creditLimit ?? 0), c.parentId ? "" : n(c.creditDays ?? 0)]),
+      total: ["", "", t("Total"), "", "", "", "", "", n(limit), ""],
+    }, bn ? "bn" : "en"), `${reportFile()}.pdf`, (m) => setMsg({ kind: "err", text: m }));
+  }
+  function downloadExcel() {
+    if (!spEmp) return;
+    const rs = reportRows();
+    const head = ["SL", "Code", "Name", "Under", "Type", "Mobile", "Other phones", "Contact person", ...(bn ? [] : ["Email", "Fax"]),
+      "Address", "Credit limit", "Credit days", "Delivery address", "Landmark", "Contact person", "Contact phone", "Note for driver"];
+    downloadCsv(`${reportFile()}.csv`, [
+      [t("Customer list")],
+      [t("Salesperson"), spName],
+      [t("Customers"), n(rs.length)],
+      [],
+      head.map((h, i) => (i >= head.length - 5 && i < head.length - 1 && h === "Contact person" ? `${t(h)} (${t("Delivery address")})` : t(h))),
+      ...rs.map(({ c, level }, i) => [n(i + 1), tx(c.code), "    ".repeat(level) + nm(c), nm(c.parentId ? byId[c.parentId] : undefined), typeOf(c),
+        tx(c.mobile), tx(c.otherPhones), tx(c.contactPerson), ...(bn ? [] : [c.email ?? "", c.fax ?? ""]),
+        tx(c.address), c.parentId ? "" : n(c.creditLimit ?? 0), c.parentId ? "" : n(c.creditDays ?? 0),
+        tx(c.deliveryAddress), tx(c.deliveryLandmark), tx(c.deliveryContactName), tx(c.deliveryContactPhone), tx(c.deliveryNote)]),
+    ]);
+  }
 
   function renderRows(c: Customer, depth: number, inheritedSp?: string): JSX.Element[] {
     const kids = (childrenOf[c.id] ?? []).filter((k) => !visible || visible.has(k.id));
@@ -250,6 +314,12 @@ export default function CustomersPage() {
       </div>
       <div className="mb-3 flex items-center gap-2 flex-wrap">
         <input className="inp" style={{ maxWidth: 320 }} placeholder={t("Search…")} value={q} onChange={(e) => setQ(e.target.value)} />
+        <div style={{ width: 260 }}>
+          <SearchSelect options={spPickOpts} value={spPick} onChange={(v) => setSpPick(v)} placeholder={t("All salespersons")} /></div>
+        {spPick && <>
+          <button type="button" className="btn btn-print" onClick={downloadPdf}>{t("Download PDF")}</button>
+          <button type="button" className="btn btn-print" onClick={downloadExcel}>{t("Download Excel")}</button>
+        </>}
         <button className="btn-ghost" disabled={searching} onClick={() => setOpen(new Set(Object.keys(childrenOf)))}>{t("Expand all")}</button>
         <button className="btn-ghost" disabled={searching} onClick={() => setOpen(new Set())}>{t("Collapse all")}</button>
       </div>

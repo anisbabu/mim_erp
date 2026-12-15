@@ -925,6 +925,10 @@ export const DICT: Record<string, { en: string; bn: string }> = {
   "salesperson": { en: "salesperson", bn: "সেলসপারসন" },
   "Parent not found — pick a valid Group/Sister Concern.": { en: "Parent not found — pick a valid Group/Sister Concern.", bn: "প্যারেন্ট পাওয়া যায়নি — সঠিক গ্রুপ/সিস্টার কনসার্ন বাছাই করুন।" },
   "Under": { en: "Under", bn: "অধীনে" },
+  "Download Excel": { en: "Download Excel", bn: "এক্সেল ডাউনলোড" },
+  "All salespersons": { en: "All salespersons", bn: "সব বিক্রয়কর্মী" },
+  "Customer list": { en: "Customer list", bn: "গ্রাহক তালিকা" },
+  "SL": { en: "SL", bn: "ক্রমিক" },
   "Customer Groups": { en: "Customer Groups", bn: "কাস্টমার গ্রুপ" },
   "Outstanding due, paid and pending quantity — rolled up by Group, Sister Concern and Site.": {
     en: "Outstanding due, paid and pending quantity — rolled up by Group, Sister Concern and Site.",
