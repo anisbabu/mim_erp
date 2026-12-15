@@ -125,7 +125,8 @@ public class InventoryController {
 
     /** A table exactly as shown on the stock page (current tab + filters, every row), printed as PDF. */
     public record PdfColumn(String label, String align, Float weight) {}
-    public record PdfTable(String title, String subtitle, List<PdfColumn> columns, List<List<String>> rows, List<String> total) {}
+    public record PdfTable(String title, String subtitle, List<PdfColumn> columns, List<List<String>> rows, List<String> total,
+                           List<Integer> boldRows) {}   // boldRows: 0-based row numbers printed bold (group headings)
 
     @PostMapping(value = "/stock-report/table", produces = "application/pdf")
     public ResponseEntity<byte[]> stockTablePdf(@RequestParam(defaultValue = "en") String lang, @RequestBody PdfTable t) {
@@ -181,9 +182,12 @@ public class InventoryController {
                 h.setBackgroundColor(PdfKit.TINT);
                 tbl.addCell(h);
             }
-            if (t.rows() != null) for (List<String> r : t.rows())
+            Set<Integer> bold = t.boldRows() == null ? Set.of() : new HashSet<>(t.boldRows());
+            if (t.rows() != null) for (int ri = 0; ri < t.rows().size(); ri++) {
+                List<String> r = t.rows().get(ri);
                 for (int i = 0; i < n; i++)
-                    tbl.addCell(pdfText(true, cb, cache, i < r.size() ? nz(r.get(i)) : "", false, Color.BLACK, aligns[i], colW[i], 2.5f));
+                    tbl.addCell(pdfText(true, cb, cache, i < r.size() ? nz(r.get(i)) : "", bold.contains(ri), Color.BLACK, aligns[i], colW[i], 2.5f));
+            }
             if (t.total() != null && !t.total().isEmpty())
                 for (int i = 0; i < n; i++)
                     tbl.addCell(pdfText(true, cb, cache, i < t.total().size() ? nz(t.total().get(i)) : "", true, Color.BLACK, aligns[i], colW[i], 4));

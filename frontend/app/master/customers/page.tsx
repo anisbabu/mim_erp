@@ -9,7 +9,8 @@ import CustomerPapersFields, { missingPapers } from "@/components/CustomerPapers
 import SearchSelect, { type Option } from "@/components/SearchSelect";
 import { ChevronDown, ChevronRight, IdCard, Truck } from "lucide-react";
 import { banglaName, followBanglaName } from "@/lib/banglaName";
-import { downloadCsv, today } from "@/lib/fmt";
+import { today } from "@/lib/fmt";
+import { downloadXlsx } from "@/lib/xlsx";
 import { savePdf } from "@/components/reports/ReportKit";
 
 export default function CustomersPage() {
@@ -150,6 +151,7 @@ export default function CustomersPage() {
   const tx = (v?: string | null) => (v ? (bn ? banglaName(v) : v) : "");
   const nm = (c?: Customer) => (c ? (bn ? c.nameBn || banglaName(c.name) : c.name) : "");
   const n = (v: string | number | null | undefined) => (v == null ? "" : bn ? String(v).replace(/[0-9]/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]) : String(v));
+  const isGroup = (c: Customer) => (childrenOf[c.id]?.length ?? 0) > 0;
   function reportRows() {
     const out: { c: Customer; level: number; root: Customer }[] = [];
     const walk = (c: Customer, level: number, root: Customer) => {
@@ -177,6 +179,7 @@ export default function CustomersPage() {
         tx([c.mobile, c.otherPhones].filter(Boolean).join(", ")), tx(c.contactPerson), tx(c.address),
         c.parentId ? "" : n(c.creditLimit ?? 0), c.parentId ? "" : n(c.creditDays ?? 0)]),
       total: ["", "", t("Total"), "", "", "", "", "", n(limit), ""],
+      boldRows: rs.flatMap(({ c }, i) => (isGroup(c) ? [i] : [])),   // groups and sub-groups
     }, bn ? "bn" : "en"), `${reportFile()}.pdf`, (m) => setMsg({ kind: "err", text: m }));
   }
   function downloadExcel() {
@@ -184,17 +187,19 @@ export default function CustomersPage() {
     const rs = reportRows();
     const head = ["SL", "Code", "Name", "Under", "Type", "Mobile", "Other phones", "Contact person", ...(bn ? [] : ["Email", "Fax"]),
       "Address", "Credit limit", "Credit days", "Delivery address", "Landmark", "Contact person", "Contact phone", "Note for driver"];
-    downloadCsv(`${reportFile()}.csv`, [
-      [t("Customer list")],
+    // English keeps numbers as numbers; Bangla digits are text
+    const v = (x: number) => (bn ? n(x) : x);
+    downloadXlsx(`${reportFile()}.xlsx`, [
+      { cells: [t("Customer list")], bold: true },
       [t("Salesperson"), spName],
-      [t("Customers"), n(rs.length)],
+      [t("Customers"), v(rs.length)],
       [],
-      head.map((h, i) => (i >= head.length - 5 && i < head.length - 1 && h === "Contact person" ? `${t(h)} (${t("Delivery address")})` : t(h))),
-      ...rs.map(({ c, level }, i) => [n(i + 1), tx(c.code), "    ".repeat(level) + nm(c), nm(c.parentId ? byId[c.parentId] : undefined), typeOf(c),
+      { bold: true, cells: head.map((h, i) => (i >= head.length - 5 && i < head.length - 1 && h === "Contact person" ? `${t(h)} (${t("Delivery address")})` : t(h))) },
+      ...rs.map(({ c, level }, i) => ({ bold: isGroup(c), cells: [v(i + 1), tx(c.code), "    ".repeat(level) + nm(c), nm(c.parentId ? byId[c.parentId] : undefined), typeOf(c),
         tx(c.mobile), tx(c.otherPhones), tx(c.contactPerson), ...(bn ? [] : [c.email ?? "", c.fax ?? ""]),
-        tx(c.address), c.parentId ? "" : n(c.creditLimit ?? 0), c.parentId ? "" : n(c.creditDays ?? 0),
-        tx(c.deliveryAddress), tx(c.deliveryLandmark), tx(c.deliveryContactName), tx(c.deliveryContactPhone), tx(c.deliveryNote)]),
-    ]);
+        tx(c.address), c.parentId ? "" : v(Number(c.creditLimit ?? 0)), c.parentId ? "" : v(Number(c.creditDays ?? 0)),
+        tx(c.deliveryAddress), tx(c.deliveryLandmark), tx(c.deliveryContactName), tx(c.deliveryContactPhone), tx(c.deliveryNote)] })),
+    ], t("Customers"));
   }
 
   function renderRows(c: Customer, depth: number, inheritedSp?: string): JSX.Element[] {
