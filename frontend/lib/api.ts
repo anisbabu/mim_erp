@@ -224,7 +224,8 @@ export type CustomerInvoiceRow = {
 /** One customer node in the Group/Sister Concern/Site tree — own figures plus the combined
  *  (subtree) figures for it and everything nested under it. */
 export type GroupNode = {
-  id: string; name: string; nameBn?: string; parentId?: string; type: "INDIVIDUAL" | "PARTY";
+  id: string; name: string; nameBn?: string; parentId?: string; type: "INDIVIDUAL" | "PARTY"; code?: string;
+  salespersonId?: string; salespersonName?: string; salespersonNameBn?: string;  // set on top customers only
   ownSales: number; ownPaid: number; ownDue: number; ownQtyPending: number;
   subtreeDue: number; subtreeQtyPending: number;
 };

@@ -108,7 +108,8 @@ public class SoStatusService implements BillService.PartyListener, ApplicationRu
 
     /** One customer in the Group/Sister Concern/Site tree: its own figures, plus the combined
      *  figures for it and everything nested under it (subtreeDue/subtreeQtyPending). */
-    public record GroupNode(UUID id, String name, String nameBn, UUID parentId, String type,
+    public record GroupNode(UUID id, String code, String name, String nameBn, UUID parentId, String type,
+        UUID salespersonId, String salespersonName, String salespersonNameBn,
         BigDecimal ownSales, BigDecimal ownPaid, BigDecimal ownDue, BigDecimal ownQtyPending,
         BigDecimal subtreeDue, BigDecimal subtreeQtyPending) {}
 
@@ -134,7 +135,11 @@ public class SoStatusService implements BillService.PartyListener, ApplicationRu
         }
 
         List<Map<String, Object>> customerRows = jdbc.queryForList(
-            "select id, name, name_bn, parent_id, type from customer");
+            """
+            select c.id, c.code, c.name, c.name_bn, c.parent_id, c.type,
+                   c.salesperson_id, e.name as sp_name, e.name_bn as sp_name_bn
+            from customer c left join employee e on e.id = c.salesperson_id
+            """);
         Map<UUID, Map<String, Object>> byId = new LinkedHashMap<>();
         Map<UUID, List<UUID>> children = new HashMap<>();
         for (Map<String, Object> r : customerRows) {
@@ -153,8 +158,9 @@ public class SoStatusService implements BillService.PartyListener, ApplicationRu
             Map<String, Object> r = e.getValue();
             BigDecimal[] own = invoiceTotals.getOrDefault(id, new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO});
             BigDecimal ownSales = own[0], ownDue = own[1], ownPaid = ownSales.subtract(ownDue);
-            out.add(new GroupNode(id, (String) r.get("name"), (String) r.get("name_bn"), (UUID) r.get("parent_id"),
-                (String) r.get("type"), ownSales, ownPaid, ownDue, qtyPending.getOrDefault(id, BigDecimal.ZERO),
+            out.add(new GroupNode(id, (String) r.get("code"), (String) r.get("name"), (String) r.get("name_bn"),
+                (UUID) r.get("parent_id"), (String) r.get("type"),
+                (UUID) r.get("salesperson_id"), (String) r.get("sp_name"), (String) r.get("sp_name_bn"), ownSales, ownPaid, ownDue, qtyPending.getOrDefault(id, BigDecimal.ZERO),
                 subtreeDue.getOrDefault(id, BigDecimal.ZERO), subtreeQty.getOrDefault(id, BigDecimal.ZERO)));
         }
         return out;
