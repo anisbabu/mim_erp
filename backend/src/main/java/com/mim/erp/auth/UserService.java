@@ -61,7 +61,7 @@ public class UserService {
     }
 
     @Transactional
-    public AppUser update(UUID id, String username, String password, String fullName, String fullNameBn, String mobile, String role, Set<UUID> shopIds, Boolean active) {
+    public AppUser update(UUID id, String username, String password, String fullName, String fullNameBn, String mobile, String role, Set<UUID> shopIds, Boolean active, String employeeId) {
         AppUser u = users.findById(id)
             .orElseThrow(() -> new ApiException("User not found"));
         if (u.isSuperAdmin() && !actingIsSuperAdmin())
@@ -102,6 +102,12 @@ public class UserService {
         u.setRole(role);
         u.setShopIds(shops);
         if (active != null) u.setActive(active);
+        if (employeeId != null) {
+            UUID emp = employeeId.isBlank() ? null : UUID.fromString(employeeId);
+            if (emp != null && users.findAll().stream().anyMatch(x -> emp.equals(x.getEmployeeId()) && !x.getId().equals(u.getId())))
+                throw new ApiException("This employee is already linked to another user");
+            u.setEmployeeId(emp);
+        }
         return users.save(u);
     }
 

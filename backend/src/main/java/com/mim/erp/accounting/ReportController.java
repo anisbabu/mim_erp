@@ -81,9 +81,13 @@ public class ReportController {
 
     @GetMapping(value = "/reports/parties/pdf", produces = "application/pdf")
     public ResponseEntity<byte[]> partiesPdf(@RequestParam(defaultValue = "CUSTOMER") String type, @RequestParam(required = false) String from,
-                                             @RequestParam(required = false) String to, @RequestParam(defaultValue = "en") String lang) {
+                                             @RequestParam(required = false) String to, @RequestParam(defaultValue = "en") String lang,
+                                             @RequestParam(defaultValue = "false") boolean bySalesperson,
+                                             @RequestParam(required = false) String salespersonId) {   // "none" = customers without one
         boolean bn = com.mim.erp.common.PdfKit.isBn(lang);
-        return pdfResponse(StatementPdf.parties(parties(type, from, to), bn), "statement-" + type.toLowerCase() + (bn ? "-bn" : ""));
+        Map<String, Object> rep = parties(type, from, to);
+        return pdfResponse(bySalesperson && "CUSTOMER".equals(rep.get("partyType"))
+                ? StatementPdf.partiesBySalesperson(rep, salespersonId, bn) : StatementPdf.parties(rep, bn), "statement-" + type.toLowerCase() + (bn ? "-bn" : ""));
     }
 
     /** One day: previous due, new due, collection, closing due and sales per salesperson. */

@@ -71,6 +71,8 @@ export default function NewSalePage() {
   const [customers, setCustomers]   = useState<Customer[]>([]);
   const [suppliers, setSuppliers]   = useState<Supplier[]>([]);
   const [salespeople, setSalespeople] = useState<UserView[]>([]);
+  const [cashIds, setCashIds] = useState<Set<string>>(new Set());     // customers who bought with cash/bank before
+  const [pinned, setPinned] = useState<string | null>(null);          // customer just created or from a demo: always listed
 
   const [customerId, setCustomerId]     = useState("");
   const [deliveryAddress, setDeliveryAddress] = useState("");
@@ -112,6 +114,7 @@ export default function NewSalePage() {
     endpoints.warehouses().then(setWarehouses).catch(() => {});
     endpoints.shops().then(setShops).catch(() => {});
     endpoints.customers().then(setCustomers).catch(() => {});
+    endpoints.cashCustomerIds().then((ids) => setCashIds(new Set(ids))).catch(() => {});
     endpoints.suppliers().then(setSuppliers).catch(() => {});
     endpoints.chequeBankAccounts().then((b) => { setBanks(b); if (b[0]) setBankLedger(b[0].code); }).catch(() => {});
     endpoints.users()
@@ -143,7 +146,7 @@ export default function NewSalePage() {
       const cust = (r.customerId && buyers.find((c) => c.id === r.customerId))
         || buyers.find((c) => c.mobile && r.customerMobile && c.mobile === r.customerMobile)
         || buyers.find((c) => c.name === r.customerName);
-      if (cust) setCustomerId(cust.id);
+      if (cust) { setCustomerId(cust.id); setPinned(cust.id); }
       // the slip carries the (possibly corrected) name/mobile/address: use them as delivery details
       setDeliveryAddress(r.customerAddress || (cust ? (cust.deliveryAddress || cust.address || "") : ""));
       setDeliveryMobile(r.customerMobile || (cust ? (cust.deliveryContactPhone || cust.mobile || "") : ""));
@@ -174,10 +177,32 @@ export default function NewSalePage() {
     () => suppliers.map((s) => ({ value: s.id, label: dn(s), keywords: dnBoth(s) })),
     [suppliers, lang]);   // eslint-disable-line react-hooks/exhaustive-deps
   const warehouseById = useMemo(() => Object.fromEntries(warehouses.map((w) => [w.id, w])), [warehouses]);
-  const customerOpts: Option[] = useMemo(
-    () => salesCustomers(customers).map((c) => ({ value: c.id, label: `${dn(c)} (${t(c.type)})`, sublabel: c.mobile, keywords: dnBoth(c) })),
-    [customers, lang]);
   const needsSalesperson = user?.role !== "SALESPERSON";
+  // whose customers: the chosen salesperson, or the signed-in salesperson themselves; linked to HR via employeeId
+  const seller = needsSalesperson ? salespeople.find((x) => x.id === salespersonId) : salespeople.find((x) => x.username === user?.username);
+  const sellerEmployee = seller?.employeeId;
+  const isAdmin = user?.role === "ADMIN";
+  /** Cash/Bank: cash (Individual) customers and anyone who paid cash/bank before. Credit: the salesperson's own
+   *  credit customers, sub-customers of their groups included (salesperson is set on the top group); admins also
+   *  see credit customers with no salesperson. */
+  const allowedCustomers = useMemo(() => {
+    const byId = new Map(customers.map((c) => [c.id, c]));
+    const topOf = (c: Customer) => { let x = c; for (let i = 0; x.parentId && byId.has(x.parentId) && i < 20; i++) x = byId.get(x.parentId)!; return x; };
+    return salesCustomers(customers).filter((c) => {
+      if (c.id === pinned) return true;
+      if (paymentMode !== "CREDIT") return c.type === "INDIVIDUAL" || cashIds.has(c.id);
+      if (c.type !== "PARTY") return false;
+      const sp = c.salespersonId || topOf(c).salespersonId;
+      return sp ? !!sellerEmployee && sp === sellerEmployee : isAdmin;
+    });
+  }, [customers, cashIds, paymentMode, sellerEmployee, isAdmin, pinned]);
+  const customerOpts: Option[] = useMemo(
+    () => allowedCustomers.map((c) => ({ value: c.id, label: `${dn(c)} (${t(c.type)})`, sublabel: c.mobile, keywords: dnBoth(c) })),
+    [allowedCustomers, lang]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // payment or salesperson changed: drop a customer who no longer belongs to the list
+  useEffect(() => {
+    if (customerId && customers.length && !allowedCustomers.some((c) => c.id === customerId)) pickCustomer("");
+  }, [allowedCustomers]);   // eslint-disable-line react-hooks/exhaustive-deps
   const salespersonOpts: Option[] = useMemo(
     () => salespeople.map((s) => ({ value: s.id, label: s.fullName || s.username })),
     [salespeople]);
@@ -203,14 +228,13 @@ export default function NewSalePage() {
     }),
     [products, supplierById, lang, stockStatus]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  // choosing a customer fills the delivery address/mobile from their record, and matches the payment
-  // mode to their type (PARTY = credit); all three stay editable
+  // choosing a customer fills the delivery address/mobile from their record (both stay editable);
+  // payment is chosen first and decides which customers are listed
   function pickCustomer(id: string, fresh?: Customer) {
     setCustomerId(id);
     const c = fresh ?? customers.find((x) => x.id === id);
     setDeliveryAddress(c ? (c.deliveryAddress || c.address || "") : "");
     setDeliveryMobile(c ? (c.deliveryContactPhone || c.mobile || "") : "");
-    setPaymentMode(c?.type === "PARTY" ? "CREDIT" : "CASH");
   }
 
   async function selectDetailProduct(mi: number, di: number, productId: string) {
@@ -464,7 +488,7 @@ export default function NewSalePage() {
       </div>
 
       <QuickCustomer open={newCust} onClose={() => setNewCust(false)} existing={customers}
-        onCreated={(c) => { setCustomers((cs) => [...cs, c]); pickCustomer(c.id, c); }} />
+        onCreated={(c) => { setCustomers((cs) => [...cs, c]); setPinned(c.id); pickCustomer(c.id, c); }} />
 
       {demo && (
         <div className="note mb-4">
@@ -475,29 +499,6 @@ export default function NewSalePage() {
 
       {/* Header fields */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 mb-5">
-        <div ref={customerRef} className={`field ${check.bad("customer")}`}>
-          <label className="flex items-center justify-between"><span>{t("Customer")} <span className="req">*</span></span>
-            <button type="button" className="text-[12px] font-medium" style={{ color: "var(--brand)" }} onClick={() => setNewCust(true)}>+ {t("New customer")}</button></label>
-          <SearchSelect required options={customerOpts} value={customerId}
-            onChange={pickCustomer} placeholder={t("Search name or mobile…")} />
-        </div>
-        <div className="field">
-          <label>{t("Delivery address")}</label>
-          <input className="inp" value={deliveryAddress} onChange={(e) => setDeliveryAddress(e.target.value)}
-            placeholder={t("Delivery address")} />
-        </div>
-        <div className="field">
-          <label>{t("Delivery mobile")}</label>
-          <input className="inp" value={deliveryMobile} onChange={(e) => setDeliveryMobile(e.target.value)}
-            placeholder={t("Delivery mobile")} />
-        </div>
-        {needsSalesperson && (
-          <div className={`field ${check.bad("salesperson")}`}>
-            <label>{t("Salesperson")} <span className="req">*</span></label>
-            <SearchSelect required options={salespersonOpts} value={salespersonId}
-              onChange={setSalespersonId} placeholder={t("Search…")} />
-          </div>
-        )}
         <div className="field">
           <label>{t("Payment")}</label>
           <Select className="inp" value={paymentMode} onChange={(e) => setPaymentMode(e.target.value as "CASH" | "BANK" | "CREDIT")}>
@@ -514,6 +515,31 @@ export default function NewSalePage() {
             </Select>
           </div>
         )}
+        {needsSalesperson && (
+          <div className={`field ${check.bad("salesperson")}`}>
+            <label>{t("Salesperson")} <span className="req">*</span></label>
+            <SearchSelect required options={salespersonOpts} value={salespersonId}
+              onChange={setSalespersonId} placeholder={t("Search…")} />
+          </div>
+        )}
+        <div ref={customerRef} className={`field ${check.bad("customer")}`}>
+          <label className="flex items-center justify-between"><span>{t("Customer")} <span className="req">*</span></span>
+            <button type="button" className="text-[12px] font-medium" style={{ color: "var(--brand)" }} onClick={() => setNewCust(true)}>+ {t("New customer")}</button></label>
+          <SearchSelect required options={customerOpts} value={customerId}
+            onChange={pickCustomer} placeholder={paymentMode !== "CREDIT" ? t("Search name or mobile…")
+              : !seller ? t("Choose a salesperson first") : !sellerEmployee && !isAdmin ? t("Salesperson not linked to an employee")
+              : t("Search name or mobile…")} />
+        </div>
+        <div className="field">
+          <label>{t("Delivery address")}</label>
+          <input className="inp" value={deliveryAddress} onChange={(e) => setDeliveryAddress(e.target.value)}
+            placeholder={t("Delivery address")} />
+        </div>
+        <div className="field">
+          <label>{t("Delivery mobile")}</label>
+          <input className="inp" value={deliveryMobile} onChange={(e) => setDeliveryMobile(e.target.value)}
+            placeholder={t("Delivery mobile")} />
+        </div>
       </div>
 
       {/* Lines — most are plain; check "Custom" on a line to bundle more Details under it (e.g. Board +

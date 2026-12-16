@@ -19,6 +19,9 @@ public class AppUser {
     private String mobile;
     private String role;            // SALESPERSON | MANAGER | ACCOUNTANT | ADMIN | INVENTORY
     private boolean active = true;
+    /** The HR employee this login is (customer.salesperson_id points at employee); null = not linked. */
+    @Column(name = "employee_id")
+    private UUID employeeId;
     /** ADMIN who may also read the activity log. Set only by migration / SQL, never through the API. */
     @Column(name = "super_admin")
     private boolean superAdmin = false;

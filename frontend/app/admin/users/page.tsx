@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Select from "@/components/Select";
-import { endpoints, type UserView, type Shop, type Role } from "@/lib/api";
+import { endpoints, type UserView, type Shop, type Role, type Employee } from "@/lib/api";
 import { EditIcon } from "@/components/Icons";
 import { useI18n } from "@/lib/i18n";
 import TopMessage from "@/components/TopMessage";
@@ -15,6 +15,8 @@ export default function UsersPage() {
   const [users, setUsers] = useState<UserView[]>([]);
   const [q, setQ] = useState("");
   const [shops, setShops] = useState<Shop[]>([]);
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [editEmployeeId, setEditEmployeeId] = useState("");   // HR employee this login is: their customers on the sales screen
 
   // create form
   const [username, setUsername] = useState("");
@@ -45,7 +47,9 @@ export default function UsersPage() {
     endpoints.shops()
       .then((s) => setShops([...s].sort((a, b) => (a.code ?? "").localeCompare(b.code ?? ""))))
       .catch(() => {});
-  }, []);
+    endpoints.employees().then((e) => setEmployees([...e].sort((a, b) => dn(a).localeCompare(dn(b))))).catch(() => {});
+  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  const empName = (id?: string) => { const e = employees.find((x) => x.id === id); return e ? dn(e) : ""; };
 
   const bindsShops = role === "SALESPERSON" || role === "MANAGER";
   const single = role === "SALESPERSON";
@@ -72,6 +76,7 @@ export default function UsersPage() {
     setEditRole(u.role);
     setEditShopIds([...u.shopIds]);
     setEditActive(u.active);
+    setEditEmployeeId(u.employeeId ?? "");
     setEditMsg(null);
   }
 
@@ -130,6 +135,7 @@ export default function UsersPage() {
         role: editRole,
         shopIds: editBindsShops ? editShopIds : [],
         active: editActive,
+        employeeId: editEmployeeId,
       });
       setEditMsg({ kind: "ok", text: t("Saved.") });
       load();
@@ -247,6 +253,14 @@ export default function UsersPage() {
               <input className="inp mt-1" value={editMobile} onChange={(e) => setEditMobile(e.target.value)} />
             </div>
             <div>
+              <label className="text-xs text-[#6b6960]">{t("Employee")}</label>
+              <Select className="inp mt-1" value={editEmployeeId} onChange={(e) => setEditEmployeeId(e.target.value)}>
+                <option value="">{t("Not linked")}</option>
+                {employees.filter((e) => e.id === editEmployeeId || !users.some((u) => u.employeeId === e.id))
+                  .map((e) => <option key={e.id} value={e.id}>{dn(e)} ({e.code})</option>)}
+              </Select>
+            </div>
+            <div>
               <label className="text-xs text-[#6b6960]">{t("New password")} <span className="text-[#aaa]">{t("(leave blank to keep)")}</span></label>
               <input className="inp mt-1" type="password" value={editPassword} onChange={(e) => setEditPassword(e.target.value)} placeholder="••••••" />
             </div>
@@ -311,13 +325,14 @@ export default function UsersPage() {
       <div className="border border-line rounded-xl bg-white overflow-hidden">
         <div className="table-wrap">
         <table className="tbl">
-          <thead><tr><th>{t("Username")}</th><th>{t("Name")}</th><th>{t("Mobile")}</th><th>{t("Role")}</th><th>{t("Shops")}</th><th>{t("Status")}</th><th></th></tr></thead>
+          <thead><tr><th>{t("Username")}</th><th>{t("Name")}</th><th>{t("Mobile")}</th><th>{t("Employee")}</th><th>{t("Role")}</th><th>{t("Shops")}</th><th>{t("Status")}</th><th></th></tr></thead>
           <tbody>
             {shown.map((u) => (
               <tr key={u.id} className={editUser?.id === u.id ? "bg-teal-50" : ""}>
                 <td className="font-mono text-[13px]">{u.username}</td>
                 <td>{u.fullName ?? "—"}</td>
                 <td className="text-[13px]">{u.mobile ?? "—"}</td>
+                <td className="text-[13px]">{empName(u.employeeId) || "—"}</td>
                 <td className="text-xs">{roleLabel(u.role)}</td>
                 <td className="text-[13px]">
                   {u.shopIds.length === 0
@@ -334,7 +349,7 @@ export default function UsersPage() {
                 </td>
               </tr>
             ))}
-            {words.length > 0 && shown.length === 0 && <tr><td colSpan={7} className="muted text-sm">{t("No matches")}</td></tr>}
+            {words.length > 0 && shown.length === 0 && <tr><td colSpan={8} className="muted text-sm">{t("No matches")}</td></tr>}
           </tbody>
         </table>
         </div>

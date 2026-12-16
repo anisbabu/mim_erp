@@ -8,6 +8,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -218,7 +219,10 @@ public class ReportService {
     /**
      * Every customer's (or supplier's) ledger in one line each: opening, debit, credit and closing for the
      * period, on the same rules as {@link #ledger}. Parties with no balance and no movement are left out.
+     * Customers also come in {@code groups}, one per salesperson with subtotals; a customer belongs to its own
+     * salesperson, else to the one of its group (as in {@link #dailyDue}), and those with neither come last.
      */
+    @SuppressWarnings("unchecked")
     public Map<String, Object> partySummary(String partyType, LocalDate from, LocalDate to) {
         if (to.isBefore(from)) throw new ApiException("'To' date is before 'From' date");
         String pt = "SUPPLIER".equalsIgnoreCase(partyType) ? "SUPPLIER" : "CUSTOMER";
@@ -226,13 +230,27 @@ public class ReportService {
             .filter(y -> !from.isBefore(y.getStartDate()) && !from.isAfter(y.getEndDate())).findFirst().orElse(null);
         String base = (fy == null ? LocalDate.of(1900, 1, 1) : fy.getStartDate()).toString();
         List<Map<String, Object>> raw = jdbc.queryForList("""
-            select a.party_id, coalesce(c.code, s.code, a.code) as code, coalesce(c.name, s.name, a.name) as name,
+            with recursive tree as (
+                select id, salesperson_id as sp from customer where parent_id is null
+                union all
+                select c.id, coalesce(c.salesperson_id, t.sp) from customer c join tree t on c.parent_id = t.id
+            )
+            select a.party_id, coalesce(c.mobile, s.mobile) as mobile, g.name as under, g.name_bn as under_bn,
+                   e.id as sp_id, e.code as sp_code, e.name as sp_name,
+                   coalesce(e.name_bn, (select regexp_replace(h.name_bn, '\\s*\\(.*$', '') from customer h
+                                        where h.salesperson_id = e.id and h.name_bn is not null
+                                          and exists (select 1 from customer k where k.parent_id = h.id)
+                                        order by h.code limit 1)) as sp_name_bn,
+                   coalesce(c.code, s.code, a.code) as code, coalesce(c.name, s.name, a.name) as name,
                    coalesce(c.name_bn, s.name_bn, a.name_bn) as name_bn,
                    coalesce(o.amount, 0) + coalesce(m.before, 0) as opening,
                    coalesce(m.debit, 0) as debit, coalesce(m.credit, 0) as credit
             from account a
             left join customer c on a.party_type = 'CUSTOMER' and c.id = a.party_id
             left join supplier s on a.party_type = 'SUPPLIER' and s.id = a.party_id
+            left join customer g on g.id = c.parent_id
+            left join tree t on t.id = c.id
+            left join employee e on e.id = t.sp
             left join (select account_id, sum(debit - credit) as amount from opening_balance
                        where financial_year_id = ?::uuid group by account_id) o on o.account_id = a.id
             left join (select jl.account_id,
@@ -246,6 +264,7 @@ public class ReportService {
             order by name, code
         """, fy == null ? null : fy.getId().toString(), from.toString(), from.toString(), from.toString(), base, to.toString(), pt);
         List<Map<String, Object>> rows = new ArrayList<>();
+        Map<String, Map<String, Object>> bySp = new LinkedHashMap<>();   // salesperson id ("" = none) -> group
         BigDecimal top = BigDecimal.ZERO, td = BigDecimal.ZERO, tc = BigDecimal.ZERO;
         for (Map<String, Object> r : raw) {
             BigDecimal op = bd(r.get("opening")), d = bd(r.get("debit")), c = bd(r.get("credit"));
@@ -254,13 +273,29 @@ public class ReportService {
             Map<String, Object> o = new LinkedHashMap<>();
             o.put("partyId", r.get("party_id")); o.put("code", r.get("code"));
             o.put("name", r.get("name")); o.put("nameBn", r.get("name_bn"));
+            o.put("mobile", r.get("mobile")); o.put("under", r.get("under")); o.put("underBn", r.get("under_bn"));
             o.put("opening", op); o.put("debit", d); o.put("credit", c); o.put("closing", op.add(d).subtract(c));
             rows.add(o);
+            if ("CUSTOMER".equals(pt)) {
+                Map<String, Object> g = bySp.computeIfAbsent(r.get("sp_id") == null ? "" : r.get("sp_id").toString(), id -> {
+                    Map<String, Object> n = new LinkedHashMap<>();
+                    n.put("salespersonId", id); n.put("code", r.get("sp_code"));
+                    n.put("name", r.get("sp_name")); n.put("nameBn", r.get("sp_name_bn"));
+                    n.put("rows", new ArrayList<Map<String, Object>>());
+                    for (String f : List.of("opening", "debit", "credit", "closing")) n.put(f, BigDecimal.ZERO);
+                    return n;
+                });
+                ((List<Map<String, Object>>) g.get("rows")).add(o);
+                for (String f : List.of("opening", "debit", "credit", "closing")) g.put(f, bd(g.get(f)).add(bd(o.get(f))));
+            }
         }
+        List<Map<String, Object>> groups = new ArrayList<>(bySp.values());
+        groups.sort(Comparator.comparing((Map<String, Object> g) -> (String) g.get("code"), Comparator.nullsLast(Comparator.naturalOrder())));
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("partyType", pt);
         out.put("from", from.toString()); out.put("to", to.toString());
         out.put("rows", rows);
+        out.put("groups", groups);
         out.put("totals", Map.of("opening", top, "debit", td, "credit", tc, "closing", top.add(td).subtract(tc)));
         return out;
     }

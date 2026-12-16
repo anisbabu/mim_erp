@@ -37,6 +37,10 @@ public class SalesController {
         return service.consolidate(req);
     }
 
+    /** Customers who have bought with cash or bank before (the Cash/Bank sale's customer list). */
+    @GetMapping("/cash-customers")
+    public java.util.List<UUID> cashCustomers() { return soStatus.cashCustomerIds(); }
+
     @GetMapping("/orders")
     public java.util.List<SalesOrder> orders() { return service.allOrders(); }
 

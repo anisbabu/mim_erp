@@ -10,6 +10,7 @@ public class AuthDtos {
     public record CreateUserRequest(String username, String password, String fullName,
                                     String mobile, String role, Set<UUID> shopIds) {}
     public record UserView(UUID id, String username, String fullName, String fullNameBn, String mobile, String role,
-                           boolean active, Set<UUID> shopIds, boolean superAdmin) {}
-    public record UpdateUserRequest(String username, String password, String fullName, String fullNameBn, String mobile, String role, Set<UUID> shopIds, Boolean active) {}
+                           boolean active, Set<UUID> shopIds, boolean superAdmin, UUID employeeId) {}
+    public record UpdateUserRequest(String username, String password, String fullName, String fullNameBn, String mobile, String role, Set<UUID> shopIds, Boolean active,
+                                    String employeeId) {}   // employeeId: null = unchanged, "" = unlink
 }

@@ -351,9 +351,16 @@ export type DailyDue = {
   date: string; hardwareSales: number; totals: DailyDueAmounts;
   rows: (DailyDueAmounts & { salespersonId?: string | null; code?: string; name?: string; nameBn?: string; customers: number })[];
 };
+export type PartySummaryRow = {
+  partyId: string; code: string; name: string; nameBn?: string; mobile?: string; under?: string; underBn?: string;   // under = customer group
+  opening: number; debit: number; credit: number; closing: number;
+};
 export type PartySummary = {
   partyType: "CUSTOMER" | "SUPPLIER"; from: string; to: string;
-  rows: { partyId: string; code: string; name: string; nameBn?: string; opening: number; debit: number; credit: number; closing: number }[];
+  rows: PartySummaryRow[];
+  /** Customers by salesperson (salespersonId "" = none); empty for suppliers. */
+  groups: { salespersonId: string; code?: string; name?: string; nameBn?: string; rows: PartySummaryRow[];
+    opening: number; debit: number; credit: number; closing: number }[];
   totals: { opening: number; debit: number; credit: number; closing: number };
 };
 export type AgingRow = {
@@ -417,7 +424,7 @@ function auditQuery(f: AuditFilter): string {
   Object.entries(f).forEach(([k, v]) => { if (v && v.trim()) p.set(k, v.trim()); });
   return p.toString();
 }
-export type UserView = { id: string; username: string; fullName?: string; fullNameBn?: string; mobile?: string; role: Role; active: boolean; shopIds: string[]; superAdmin?: boolean };
+export type UserView = { id: string; username: string; fullName?: string; fullNameBn?: string; mobile?: string; role: Role; active: boolean; shopIds: string[]; superAdmin?: boolean; employeeId?: string };
 
 /** Fetch a PDF (or a picture) from the API with the login token. */
 async function pdfBlob(path: string): Promise<Blob> {
@@ -754,6 +761,8 @@ export const endpoints = {
     api.post<Me>("/api/auth/login", { username, password }),
   me:    () => api.get<Me>("/api/auth/me"),
   users: () => api.get<UserView[]>("/api/users"),
+  /** Customers who have bought with cash or bank before. */
+  cashCustomerIds: () => api.get<string[]>("/api/sales/cash-customers"),
   logout: () => api.post<void>("/api/auth/logout", {}),
 
   // activity log (admin only, read only)
@@ -771,7 +780,7 @@ export const endpoints = {
     return res.blob();
   },
   createUser: (b: unknown) => api.post<UserView>("/api/users", b),
-  updateUser: (id: string, b: { username?: string; password?: string; fullName?: string; fullNameBn?: string; mobile?: string; role: string; shopIds: string[]; active?: boolean }) =>
+  updateUser: (id: string, b: { username?: string; password?: string; fullName?: string; fullNameBn?: string; mobile?: string; role: string; shopIds: string[]; active?: boolean; employeeId?: string }) =>
     api.put<UserView>(`/api/users/${id}`, b),
 
   // employees / payroll master

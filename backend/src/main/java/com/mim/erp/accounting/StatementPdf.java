@@ -369,6 +369,66 @@ final class StatementPdf {
         }
     }
 
+    /** All customers under their salesperson, with a subtotal each; one salesperson when an id is given ("none" = without one). */
+    @SuppressWarnings("unchecked")
+    static byte[] partiesBySalesperson(Map<String, Object> rep, String salespersonId, boolean bn) {
+        try {
+            boolean one = salespersonId != null && !salespersonId.isBlank();
+            String want = "none".equals(salespersonId) ? "" : salespersonId;
+            List<Map<String, Object>> groups = ((List<Map<String, Object>>) rep.get("groups")).stream()
+                .filter(g -> !one || want.equals(g.get("salespersonId"))).toList();
+            Ctx x = new Ctx(com.lowagie.text.PageSize.A4.rotate(), bn);
+            PdfKit k = x.kit;
+            int L = Element.ALIGN_LEFT, R = Element.ALIGN_RIGHT;
+            header(x, bn ? "পার্টি স্টেটমেন্ট: সেলসপারসন অনুযায়ী গ্রাহক" : "Party statement: Customers by salesperson",
+                date(rep.get("from")) + " – " + date(rep.get("to")), bn ? "অঙ্ক বাংলাদেশি টাকায়" : "Amounts in BDT");
+            float[] ratio = {1.2f, 3.5f, 2.6f, 1.6f, 1.9f, 1.7f, 1.7f, 1.9f};
+            float[] w = k.cols(ratio);
+            PdfPTable t = new PdfPTable(ratio);
+            t.setWidthPercentage(100);
+            t.setHeaderRows(1);
+            String[] heads = bn
+                ? new String[]{"কোড", "গ্রাহক", "গ্রুপ", "মোবাইল", "প্রারম্ভিক জের", "ডেবিট", "ক্রেডিট", "সমাপনী জের"}
+                : new String[]{"Code", "Customer", "Group", "Mobile", "Opening", "Debit", "Credit", "Closing"};
+            for (int i = 0; i < 8; i++) t.addCell(head(k, heads[i], i < 4 ? L : R, w[i]));
+            float all = 0;
+            for (float f : w) all += f;
+            for (Map<String, Object> g : groups) {
+                List<Map<String, Object>> rows = (List<Map<String, Object>>) g.get("rows");
+                String sp = g.get("name") == null ? (bn ? "সেলসপারসন নেই" : "No salesperson") : pick(bn, g.get("name"), g.get("nameBn"));
+                PdfPCell h = cell(k, sp + " (" + (bn ? bnDigits(String.valueOf(rows.size())) : rows.size()) + ")", true, L, all, 0, 0, 0.8f, 0);
+                h.setColspan(8); h.setPaddingTop(8);
+                t.addCell(h);
+                for (Map<String, Object> r : rows) {
+                    t.addCell(cell(k, String.valueOf(r.get("code")), false, L, w[0], 0, 0, 0, 0.4f));
+                    t.addCell(cell(k, pick(bn, r.get("name"), r.get("nameBn")), false, L, w[1], 0, 0, 0, 0.4f));
+                    t.addCell(cell(k, r.get("under") == null ? "" : pick(bn, r.get("under"), r.get("underBn")), false, L, w[2], 0, 0, 0, 0.4f));
+                    t.addCell(cell(k, r.get("mobile") == null ? "" : r.get("mobile").toString(), false, L, w[3], 0, 0, 0, 0.4f));
+                    t.addCell(cell(k, drCr(r.get("opening")), false, R, w[4], 0, 0, 0, 0.4f));
+                    t.addCell(cell(k, money(r.get("debit")), false, R, w[5], 0, 0, 0, 0.4f));
+                    t.addCell(cell(k, money(r.get("credit")), false, R, w[6], 0, 0, 0, 0.4f));
+                    t.addCell(cell(k, drCr(r.get("closing")), true, R, w[7], 0, 0, 0, 0.4f));
+                }
+                partyTotal(t, k, w, (bn ? "উপমোট: " : "Subtotal: ") + sp, g, 0.8f, 0.8f);
+            }
+            if (!one) partyTotal(t, k, w, bn ? "সর্বমোট" : "Grand total", (Map<String, Object>) rep.get("totals"), 0.8f, 2f);
+            x.doc.add(t);
+            return x.close();
+        } catch (Exception e) {
+            throw new ApiException("Could not create the PDF: " + e.getMessage());
+        }
+    }
+
+    private static void partyTotal(PdfPTable t, PdfKit k, float[] w, String label, Map<String, Object> m, float top, float bottom) {
+        PdfPCell lab = cell(k, label, true, Element.ALIGN_LEFT, w[0] + w[1] + w[2] + w[3], 0, top, bottom, 0);
+        lab.setColspan(4);
+        t.addCell(lab);
+        t.addCell(cell(k, drCr(m.get("opening")), true, Element.ALIGN_RIGHT, w[4], 0, top, bottom, 0));
+        t.addCell(cell(k, money(m.get("debit")), true, Element.ALIGN_RIGHT, w[5], 0, top, bottom, 0));
+        t.addCell(cell(k, money(m.get("credit")), true, Element.ALIGN_RIGHT, w[6], 0, top, bottom, 0));
+        t.addCell(cell(k, drCr(m.get("closing")), true, Element.ALIGN_RIGHT, w[7], 0, top, bottom, 0));
+    }
+
     // ------------------------------------------------------------------ daily due and collection
     private static final Color YELLOW = new Color(255, 255, 0);
     private static final String[] DUE_COLS = {"opening", "newDue", "collection", "moreDue", "moreCollection", "closing", "sales"};

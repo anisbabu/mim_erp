@@ -79,7 +79,7 @@ export default function SalesRegisterPage() {
       </Toolbar>
       <TopMessage err={err} />
 
-      {rep && <div className="flex flex-wrap gap-2 mb-3">
+      {rep && <div className="no-print flex flex-wrap gap-2 mb-3">
         {parts.map((p) => <span key={p.key} className="chip" style={BAND[p.key]}>{t(p.label)}: <b className="mx-1">{num(p.sum.net)}</b> ({p.sum.count} {t("bills")})</span>)}
         {parts.length > 1 && <span className="chip" style={BAND.total}>{t("All sales")}: <b className="mx-1">{num(grand.net)}</b> ({grand.count} {t("bills")})</span>}
       </div>}
@@ -90,7 +90,7 @@ export default function SalesRegisterPage() {
         <ReportTitle name={t("Sales register")} period={from === to ? fmtDate(from) : `${fmtDate(from)} – ${fmtDate(to)}`} sub={t("Amounts in BDT")} />
         {!rep && !err && <p className="muted">{t("Loading…")}</p>}
         {rep && <div className="table-wrap">
-          <table className="stmt" style={{ minWidth: 900 }}>
+          <table className="stmt stmt-wide" style={{ minWidth: 900 }}>
             <thead><tr>
               <th style={{ width: 95 }}>{t("Date")}</th><th style={{ width: 130, textAlign: "left" }}>{t("Ref. no")}</th>
               <th style={{ textAlign: "left" }}>{t("Particulars")}</th><th className="n" style={{ width: 90 }}>{t("Qty")}</th>
@@ -113,7 +113,7 @@ export default function SalesRegisterPage() {
                     const more = (text: string, n: number) => <tr><td colSpan={2} /><td colSpan={4}>{text}</td><td className="n" style={{ width: 105 }}>{num(n)}</td><td /></tr>;
                     return (
                       <Fragment key={b.id}>
-                        <tr><td>{fmtDate(b.date)}</td><td style={{ fontWeight: 700 }}>{b.refNo}</td>
+                        <tr><td>{fmtDate(b.date)}</td><td style={{ fontWeight: 700, whiteSpace: "nowrap" }}>{b.refNo}</td>
                           <td colSpan={6} style={{ fontWeight: 700 }}>{pick(b.customer, b.customerBn)}
                             {b.mode === "BANK" && <span className="chip ml-2">{t("Bank")}</span>}
                             {b.pending && <span className="chip ml-2 no-print" style={{ background: "var(--st-today-bg)", color: "var(--st-today-fg)" }}>{t("Delivery pending")}</span>}</td></tr>

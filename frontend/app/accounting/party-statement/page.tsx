@@ -27,6 +27,8 @@ export default function PartyStatementPage() {
   const [gl, setGl] = useState<GeneralLedger | null>(null);
   const [items, setItems] = useState<PartyOpenItems | null>(null);
   const [all, setAll] = useState<PartySummary | null>(null);
+  const [bySp, setBySp] = useState(true);      // all customers: grouped under their salesperson
+  const [spId, setSpId] = useState("");        // one salesperson only; "" = all, "none" = customers without one
   const [err, setErr] = useState("");
   const { user } = useAuth();
   const canMatch = user?.role === "ACCOUNTANT" || user?.role === "ADMIN";
@@ -68,6 +70,12 @@ export default function PartyStatementPage() {
     if (!accountId || !from || !to) return;
     endpoints.generalLedger(accountId, from, to).then(setGl).catch((e) => setErr(e.message));
   }, [accountId, from, to]);
+
+  const grouped = type === "CUSTOMER" && bySp;
+  const spName = (g: { name?: string; nameBn?: string }) => (g.name ? dn({ name: g.name, nameBn: g.nameBn }) : t("No salesperson"));
+  const shownGroups = (all?.groups ?? []).filter((g) => !spId || (g.salespersonId || "none") === spId);
+  const spOpts: Option[] = [{ value: "", label: t("All salespersons") },
+    ...(all?.groups ?? []).map((g) => ({ value: g.salespersonId || "none", label: spName(g), sublabel: g.code, keywords: `${g.name ?? ""} ${g.nameBn ?? ""}` }))];
 
   const name = gl ? (lang === "bn" && gl.account.name_bn ? gl.account.name_bn : gl.account.name) : "";
   const sourceLabel = (s?: string) => ({
@@ -113,8 +121,8 @@ export default function PartyStatementPage() {
 
       <Toolbar onPdf={gl && accountId ? () => savePdf(() => endpoints.reportPdfQuery("reports/ledger", `accountId=${accountId}&from=${from}&to=${to}`, lang),
         `statement-${gl.account.code}${lang === "bn" ? "-bn" : ""}.pdf`, setErr)
-        : all ? () => savePdf(() => endpoints.reportPdfQuery("reports/parties", `type=${type}&from=${from}&to=${to}`, lang),
-          `statement-all-${type.toLowerCase()}s${lang === "bn" ? "-bn" : ""}.pdf`, setErr) : undefined}>
+        : all ? () => savePdf(() => endpoints.reportPdfQuery("reports/parties", `type=${type}&from=${from}&to=${to}${grouped ? `&bySalesperson=true${spId ? `&salespersonId=${spId}` : ""}` : ""}`, lang),
+          `statement-all-${type.toLowerCase()}s${grouped ? "-by-salesperson" : ""}${lang === "bn" ? "-bn" : ""}.pdf`, setErr) : undefined}>
         <div className="field"><label>{t("Party type")}</label>
           <div className="flex gap-1">
             <button className={type === "CUSTOMER" ? "btn" : "btn-ghost"} onClick={() => { setType("CUSTOMER"); setPartyId(""); }}>{t("Customer")}</button>
@@ -126,6 +134,14 @@ export default function PartyStatementPage() {
           <DateInput className="inp" value={from} onChange={(e) => setFrom(e.target.value)} /></div>
         <div className="field"><label>{t("To")}</label>
           <DateInput className="inp" value={to} onChange={(e) => setTo(e.target.value)} /></div>
+        {type === "CUSTOMER" && !partyId && <>
+          {bySp && <div className="field" style={{ minWidth: 220 }}><label>{t("Salesperson")}</label>
+            <SearchSelect options={spOpts} value={spId} onChange={setSpId} placeholder={t("All salespersons")} /></div>}
+          <label className="flex items-center gap-2 text-[13px] pb-1.5">
+            <input type="checkbox" checked={bySp} onChange={(e) => { setBySp(e.target.checked); setSpId(""); }} />
+            {t("Group by salesperson")}
+          </label>
+        </>}
       </Toolbar>
       <TopMessage err={err} />
       {!partyId && all && (
@@ -134,6 +150,53 @@ export default function PartyStatementPage() {
             period={`${fmtDate(all.from)} – ${fmtDate(all.to)}`} sub={t("Amounts in BDT")} />
           <p className="muted text-[12px] mb-2 no-print">{t("Click a row to open that party's full statement.")}</p>
           <div className="table-wrap">
+            {grouped ? (
+            <table className="rpt" style={{ minWidth: 1080 }}>
+              <colgroup><col style={{ width: 100 }} /><col /><col style={{ width: 190 }} /><col style={{ width: 120 }} />
+                <col style={{ width: 145 }} /><col style={{ width: 125 }} /><col style={{ width: 125 }} /><col style={{ width: 145 }} /></colgroup>
+              <thead><tr>
+                <th className="l">{t("Code")}</th><th className="l">{t("Customer")}</th>
+                <th className="l">{t("Group")}</th><th className="l">{t("Mobile")}</th>
+                <th className="n">{t("Opening balance")}</th><th className="n">{t("Debit")}</th>
+                <th className="n">{t("Credit")}</th><th className="n">{t("Closing balance")}</th>
+              </tr></thead>
+              {shownGroups.map((g) => (
+                <tbody key={g.salespersonId || "none"}>
+                  <tr style={{ background: "var(--inp-fill)" }}>
+                    <td colSpan={8} className="l font-semibold">{spName(g)} ({g.rows.length})</td></tr>
+                  {g.rows.map((r) => {
+                    const label = dn(r);
+                    const under = r.under ? dn({ name: r.under, nameBn: r.underBn }) : "";
+                    return (
+                      <tr key={r.partyId} style={{ cursor: "pointer" }} onClick={() => setPartyId(r.partyId)}>
+                        <td className="l font-mono text-[12px]">{r.code}</td>
+                        <td className="l" title={label}>
+                          <button type="button" className="text-brand" onClick={() => setPartyId(r.partyId)}>{label}</button></td>
+                        <td className="l" title={under}>{under}</td>
+                        <td className="l">{r.mobile ?? ""}</td>
+                        <td className="n">{fmtDrCr(r.opening)}</td>
+                        <td className="n">{fmtMoney(r.debit)}</td><td className="n">{fmtMoney(r.credit)}</td>
+                        <td className="n">{fmtDrCr(r.closing)}</td>
+                      </tr>
+                    );
+                  })}
+                  <tr className="font-semibold">
+                    <td colSpan={4} className="l">{t("Subtotal")}: {spName(g)}</td>
+                    <td className="n">{fmtDrCr(g.opening)}</td>
+                    <td className="n">{fmtMoney(g.debit)}</td><td className="n">{fmtMoney(g.credit)}</td>
+                    <td className="n">{fmtDrCr(g.closing)}</td>
+                  </tr>
+                </tbody>
+              ))}
+              {shownGroups.length === 0 && <tbody><tr><td colSpan={8} className="l muted">{t("No transactions in this period.")}</td></tr></tbody>}
+              {!spId && <tfoot><tr>
+                <td colSpan={4} className="l">{t("Grand total")} ({all.rows.length})</td>
+                <td className="n">{fmtDrCr(all.totals.opening)}</td>
+                <td className="n">{fmtMoney(all.totals.debit)}</td><td className="n">{fmtMoney(all.totals.credit)}</td>
+                <td className="n">{fmtDrCr(all.totals.closing)}</td>
+              </tr></tfoot>}
+            </table>
+            ) : (
             <table className="rpt" style={{ minWidth: 820 }}>
               <colgroup><col style={{ width: 120 }} /><col /><col style={{ width: 150 }} />
                 <col style={{ width: 130 }} /><col style={{ width: 130 }} /><col style={{ width: 150 }} /></colgroup>
@@ -165,6 +228,7 @@ export default function PartyStatementPage() {
                 <td className="n">{fmtDrCr(all.totals.closing)}</td>
               </tr></tfoot>
             </table>
+            )}
           </div>
         </div>
       )}

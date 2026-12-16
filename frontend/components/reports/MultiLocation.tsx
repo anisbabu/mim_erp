@@ -117,7 +117,7 @@ export default function MultiLocation({ mode }: { mode: MultiLocationMode }) {
       title,
       subtitle: [`${t("As of")} ${digits(fmtDate(asOf))}`, filterText].filter(Boolean).join("  ·  "),
       columns: [{ label: t("Item"), align: "L", weight: 6 },
-        ...report.used.map((w) => ({ label: whName(w), align: "R" as const, weight: 1.6 })),
+        ...report.used.map((w) => ({ label: whName(w), align: "C" as const, weight: 1.6 })),
         { label: t("Total"), align: "R", weight: 1.6 }],
       // indent shows Total -> group -> item
       rows: report.lines.map((l) => ["   ".repeat(l.level) + l.name, ...report.used.map((w) => qtyText(l.qty[w.id] ?? 0)), qtyText(l.total)]),
@@ -206,7 +206,7 @@ export default function MultiLocation({ mode }: { mode: MultiLocationMode }) {
           <table className="tbl">
             <thead><tr>
               <th>{t("Item")}</th>
-              {report.used.map((w) => <th key={w.id} className="text-right" style={{ whiteSpace: "normal", minWidth: 90 }}>{whName(w)}</th>)}
+              {report.used.map((w) => <th key={w.id} className="text-center" style={{ whiteSpace: "normal", minWidth: 90 }}>{whName(w)}</th>)}
               <th className="text-right">{t("Total")}</th>
             </tr></thead>
             <tbody>
@@ -215,7 +215,7 @@ export default function MultiLocation({ mode }: { mode: MultiLocationMode }) {
                   <td style={{ paddingLeft: 12 + l.level * 20 }} className={l.level < 2 ? "font-semibold" : undefined}>{l.name}</td>
                   {report.used.map((w) => {
                     const n = l.qty[w.id] ?? 0;
-                    return <td key={w.id} className={`num ${l.level < 2 ? "font-semibold" : ""}`} style={n < 0 ? { color: "var(--role-danger)" } : undefined}>{qtyText(n)}</td>;
+                    return <td key={w.id} className={`num ${l.level < 2 ? "font-semibold" : ""}`} style={{ textAlign: "center", ...(n < 0 ? { color: "var(--role-danger)" } : {}) }}>{qtyText(n)}</td>;
                   })}
                   <td className="num font-semibold" style={l.total < 0 ? { color: "var(--role-danger)" } : undefined}>{qtyText(l.total)}</td>
                 </tr>

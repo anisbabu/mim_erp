@@ -116,6 +116,14 @@ public class SoStatusService implements BillService.PartyListener, ApplicationRu
     /** Due/paid (from customer_invoice) and open order quantity (from so_line), per customer, rolled
      *  up through the Group/Sister Concern/Site parent chain so a Group's row shows its whole
      *  combined outstanding and a Site's row shows just its own. */
+    /** Customers with at least one cash or bank sale (cancelled orders left out). */
+    public List<UUID> cashCustomerIds() {
+        return jdbc.queryForList("""
+            select distinct customer_id from sales_order
+            where payment_mode in ('CASH', 'BANK') and status <> 'CANCELLED'
+            """, UUID.class);
+    }
+
     public List<GroupNode> groupOutstanding() {
         Map<UUID, BigDecimal[]> invoiceTotals = new HashMap<>(); // id -> [sales, due]
         for (Map<String, Object> r : jdbc.queryForList("""
