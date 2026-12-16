@@ -10,9 +10,10 @@ public class PurchaseController {
 
     private final PurchaseService service;
     private final PurchaseReturnService returns;
+    private final DirectPurchaseService direct;
 
-    public PurchaseController(PurchaseService service, PurchaseReturnService returns) {
-        this.service = service; this.returns = returns;
+    public PurchaseController(PurchaseService service, PurchaseReturnService returns, DirectPurchaseService direct) {
+        this.service = service; this.returns = returns; this.direct = direct;
     }
 
     /** Goods receipts with their supplier bill details (optionally one supplier). */
@@ -48,6 +49,12 @@ public class PurchaseController {
     @PostMapping("/returns")
     public java.util.Map<String, Object> createReturn(@RequestBody PurchaseReturnService.CreateRequest req) {
         return returns.create(req);
+    }
+
+    /** Goods received and paid on the spot: order, receipt, supplier bill and payment in one save. */
+    @PostMapping("/direct")
+    public java.util.Map<String, Object> directPurchase(@RequestBody DirectPurchaseService.Request req) {
+        return direct.create(req);
     }
 
     @PostMapping("/orders")

@@ -33,6 +33,7 @@ const groups: Group[] = [
   { label: "Purchase", icon: ShoppingCart, color: "#0f8a7e", items: [
     { href: "/purchase/orders/new", label: "Purchase Order", roles: ["MANAGER", "ADMIN"], icon: ShoppingCart },
     { href: "/purchase/orders", label: "Purchase Order List", roles: ["MANAGER", "ADMIN"], icon: ClipboardList },
+    { href: "/purchase/direct", label: "Direct purchase", roles: ["ADMIN"], icon: HandCoins },   // also pays the supplier
     { href: "/purchase/receive", label: "Receive goods", roles: ["MANAGER", "ADMIN"], icon: PackageCheck },
     { href: "/purchase/returns", label: "Purchase returns", roles: ["MANAGER", "ADMIN"], icon: Undo2 },
   ]},

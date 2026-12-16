@@ -187,6 +187,10 @@ export type PoDetails = {
   progress?: PoProgress;
   receipts?: PoReceiptBill[];
 };
+/** Document numbers of one saved direct purchase. */
+export type DirectPurchaseResult = {
+  poId: string; poNo: string; grnNo: string; billNo: string; paymentId: string; voucherNo: string; total: number;
+};
 /** Receipt / bill / payment progress of a PO. A PO is CLOSED once received, billed and paid. */
 export type PoProgress = {
   poId: string; status: string;
@@ -485,6 +489,8 @@ export const endpoints = {
 
   // purchase
   createPo:    (b: unknown) => api.post<PurchaseOrder>("/api/purchase/orders", b),
+  /** Goods received and paid on the spot: order, receipt, supplier bill and payment in one save. */
+  directPurchase: (b: unknown) => api.post<DirectPurchaseResult>("/api/purchase/direct", b),
   allPos:      () => api.get<PurchaseOrder[]>("/api/purchase/orders"),
   openPos:     () => api.get<PurchaseOrder[]>("/api/purchase/orders/open"),
   poProgress:  () => api.get<PoProgress[]>("/api/purchase/orders/progress"),
