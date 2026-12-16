@@ -501,7 +501,7 @@ html.dark .status-info { background: #0c4a6e; color: #bae6fd; }
 @media print {
   aside, header, .no-print { display: none !important; }
   html, body, .bg-body { background: #fff !important; color: #000 !important; }
-  main { max-width: none !important; padding: 0 !important; }
+  main { max-width: none !important; }
   .report-sheet { border: 0; padding: 0; }
   .stmt, .rpt, .stmt td, .rpt td { color: #000 !important; }
   /* eight-column statement: fit the A4 width instead of scrolling off the page */
@@ -512,7 +512,20 @@ html.dark .status-info { background: #0c4a6e; color: #bae6fd; }
   .stmt-wide th, .stmt-wide td { width: auto !important; }
   .stmt-wide th:nth-child(2) { width: 15% !important; }
   .stmt-wide th:nth-child(3) { width: 34% !important; }
-  @page { size: A4; margin: 14mm; }
+  /* no page margin at top/bottom = the browser has no room for its own date / title / web-address lines;
+     the white space comes from main instead, repeated on every page */
+  @page { size: A4; margin: 0 12mm; }
+  main { padding: 14mm 0 !important; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+  /* wide tables: fit the paper instead of being cut off at the right; totals once, at the end */
+  .table-wrap { overflow: visible !important; max-height: none !important; }
+  .rpt, .tbl { min-width: 0 !important; table-layout: auto !important; }
+  .rpt col, .tbl col { width: auto !important; }
+  .rpt th, .rpt td, .tbl th, .tbl td { padding: 3px 4px !important; font-size: 10px !important; white-space: normal; overflow: visible; }
+  .rpt th { letter-spacing: 0; }
+  .rpt .n, .tbl .num, .rpt .font-mono, .tbl .font-mono { white-space: nowrap; }
+  .rpt button, .tbl button { white-space: normal; text-align: left; color: inherit; }
+  .rpt tfoot, .tbl tfoot { display: table-row-group; }
+  .rpt tr, .tbl tr { break-inside: avoid; }
 }
 
 /* ── Top navbar + app switcher ──────────────────────────────────────────── */
