@@ -158,7 +158,7 @@ export default function ReceivePage() {
                 <ReceiveIcon size={16} className="inline-block" />
               </th>
               <th style={{ maxWidth: 180 }}>{t("Product")}</th>
-              <th>{t("Receiving")} ↔</th>
+              <th className="over-inp">{t("Receiving")} ↔</th>
               <th className="text-center">{t("Ordered")}</th>
               <th className="text-center">{t("Balance")}</th>
               <th className="text-center">{t("Qty")}</th>

@@ -138,7 +138,7 @@ export default function PurchaseReturnsPage() {
                     <th style={{ textAlign: "right" }}>{t("In stock")}</th>
                     <th style={{ textAlign: "right" }}>{t("Available")}</th>
                     <th style={{ textAlign: "right" }}>{t("Billed price")}</th>
-                    <th style={{ textAlign: "right", width: 120 }}>{t("Return qty")}</th>
+                    <th className="num over-inp" style={{ width: 120 }}>{t("Return qty")}</th>
                     <th style={{ textAlign: "right" }}>{t("Amount")}</th>
                   </tr></thead>
                   <tbody>

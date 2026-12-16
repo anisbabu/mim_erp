@@ -523,12 +523,12 @@ export default function NewSalePage() {
           <table className="tbl w-full">
             <thead>
               <tr>
-                <th>{t("Product")}</th>
-                <th className="text-right" style={{ width: 90 }}>{t("Qty")}</th>
-                <th className="text-right" style={{ width: 110 }}>{t("Unit price")}</th>
-                {mode === "discount" && <th className="text-right" style={{ width: 110 }}>{t("Discount")} %</th>}
+                <th className="over-inp">{t("Product")}</th>
+                <th className="text-right over-inp" style={{ width: 90 }}>{t("Qty")}</th>
+                <th className="text-right over-inp" style={{ width: 110 }}>{t("Unit price")}</th>
+                {mode === "discount" && <th className="text-right over-inp" style={{ width: 110 }}>{t("Discount")} %</th>}
                 {mode === "discount" && <th className="text-right" style={{ width: 120 }}>{t("New Price")}</th>}
-                <th className="text-right" style={{ width: 120 }}>{t("Gross total")}</th>
+                <th className="text-right over-inp" style={{ width: 120 }}>{t("Gross total")}</th>
                 <th style={{ width: 110 }}></th>
               </tr>
             </thead>

@@ -221,10 +221,10 @@ export default function JournalForm({ onPosted }: { onPosted: () => void }) {
       <div className="table-wrap">
         <table className="tbl" style={{ minWidth: 640 }}>
           <thead><tr>
-            <th style={{ width: 36 }}>#</th>
-            <th style={{ textAlign: "left" }}>{t("Ledger")} <span className="req">*</span></th>
-            <th style={{ width: 150, textAlign: "right" }}>{t("Debit")}</th>
-            <th style={{ width: 150, textAlign: "right" }}>{t("Credit")}</th>
+            <th className="text-center" style={{ width: 36 }}>#</th>
+            <th className="over-inp">{t("Ledger")} <span className="req">*</span></th>
+            <th className="num over-inp" style={{ width: 150 }}>{t("Debit")}</th>
+            <th className="num over-inp" style={{ width: 150 }}>{t("Credit")}</th>
             <th style={{ width: 44 }} />
           </tr></thead>
           <tbody>
@@ -260,8 +260,8 @@ export default function JournalForm({ onPosted }: { onPosted: () => void }) {
           <tfoot><tr>
             <td />
             <td className="text-right font-medium">{t("Total")}</td>
-            <td className="num font-medium">{fmtMoney(totalDr, "0.00")}</td>
-            <td className="num font-medium">{fmtMoney(totalCr, "0.00")}</td>
+            <td className="num font-medium over-inp">{fmtMoney(totalDr, "0.00")}</td>
+            <td className="num font-medium over-inp">{fmtMoney(totalCr, "0.00")}</td>
             <td />
           </tr></tfoot>
         </table>

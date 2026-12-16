@@ -143,11 +143,11 @@ export default function NewPoPage() {
       <div className="card table-wrap mb-4">
         <table className="tbl">
           <thead><tr>
-            <th style={{ minWidth: 220 }}>{t("Product")}</th>
-            <th>{t("Free")}</th>
-            <th>{t("Qty")}</th>
-            <th>{t("Unit price")}</th>
-            <th>{t("Line total")}</th>
+            <th className="over-inp" style={{ minWidth: 220 }}>{t("Product")}</th>
+            <th className="text-center">{t("Free")}</th>
+            <th className="num over-inp">{t("Qty")}</th>
+            <th className="num over-inp">{t("Unit price")}</th>
+            <th className="num">{t("Line total")}</th>
             <th></th>
           </tr></thead>
           <tbody>
@@ -209,7 +209,7 @@ export default function NewPoPage() {
           <tfoot>
             <tr>
               <td colSpan={2} className="text-right font-medium">{t("Total")}</td>
-              <td className="num font-medium">{totalQty}</td>
+              <td className="num font-medium over-inp">{totalQty}</td>
               <td></td>
               <td className="num font-medium">{totalValue.toFixed(2)}</td>
               <td></td>

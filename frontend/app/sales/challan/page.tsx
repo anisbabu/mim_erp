@@ -257,7 +257,7 @@ export default function ChallanPage() {
         {!activeShopId && (
           <div className={`field ${check.bad("shop")}`}>
             <label>{t("Shop")} <span className="req">*</span></label>
-            <select autoFocus className="inp inp-shop mt-1" value={localShopId} onChange={(e) => setLocalShopId(e.target.value)}>
+            <select autoFocus className="inp inp-shop" value={localShopId} onChange={(e) => setLocalShopId(e.target.value)}>
               <option value="">{t("Select shop…")}</option>
               {shops.map((s) => <option key={s.id} value={s.id}>{dn(s)}</option>)}
             </select>
@@ -285,11 +285,11 @@ export default function ChallanPage() {
           <table className="tbl w-full">
             <thead>
               <tr>
-                <th>{t("Product")}</th>
-                <th style={{ width: 150 }}>{t("Warehouse")}</th>
-                <th className="text-right" style={{ width: 100 }}>{t("Qty")}</th>
-                <th className="text-right" style={{ width: 130 }}>{t("Unit price")}</th>
-                {mode === "discount" && <th className="text-right" style={{ width: 110 }}>{t("Discount")} %</th>}
+                <th className="over-inp">{t("Product")}</th>
+                <th className="over-inp" style={{ width: 150 }}>{t("Warehouse")}</th>
+                <th className="text-right over-inp" style={{ width: 100 }}>{t("Qty")}</th>
+                <th className="text-right over-inp" style={{ width: 130 }}>{t("Unit price")}</th>
+                {mode === "discount" && <th className="text-right over-inp" style={{ width: 110 }}>{t("Discount")} %</th>}
                 {mode === "discount" && <th className="text-right" style={{ width: 120 }}>{t("New Price")}</th>}
                 <th className="text-right" style={{ width: 130 }}>{t("Gross total")}</th>
                 <th style={{ width: 40 }}></th>

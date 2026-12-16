@@ -294,7 +294,7 @@ export default function ProductsPage() {
       </div>
 
       <div className="card table-wrap">
-        <table className="tbl">
+        <table className="tbl tbl-tight">
           <thead><tr>
             <th>{t("Name")}</th><th>{t("Supplier")}</th><th>{t("Full Name")}</th><th>{t("Type")}</th>
             <th>{t("Category")}</th><th>{t("Product Group")}</th><th>{t("Color")}</th><th>{t("Side")}</th>

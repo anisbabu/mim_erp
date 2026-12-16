@@ -43,12 +43,12 @@ export default function TrialBalance() {
           <>
             <ReportTitle name={t("Trial balance")} period={`${t("For the year ended")} ${fmtDate(tb.to)}`} sub={t("Amounts in BDT")} />
             <div className="table-wrap">
-              <table className="rpt" style={{ minWidth: 860 }}>
+              <table className="rpt rpt-tight" style={{ minWidth: 1050 }}>
                 <colgroup>
-                  <col style={{ width: 86 }} /><col />
-                  <col style={{ width: 108 }} /><col style={{ width: 108 }} />
-                  <col style={{ width: 108 }} /><col style={{ width: 108 }} />
-                  <col style={{ width: 108 }} /><col style={{ width: 108 }} />
+                  <col style={{ width: 72 }} /><col />
+                  <col style={{ width: 130 }} /><col style={{ width: 130 }} />
+                  <col style={{ width: 130 }} /><col style={{ width: 130 }} />
+                  <col style={{ width: 130 }} /><col style={{ width: 130 }} />
                 </colgroup>
                 <thead>
                   <tr>

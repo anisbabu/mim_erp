@@ -439,13 +439,14 @@ export default function ChartOfAccountsPage() {
             <col style={{ width: 150 }} /><col /><col style={{ width: 170 }} />
             <col style={{ width: 150 }} /><col style={{ width: 150 }} /><col style={{ width: 190 }} /><col style={{ width: 200 }} />
           </colgroup>
+          {/* 36px = cell padding + the Dr/Cr slot, so the header ends over the digits */}
           <thead><tr>
-            <th style={{ textAlign: "center" }}>{t("Code")}</th>
-            <th style={{ textAlign: "center" }}>{t("Group / Ledger")}</th>
-            <th style={{ textAlign: "center" }}>{t("Opening")}</th>
-            <th style={{ textAlign: "center" }}>{t("Debit")}</th>
-            <th style={{ textAlign: "center" }}>{t("Credit")}</th>
-            <th style={{ textAlign: "center" }}>{t("Closing balance")}</th>
+            <th style={{ textAlign: "left" }}>{t("Code")}</th>
+            <th style={{ textAlign: "left", paddingLeft: 6 }}>{t("Group / Ledger")}</th>
+            <th style={{ textAlign: "right", paddingRight: 36 }}>{t("Opening")}</th>
+            <th style={{ textAlign: "right", paddingRight: 36 }}>{t("Debit")}</th>
+            <th style={{ textAlign: "right", paddingRight: 36 }}>{t("Credit")}</th>
+            <th style={{ textAlign: "right", paddingRight: 36 }}>{t("Closing balance")}</th>
             <th></th>
           </tr></thead>
           <tbody>

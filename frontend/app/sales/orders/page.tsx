@@ -157,25 +157,25 @@ export default function SalesOrdersPage() {
               return (
                   <Fragment key={o.id}>
                     <tr className="border-t border-line">
-                      <td className="font-mono text-[13px] text-center whitespace-nowrap">{o.soNo}</td>
-                      <td className="text-center">
+                      <td className="font-mono text-[13px] whitespace-nowrap">{o.soNo}</td>
+                      <td>
                         <div>{cust ? dn(cust) : "—"}</div>
                         {cust?.mobile && <div className="text-[12px] muted">{cust.mobile}</div>}
                       </td>
-                      <td className="text-xs text-center">{t(o.workflow)}</td>
-                      <td className="text-center whitespace-nowrap">{fmtDate(o.orderDate)}</td>
-                      <td className="text-center"><span className={statusChip(o.status)}>{t(o.status)}</span></td>
-                      <td className="text-center whitespace-nowrap">
+                      <td className="text-xs">{t(o.workflow)}</td>
+                      <td className="whitespace-nowrap">{fmtDate(o.orderDate)}</td>
+                      <td><span className={statusChip(o.status)}>{t(o.status)}</span></td>
+                      <td className="whitespace-nowrap">
                         {pr ? <StatusChip kind="delivery" value={pr.deliveryStatus} /> : "—"}
                       </td>
-                      <td className="text-center whitespace-nowrap">
+                      <td className="whitespace-nowrap">
                         {pr ? <>
                           <StatusChip kind="pay" value={pr.payStatus} />
                           {pr.remaining > 0 && <div className="text-[11px] muted tabular-nums mt-0.5">{t("Remaining")} {fmtMoney(pr.remaining)}</div>}
                         </> : "—"}
                       </td>
                       <td>
-                        <div className="flex flex-col items-center gap-1">
+                        <div className="flex flex-col items-start gap-1">
                           <DocGroup label={t("Token")} busy={busy === wtKey} offTitle={notYetFulfilled ? offTitle : undefined}
                                     titles={[t("Print dispatch token"), t("Download dispatch token"), t("Share dispatch token")]}
                                     onOpen={() => openDoc(() => endpoints.warehouseTokenBlob(o.id, lang, lastTake[o.id]), wtKey)}
@@ -194,7 +194,7 @@ export default function SalesOrdersPage() {
                         </div>
                       </td>
                       <td>
-                        <div className="flex items-center justify-center gap-2 whitespace-nowrap">
+                        <div className="flex items-center gap-2 whitespace-nowrap">
                           {canFulfill && (
                             <button className="btn btn-sm" title={t("Deliver the Take now quantities")} onClick={() => setFulfillSoId(o.id)}>
                               {t("Fulfill")}
@@ -252,7 +252,7 @@ function DocGroup({ label, busy, offTitle, titles, onOpen, onDownload, onShare }
   const sep = { borderLeft: "1px solid var(--input-border)" };
   return (
     <div className="flex items-center gap-2" title={offTitle}>
-      <span className="text-[10px] uppercase tracking-wide muted leading-none whitespace-nowrap w-14 text-right">{label}</span>
+      <span className="text-[10px] uppercase tracking-wide muted leading-none whitespace-nowrap w-14">{label}</span>
       <div className="inline-flex overflow-hidden rounded" style={{ border: "1px solid var(--input-border)", background: "var(--surface)" }}>
         <button className={cell} style={{ color: "var(--role-print)" }} disabled={off} title={offTitle ?? titles[0]} onClick={onOpen}>
           {busy ? <Loader2 size={14} className="animate-spin" /> : <Printer size={14} />}

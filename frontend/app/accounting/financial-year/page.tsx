@@ -148,8 +148,8 @@ export default function FinancialYearPage() {
         <table className="tbl">
           <thead><tr>
             <th>{t("Code")}</th><th>{t("Ledger")}</th>
-            <th className="text-right" style={{ width: 140 }}>{t("Debit")}</th>
-            <th className="text-right" style={{ width: 140 }}>{t("Credit")}</th><th></th>
+            <th className="text-right over-inp" style={{ width: 140 }}>{t("Debit")}</th>
+            <th className="text-right over-inp" style={{ width: 140 }}>{t("Credit")}</th><th></th>
           </tr></thead>
           <tbody>
             {filtered.map((l) => (
@@ -169,8 +169,8 @@ export default function FinancialYearPage() {
           <tfoot>
             <tr>
               <td colSpan={2} className="text-right font-medium">{t("Total")}</td>
-              <td className="num font-medium">{totalDr.toFixed(2)}</td>
-              <td className="num font-medium">{totalCr.toFixed(2)}</td>
+              <td className="num font-medium over-inp">{totalDr.toFixed(2)}</td>
+              <td className="num font-medium over-inp">{totalCr.toFixed(2)}</td>
               <td>{Math.abs(totalDr - totalCr) < 0.01
                 ? <span className="chip bg-emerald-50 text-emerald-700">✓</span>
                 : <span className="chip bg-amber-50 text-amberwarn">≠</span>}</td>

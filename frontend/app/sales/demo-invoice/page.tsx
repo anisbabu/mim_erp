@@ -200,11 +200,11 @@ export default function DemoInvoicePage() {
         <table className="tbl" style={{ minWidth: 820 }}>
           <thead><tr>
             <th style={{ textAlign: "left", width: 36 }}>#</th>
-            <th style={{ textAlign: "left" }}>{t("Item")}</th>
-            <th style={{ textAlign: "left", width: 90 }}>{t("Unit")}</th>
-            <th style={{ textAlign: "right", width: 100 }}>{t("Qty")}</th>
-            <th style={{ textAlign: "right", width: 120 }}>{t("Unit price")}</th>
-            <th style={{ textAlign: "right", width: 110 }}>{t("Discount")}</th>
+            <th className="over-inp">{t("Item")}</th>
+            <th className="over-inp" style={{ width: 90 }}>{t("Unit")}</th>
+            <th className="num over-inp" style={{ width: 100 }}>{t("Qty")}</th>
+            <th className="num over-inp" style={{ width: 120 }}>{t("Unit price")}</th>
+            <th className="num over-inp" style={{ width: 110 }}>{t("Discount")}</th>
             <th style={{ textAlign: "right", width: 120 }}>{t("Amount")}</th>
             <th style={{ width: 44 }} />
           </tr></thead>

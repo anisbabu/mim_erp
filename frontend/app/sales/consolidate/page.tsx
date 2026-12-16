@@ -172,7 +172,7 @@ export default function ConsolidatePage() {
                       <th>{t("Product")}</th>
                       <th style={{ width: 130 }}>{t("Warehouse")}</th>
                       <th className="text-right" style={{ width: 70 }}>{t("Qty")}</th>
-                      <th className="text-right" style={{ width: 120 }}>{t("Unit price")}</th>
+                      <th className="text-right over-inp" style={{ width: 120 }}>{t("Unit price")}</th>
                       <th className="text-right" style={{ width: 110 }}>{t("Net")}</th>
                     </tr>
                   </thead>

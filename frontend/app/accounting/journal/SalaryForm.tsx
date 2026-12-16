@@ -142,10 +142,10 @@ export default function SalaryForm({ mode, ledgers, onPosted }: { mode: SalaryMo
       <div className={`table-wrap ${check.bad("amounts")}`} style={{ maxHeight: "60vh", overflowY: "auto" }}>
         <table className="tbl" style={{ minWidth: 680 }} ref={table}>
           <thead><tr>
-            <th style={{ ...stick, width: 40 }}>#</th>
+            <th className="text-center" style={{ ...stick, width: 40 }}>#</th>
             <th style={{ ...stick, textAlign: "left" }}>{t("Employee")}</th>
             <th style={{ ...stick, width: 170, textAlign: "right" }}>{t("Balance now")}</th>
-            <th style={{ ...stick, width: 160, textAlign: "right" }}>{due ? t("Salary") : t("Paid now")}</th>
+            <th className="num over-inp" style={{ ...stick, width: 160 }}>{due ? t("Salary") : t("Paid now")}</th>
             <th style={{ ...stick, width: 190, textAlign: "right" }}>{t("Balance after")}</th>
           </tr></thead>
           <tbody>
