@@ -162,6 +162,9 @@ html.dark {
     border-radius: 3px 3px 0 0;
   }
   .inp:hover:not(:disabled):not([readonly]) { border-bottom-color: var(--text); }
+  /* names saved in capitals (the API does it on save): shown that way while typing */
+  .inp-upper { text-transform: uppercase; }
+  .inp-upper::placeholder { text-transform: none; }
   .inp::placeholder { color: var(--placeholder); font-size: 12px; font-weight: 400; }
   .inp:focus {
     outline: none;

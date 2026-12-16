@@ -211,7 +211,7 @@ export default function ProductsPage() {
               </div>
           ))}
           <div className="field"><label>{t("Name")} <R /></label>
-            <input className="inp" value={f.name ?? ""} onChange={(e) => handleName(e.target.value)}
+            <input className="inp inp-upper" value={f.name ?? ""} onChange={(e) => handleName(e.target.value)}
               onBlur={() => { if (f.category && !f.name?.trim()) setF((prev) => ({ ...prev, ...nameFromCategory(prev, prev.category) })); }} /></div>
           <div className="field"><label>{t("Name (Bangla)")} ({t("auto")})</label>
             <input className="inp" value={f.nameBn ?? ""} onChange={(e) => setF({ ...f, nameBn: e.target.value })} /></div>
@@ -252,7 +252,7 @@ export default function ProductsPage() {
               onChange={(e) => setF({ ...f, priceUpper: e.target.value ? Number(e.target.value) : undefined })} /></div>
           {!isBoard && (
             <div className="field"><label htmlFor="product-manufacturer">{t("Manufacturer")}</label>
-              <input id="product-manufacturer" className="inp" list="manufacturers" maxLength={100} autoComplete="off" value={f.manufacturer ?? ""}
+              <input id="product-manufacturer" className="inp inp-upper" list="manufacturers" maxLength={100} autoComplete="off" value={f.manufacturer ?? ""}
                 onChange={(e) => setF((prev) => ({ ...prev, manufacturer: e.target.value || undefined }))} />
               <datalist id="manufacturers">{manufacturers.map((m) => <option key={m} value={m} />)}</datalist></div>
           )}
@@ -272,7 +272,7 @@ export default function ProductsPage() {
             <input className="inp font-mono" value={f.sku ?? ""}
               onChange={(e) => { setManualSku(true); setF((prev) => ({ ...prev, sku: e.target.value })); }} /></div>
           <div className={`field ${isBoard ? (sideApplicable ? "lg:col-span-2" : "sm:col-span-2 lg:col-span-3") : ""}`}><label>{t("Full Name")} ({t("auto")})</label>
-            <input className="inp" value={f.fullName ?? ""}
+            <input className="inp inp-upper" value={f.fullName ?? ""}
               onChange={(e) => setF((prev) => ({ ...prev, fullName: e.target.value || undefined }))} /></div>
         </div>
 

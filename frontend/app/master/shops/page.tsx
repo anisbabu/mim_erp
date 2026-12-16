@@ -54,7 +54,7 @@ export default function ShopsPage() {
           <div className="field"><label>{t("Code")}</label>
             <input autoFocus className="inp" value={f.code ?? ""} onChange={(e) => setF({ ...f, code: e.target.value })} /></div>
           <div className="field"><label>{t("Name")}</label>
-            <input className="inp" value={f.name ?? ""} onChange={(e) => setF((prev) => ({ ...prev, name: e.target.value, nameBn: followBanglaName(prev, e.target.value) }))} /></div>
+            <input className="inp inp-upper" value={f.name ?? ""} onChange={(e) => setF((prev) => ({ ...prev, name: e.target.value, nameBn: followBanglaName(prev, e.target.value) }))} /></div>
           <div className="field"><label>{t("Name (Bangla)")} ({t("auto")})</label>
             <input className="inp" value={f.nameBn ?? ""} onChange={(e) => setF({ ...f, nameBn: e.target.value })} /></div>
           <div className="field"><label>{t("Primary line")}</label>

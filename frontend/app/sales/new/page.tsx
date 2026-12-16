@@ -145,7 +145,7 @@ export default function NewSalePage() {
       const buyers = salesCustomers(customers);
       const cust = (r.customerId && buyers.find((c) => c.id === r.customerId))
         || buyers.find((c) => c.mobile && r.customerMobile && c.mobile === r.customerMobile)
-        || buyers.find((c) => c.name === r.customerName);
+        || buyers.find((c) => c.name.toUpperCase() === (r.customerName ?? "").trim().toUpperCase());
       if (cust) { setCustomerId(cust.id); setPinned(cust.id); }
       // the slip carries the (possibly corrected) name/mobile/address: use them as delivery details
       setDeliveryAddress(r.customerAddress || (cust ? (cust.deliveryAddress || cust.address || "") : ""));
@@ -156,7 +156,7 @@ export default function NewSalePage() {
       const next: MasterLine[] = [];
       let anyLineDiscount = false;
       for (const l of r.lines) {
-        const p = (l.productId && products.find((x) => x.id === l.productId)) || products.find((x) => x.name === l.name || x.fullName === l.name || x.nameBn === l.name);
+        const p = (l.productId && products.find((x) => x.id === l.productId)) || products.find((x) => [x.name, x.fullName, x.nameBn].some((n) => n && n.toUpperCase() === l.name.trim().toUpperCase()));
         if (!p) { skipped.push(l.name); continue; }
         const lineGross = Number(l.qty) * Number(l.unitPrice) || 0;
         const lineDisc = Number(l.discount) || 0;

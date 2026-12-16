@@ -72,7 +72,7 @@ export default function QuickCustomer({ open, onClose, existing, onCreated }: {
       </>}>
       <div>
         <div className="field"><label>{t("Name")} <span className="req">*</span></label>
-          <input className="inp" autoFocus value={f.name} onChange={(e) => set({ name: e.target.value, nameBn: followBanglaName(f, e.target.value) ?? "" })} /></div>
+          <input className="inp inp-upper" autoFocus value={f.name} onChange={(e) => set({ name: e.target.value, nameBn: followBanglaName(f, e.target.value) ?? "" })} /></div>
         <div className="field mt-3"><label>{t("Name (Bangla)")} ({t("auto")})</label>
           <input className="inp" value={f.nameBn} onChange={(e) => set({ nameBn: e.target.value })} /></div>
         <div className="field mt-3"><label>{t("Mobile")} <span className="req">*</span></label>

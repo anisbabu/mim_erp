@@ -124,7 +124,7 @@ export default function SuppliersPage() {
           <div className="field"><label>{t("Code")}</label>
             <input className="inp" placeholder={editId ? "" : t("Auto if blank")} value={f.code ?? ""} onChange={(e) => setF({ ...f, code: e.target.value })} /></div>
           <div className="field"><label>{t("Name")}</label>
-            <input className="inp" value={f.name ?? ""} onChange={(e) => setF((prev) => ({ ...prev, name: e.target.value, nameBn: followBanglaName(prev, e.target.value) }))} /></div>
+            <input className="inp inp-upper" value={f.name ?? ""} onChange={(e) => setF((prev) => ({ ...prev, name: e.target.value, nameBn: followBanglaName(prev, e.target.value) }))} /></div>
           <div className="field"><label>{t("Name (Bangla)")} ({t("auto")})</label>
             <input className="inp" value={f.nameBn ?? ""} onChange={(e) => setF({ ...f, nameBn: e.target.value })} /></div>
           <div className="field"><label>{t("Mobile 1")}</label>
@@ -177,7 +177,7 @@ export default function SuppliersPage() {
           <div className="field"><label>{t("Code")}</label>
             <input className="inp" value={gf.code} onChange={(e) => setGf({ ...gf, code: e.target.value })} /></div>
           <div className="field"><label>{t("Name")}</label>
-            <input className="inp" value={gf.name} onChange={(e) => setGf({ ...gf, name: e.target.value, nameBn: followBanglaName(gf, e.target.value) ?? "" })} /></div>
+            <input className="inp inp-upper" value={gf.name} onChange={(e) => setGf({ ...gf, name: e.target.value, nameBn: followBanglaName(gf, e.target.value) ?? "" })} /></div>
           <div className="field"><label>{t("Name (Bangla)")} ({t("auto")})</label>
             <input className="inp" value={gf.nameBn} onChange={(e) => setGf({ ...gf, nameBn: e.target.value })} /></div>
         </div>

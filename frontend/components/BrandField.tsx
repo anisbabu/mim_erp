@@ -37,7 +37,7 @@ export default function BrandField({ brands, value, onChange, onCreated }: {
       {adding && (
         <>
           <div className="flex items-center gap-2 mt-2">
-            <input className="inp flex-1" autoFocus placeholder={t("Brand name")} aria-label={t("Brand name")} maxLength={100} value={name}
+            <input className="inp inp-upper flex-1" autoFocus placeholder={t("Brand name")} aria-label={t("Brand name")} maxLength={100} value={name}
                    onChange={(e) => setName(e.target.value)}
                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); add(); } else if (e.key === "Escape") { e.stopPropagation(); close(); } }} />
             <button type="button" className="btn btn-sm" disabled={busy} onClick={add}>{t("Add")}</button>

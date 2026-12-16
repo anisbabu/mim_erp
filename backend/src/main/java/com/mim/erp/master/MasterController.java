@@ -64,6 +64,7 @@ public class MasterController {
     @PostMapping("/products")
     public Product saveProduct(@RequestBody Product p) {
         checkBand(p.getPriceLower(), p.getPriceUpper());
+        p.setName(upper(p.getName())); p.setFullName(upper(p.getFullName())); p.setManufacturer(upper(p.getManufacturer()));
         Product saved = products.save(p);
         auditBand(saved.getId(), null, null, saved.getPriceLower(), saved.getPriceUpper());
         return saved;
@@ -99,6 +100,7 @@ public class MasterController {
     public Customer saveCustomer(@RequestBody Customer c, @RequestParam(defaultValue = "false") boolean groupOnly) {
         c.setId(null);   // create only: sales staff may call this, and must not be able to overwrite a customer
         if (CustomerPapers.blank(c.getName())) throw new ApiException("Name is required");
+        c.setName(upper(c.getName()));
         // a group is only a heading over its customers: no mobile, no papers
         if (!groupOnly) {
             if (CustomerPapers.blank(c.getMobile())) throw new ApiException("Mobile is required");
@@ -140,7 +142,7 @@ public class MasterController {
     @CacheEvict(cacheNames = MasterCache.NAME, allEntries = true)
     @PostMapping("/warehouses") public Warehouse saveWarehouse(@RequestBody Warehouse w) { w.setName(upper(w.getName())); return warehouses.save(w); }
     @CacheEvict(cacheNames = MasterCache.NAME, allEntries = true)
-    @PostMapping("/shops")      public Shop      saveShop(@RequestBody Shop s)           { checkShopAmounts(s); return shops.save(s); }
+    @PostMapping("/shops")      public Shop      saveShop(@RequestBody Shop s)           { checkShopAmounts(s); s.setName(upper(s.getName())); return shops.save(s); }
 
     /** Add a product group; a name that already exists (any case) returns the existing one. */
     @CacheEvict(cacheNames = MasterCache.NAME, allEntries = true)
@@ -191,7 +193,7 @@ public class MasterController {
         Shop s = shops.findById(id).orElseThrow(() -> new ApiException("Shop not found"));
         checkShopAmounts(in);
         s.setCode(in.getCode());
-        s.setName(in.getName());
+        s.setName(upper(in.getName()));
         s.setNameBn(keepBn(in.getNameBn(), s.getNameBn()));
         s.setPrimaryLine(in.getPrimaryLine());
         s.setAddress(in.getAddress());
@@ -219,7 +221,7 @@ public class MasterController {
         Product p = products.findById(id).orElseThrow(() -> new ApiException("Product not found"));
         checkBand(in.getPriceLower(), in.getPriceUpper());
         BigDecimal oldLower = p.getPriceLower(), oldUpper = p.getPriceUpper();
-        p.setSku(in.getSku()); p.setName(in.getName()); p.setNameBn(keepBn(in.getNameBn(), p.getNameBn())); p.setType(in.getType());
+        p.setSku(in.getSku()); p.setName(upper(in.getName())); p.setNameBn(keepBn(in.getNameBn(), p.getNameBn())); p.setType(in.getType());
         p.setThicknessMm(in.getThicknessMm()); p.setThicknessLabel(in.getThicknessLabel()); p.setUnit(in.getUnit());
         p.setPriceLower(in.getPriceLower()); p.setPriceUpper(in.getPriceUpper());
         if (in.getTaxRate() != null && (in.getTaxRate().signum() < 0 || in.getTaxRate().compareTo(new java.math.BigDecimal("100")) > 0))
@@ -228,10 +230,10 @@ public class MasterController {
         p.setSupplierId(in.getSupplierId()); p.setCategory(in.getCategory()); p.setColor(in.getColor());
         p.setProductGroupId(in.getProductGroupId());
         p.setSupplierTag(in.getSupplierTag());
-        p.setManufacturer(in.getManufacturer());
+        p.setManufacturer(upper(in.getManufacturer()));
         p.setSide(in.getSide());
         p.setEdgingSize(in.getEdgingSize());
-        p.setFullName(in.getFullName());
+        p.setFullName(upper(in.getFullName()));
         p.setComments(in.getComments());
         p.setActive(in.isActive());
         p.setService(in.isService());
@@ -296,7 +298,7 @@ public class MasterController {
     @PutMapping("/customers/{id}")
     public Customer updateCustomer(@PathVariable UUID id, @RequestBody Customer in) {
         Customer c = customers.findById(id).orElseThrow(() -> new ApiException("Customer not found"));
-        c.setCode(in.getCode()); c.setName(in.getName()); c.setNameBn(keepBn(in.getNameBn(), c.getNameBn())); c.setType(in.getType());
+        c.setCode(in.getCode()); c.setName(upper(in.getName())); c.setNameBn(keepBn(in.getNameBn(), c.getNameBn())); c.setType(in.getType());
         c.setMobile(in.getMobile()); c.setAddress(in.getAddress());
         c.setOtherPhones(in.getOtherPhones()); c.setFax(in.getFax()); c.setEmail(in.getEmail()); c.setContactPerson(in.getContactPerson());
         c.setParentId(in.getParentId());

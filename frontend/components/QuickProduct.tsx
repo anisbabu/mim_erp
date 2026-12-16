@@ -121,7 +121,7 @@ export default function QuickProduct({ open, onClose, suppliers, initialSupplier
         )}
 
         <div className="field mt-3"><label>{t("Name")} <span className="req">*</span></label>
-          <input className="inp" autoFocus value={f.name ?? ""} onChange={(e) => setF((prev) => ({ ...prev, name: e.target.value, nameBn: followBanglaName(prev, e.target.value) }))}
+          <input className="inp inp-upper" autoFocus value={f.name ?? ""} onChange={(e) => setF((prev) => ({ ...prev, name: e.target.value, nameBn: followBanglaName(prev, e.target.value) }))}
                   onBlur={() => { if (f.category && !f.name?.trim()) setF((prev) => ({ ...prev, ...nameFromCategory(prev, prev.category) })); }} /></div>
         <div className="field mt-3"><label>{t("Name (Bangla)")} ({t("auto")})</label>
           <input className="inp" value={f.nameBn ?? ""} onChange={(e) => setF({ ...f, nameBn: e.target.value })} /></div>
