@@ -12,7 +12,8 @@ import { endpoints, type DetailStockRow, type StockStatusRow, type StockSummaryR
 
 const PAGE_SIZE = 20;
 type View = "all" | "product" | "warehouse" | "supplier" | "custom" | "summary";
-/** Product details the report can be filtered by and, on the Custom tab, totalled by. */
+type Kind = "BOARD" | "HARDWARE";
+/** Product details (boards only) the report can be filtered by and, on the Custom tab, totalled by. */
 type Attr = "category" | "thickness" | "color";
 const ATTRS: { key: Attr; label: string }[] = [
   { key: "category", label: "Category" }, { key: "thickness", label: "Thickness" }, { key: "color", label: "Color" }];
@@ -63,6 +64,7 @@ export default function StockPage() {
   const [warehouses, setWarehouses] = useState<Record<string, Warehouse>>({});
   const [suppliers, setSuppliers] = useState<Record<string, Supplier>>({});
   const [view, setView]           = useState<View>("all");
+  const [kind, setKind]           = useState<Kind>("BOARD");
   // filters: pick any one or several; they combine (AND)
   const [fProduct, setFProduct]   = useState("");
   const [fSupplier, setFSupplier] = useState("");
@@ -82,7 +84,7 @@ export default function StockPage() {
   }, []);
 
   useEffect(() => { setPage(1); setSearch(""); }, [view]);
-  useEffect(() => { setPage(1); }, [search, fProduct, fSupplier, fWarehouse, fAttr, reportBy]);
+  useEffect(() => { setPage(1); }, [search, fProduct, fSupplier, fWarehouse, fAttr, reportBy, kind]);
 
   useEffect(() => {
     if (view !== "summary") return;
@@ -102,7 +104,8 @@ export default function StockPage() {
 
   const attrText = (a: Attr, v: string) => v === NONE ? t("Not set") : a === "category" ? t(v)
     : lang === "bn" ? banglaName(v) : v;
-  const attrOk = (productId: string, skip?: Attr) => ATTRS.every(({ key }) =>
+  /** Product is of the chosen kind (Board / Hardware) and matches the category, thickness and color picks. */
+  const attrOk = (productId: string, skip?: Attr) => products[productId]?.type === kind && ATTRS.every(({ key }) =>
     key === skip || !fAttr[key] || attrOf(products[productId], key) === fAttr[key]);
 
   // ---- dropdown options: only what is in stock, narrowed by the other filters ----
@@ -120,20 +123,20 @@ export default function StockPage() {
         keywords: p ? productKeywords(p, p.supplierId ? suppliers[p.supplierId] : undefined) : undefined };
     }).sort((a, b) => a.label.localeCompare(b.label))];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [detail, products, suppliers, fSupplier, fWarehouse, fAttr, lang]);
+  }, [detail, products, suppliers, fSupplier, fWarehouse, fAttr, kind, lang]);
   const supplierOpts: Option[] = useMemo(() => {
     const ids = Array.from(new Set(inStock("s").map((r) => r.supplierId).filter((x): x is string => !!x)));
     return [allOpt, ...ids.map((id) => ({ value: id, label: sName(id), sublabel: [suppliers[id]?.code, suppliers[id]?.mobile].filter(Boolean).join(" · "),
       keywords: [suppliers[id]?.name, suppliers[id]?.nameBn, suppliers[id]?.mobile].filter(Boolean).join(" ") }))
       .sort((a, b) => a.label.localeCompare(b.label))];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [detail, suppliers, products, fProduct, fWarehouse, fAttr, lang]);
+  }, [detail, suppliers, products, fProduct, fWarehouse, fAttr, kind, lang]);
   const warehouseOpts: Option[] = useMemo(() => {
-    const ids = Array.from(new Set(inStock("w").map((r) => r.warehouseId)));
+    const ids = Array.from(new Set(inStock("w").map((r) => r.warehouseId).concat(fWarehouse || [])));
     return [allOpt, ...ids.map((id) => ({ value: id, label: wName(id), sublabel: warehouses[id]?.code, keywords: dnBoth(warehouses[id]) }))
       .sort((a, b) => a.label.localeCompare(b.label))];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [detail, warehouses, products, fProduct, fSupplier, fAttr, lang]);
+  }, [detail, warehouses, products, fProduct, fSupplier, fWarehouse, fAttr, kind, lang]);
   const attrOpts = useMemo(() => Object.fromEntries(ATTRS.map(({ key }) => {
     const vals = Array.from(new Set(inStock(key).map((r) => attrOf(products[r.productId], key))));
     const none: Option[] = vals.includes(NONE) ? [{ value: NONE, label: t("Not set") }] : [];
@@ -141,7 +144,7 @@ export default function StockPage() {
       .sort((a, b) => cmp(a.label, b.label)), ...none]];
   })) as Record<Attr, Option[]>,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [detail, products, fProduct, fSupplier, fWarehouse, fAttr, lang]);
+    [detail, products, fProduct, fSupplier, fWarehouse, fAttr, kind, lang]);
 
   // ---- the stock rows that match the filters (supplier + product + warehouse level) ----
   const picked = useMemo(() => detail.filter((r) =>
@@ -150,7 +153,7 @@ export default function StockPage() {
     (!fSupplier || r.supplierId === fSupplier) &&
     (!fWarehouse || r.warehouseId === fWarehouse)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [detail, products, fProduct, fSupplier, fWarehouse, fAttr]);
+    [detail, products, fProduct, fSupplier, fWarehouse, fAttr, kind]);
 
   // committed / on order are company-wide figures: shown only when no supplier/warehouse filter splits the stock
   const companyWide = !fSupplier && !fWarehouse;
@@ -170,7 +173,7 @@ export default function StockPage() {
     return Array.from(m.entries()).map(([productId, v]) => ({
       productId, onHand: v.qty, committed: null, available: null, onOrder: null, value: v.value }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [picked, statusRows, companyWide, fProduct, fAttr, products]);
+  }, [picked, statusRows, companyWide, fProduct, fAttr, kind, products]);
 
   const byWarehouse: WarehouseRow[] = useMemo(() => {
     const m = new Map<string, { qty: number; value: number }>();
@@ -210,7 +213,7 @@ export default function StockPage() {
     (!fProduct || r.productId === fProduct) &&
     (!fSupplier || products[r.productId]?.supplierId === fSupplier)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [summaryRows, fProduct, fSupplier, fAttr, products]);
+    [summaryRows, fProduct, fSupplier, fAttr, kind, products]);
 
   // summary rows grouped by product group (category), in the order they first appear —
   // already sorted by group name from the backend query — with a subtotal per group.
@@ -263,7 +266,14 @@ export default function StockPage() {
   const anyFilter  = anyPick || !!search.trim();
   const totalLabel = anyFilter ? t("Filtered total") : t("Total");
 
+  const kindText = t(kind === "BOARD" ? "Board" : "Hardware");
   const attrLabel = (a: Attr) => ATTRS.find((x) => x.key === a)!.label;
+  /** Board / Hardware: product, supplier and board-only picks no longer apply; the warehouse stays. */
+  const switchKind = (k: Kind) => {
+    if (k === kind) return;
+    setKind(k); setFProduct(""); setFSupplier(""); setFAttr(NO_ATTRS);
+    if (k === "HARDWARE" && view === "custom") setView("all");
+  };
   /** Turn a Custom-tab column on or off; order stays Category, Thickness, Color and at least one stays on. */
   const toggleBy = (a: Attr) => setReportBy((cur) => {
     const next = ATTRS.map((x) => x.key).filter((k) => (k === a ? !cur.includes(k) : cur.includes(k)));
@@ -277,6 +287,7 @@ export default function StockPage() {
       supplier: t("Stock by supplier"), custom: `${t("Stock")}: ${reportBy.map((a) => t(attrLabel(a))).join(" + ")}`, summary: t("Stock summary (category wise)"),
     };
     const parts = [
+      kindText,
       fProduct   && `${t("Product")}: ${pName(fProduct)}`,
       fSupplier  && `${t("Supplier")}: ${sName(fSupplier)}`,
       fWarehouse && `${t("Warehouse")}: ${wName(fWarehouse)}`,
@@ -345,7 +356,7 @@ export default function StockPage() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `stock-${view}-${today()}${lang === "bn" ? "-bn" : ""}.pdf`;
+      a.download = `stock-${kind.toLowerCase()}-${view}-${today()}${lang === "bn" ? "-bn" : ""}.pdf`;
       a.click();
       URL.revokeObjectURL(url);
     } catch (e: any) { setSumErr(e.message); }
@@ -357,7 +368,7 @@ export default function StockPage() {
     { key: "product",   label: t("By Product") },
     { key: "warehouse", label: t("By Warehouse") },
     { key: "supplier",  label: t("By Supplier") },
-    { key: "custom",    label: t("Custom report") },
+    ...(kind === "BOARD" ? [{ key: "custom" as const, label: t("Custom report") }] : []),
     { key: "summary",   label: t("Summary") },
   ];
 
@@ -385,11 +396,16 @@ export default function StockPage() {
 
       {/* filters: any one, or any combination */}
       <div className="card p-3 mb-3">
+        <div className="flex flex-wrap gap-1 mb-3">
+          {(["BOARD", "HARDWARE"] as const).map((k) => (
+            <button key={k} type="button" aria-pressed={kind === k} className={kind === k ? "btn" : "btn-ghost"} onClick={() => switchKind(k)}>
+              {t(k === "BOARD" ? "Board" : "Hardware")}</button>))}
+        </div>
         <div className="form-grid cols-3">
           {filterBox(t("Product"), productOpts, fProduct, setFProduct)}
           {filterBox(t("Supplier"), supplierOpts, fSupplier, setFSupplier)}
           {filterBox(t("Warehouse"), warehouseOpts, fWarehouse, setFWarehouse)}
-          {ATTRS.map(({ key, label }) => (
+          {kind === "BOARD" && ATTRS.map(({ key, label }) => (
             <Fragment key={key}>{filterBox(t(label), attrOpts[key], fAttr[key], (v) => setFAttr((f) => ({ ...f, [key]: v })))}</Fragment>))}
           {view === "summary" && <>
             <div className="field"><label>{t("From")}</label>
