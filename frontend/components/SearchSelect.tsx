@@ -202,8 +202,7 @@ export default function SearchSelect({
 
   // closing hands focus back to the field, so Tab carries on to the next field of the form
   function close() { setOpen(false); setQ(""); btnRef.current?.focus(); }
-  // "mim:edit" tells the top message bar the user changed a field (a pick fires no input event)
-  function pick(v: string) { onChange(v); close(); window.dispatchEvent(new Event("mim:edit")); }
+  function pick(v: string) { onChange(v); close(); }
 
   function enterInList() {
     if (touched.current) {

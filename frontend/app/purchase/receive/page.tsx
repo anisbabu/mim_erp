@@ -10,7 +10,7 @@ import { useI18n } from "@/lib/i18n";
 import { ReceiveIcon } from "@/components/Icons";
 import SearchSelect, { type Option } from "@/components/SearchSelect";
 import { productKeywords } from "@/lib/productSearch";
-import TopMessage from "@/components/TopMessage";
+import TopMessage, { type Msg } from "@/components/TopMessage";
 import { useStepCheck, type Problem } from "@/lib/useStepCheck";
 import { History, ReceiptText } from "lucide-react";
 
@@ -31,7 +31,7 @@ export default function ReceivePage() {
   const [bill, setBill] = useState({ billNo: "", billDate: "", freight: "", freightOnBill: true });
   const [receiptDate, setReceiptDate] = useState(today());   // goods arrived on; an earlier date = late entry
   const [billNow, setBillNow] = useState(true);   // the supplier's bill came with the goods: post it with the receipt
-  const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const [msg, setMsg] = useState<Msg>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -103,16 +103,16 @@ export default function ReceivePage() {
     if (billNow && !bill.billNo.trim()) { setMsg({ kind: "err", text: t("Enter the supplier's bill number, or untick 'bill came with the goods'.") }); return; }
     setBusy(true); setMsg(null);
     try {
-      await endpoints.receive(poId, {
+      const grn = await endpoints.receive(poId, {
         warehouseId, lines, receiptDate: receiptDate || undefined,   // blank = today
         billNo: bill.billNo.trim() || null, billDate: bill.billDate || null,   // due = bill date + supplier credit days
         freight: Number(bill.freight) || 0, freightOnBill: bill.freightOnBill,
         vat: 0,
         createBill: billNow,
       });
-      setMsg({ kind: "ok", text: billNow
+      setMsg({ kind: "ok", text: `${grn.grnNo} · ` + (billNow
         ? t("Goods received. Stock created, PO balance updated and the supplier bill posted.")
-        : t("Goods received. Stock created and PO balance updated. Enter the supplier bill in Accounting when it arrives.") });
+        : t("Goods received. Stock created and PO balance updated. Enter the supplier bill in Accounting when it arrives.")) });
       const v = await endpoints.receiveView(poId); setPo(v); seed(v); setReceiptDate(today());
       endpoints.receipts(poId).then(setHistory);
       endpoints.allPos()

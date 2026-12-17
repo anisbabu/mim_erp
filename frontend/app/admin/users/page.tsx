@@ -137,9 +137,8 @@ export default function UsersPage() {
         active: editActive,
         employeeId: editEmployeeId,
       });
-      setEditMsg({ kind: "ok", text: t("Saved.") });
-      load();
-      setTimeout(() => { setEditUser(null); setEditMsg(null); }, 800);
+      setMsg({ kind: "ok", text: t("Saved.") });   // on the page: the drawer closes
+      load(); setEditUser(null); setEditMsg(null);
     } catch (e: any) { setEditMsg({ kind: "err", text: e.message }); } finally { setEditBusy(false); }
   }
 

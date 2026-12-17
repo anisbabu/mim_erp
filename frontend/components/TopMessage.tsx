@@ -1,17 +1,21 @@
 "use client";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AlertCircle, CheckCircle2, X } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 
-/** step = from useStepCheck: that hook hides it when its own field is filled, so typing elsewhere keeps it. */
+/** step = from useStepCheck (a field is missing). */
 export type Msg = { kind: "ok" | "err"; text: string; step?: boolean } | null | undefined;
+
+/** Sent by useStepCheck when nothing is missing any more on Save: an old "missing field" message has done its job. */
+export const STEP_OK = "mim:step-ok";
 
 /**
  * The message of a form (saved / not saved and why), shown as a coloured bar fixed at the top of the
  * screen, just under the navbar, so it is seen whatever the scroll position.
- * Errors go away when the user changes any field (types, ticks, picks), is closed, or is replaced;
- * a step-check error (msg.step) instead goes when its own field is filled. Success hides after 6 s.
+ * Every message stays until the user closes it (cross or Esc) or a newer one replaces it; there is no timer.
+ * The page clearing its state does not hide a success or "missing field" message; it does clear an error,
+ * because the page does that when it tries again.
  * Pass `msg` ({kind, text}, from state), `err` (error text) or `ok` (success text).
  * A new `msg` object always shows again, even with the same text as before (Save clicked twice).
  * `children` = extra actions (Print, Download…).
@@ -19,47 +23,42 @@ export type Msg = { kind: "ok" | "err"; text: string; step?: boolean } | null | 
 export default function TopMessage({ msg, err, ok: okText, children }:
   { msg?: Msg; err?: string | null; ok?: string | null; children?: ReactNode }) {
   const { t } = useI18n();
-  const m: Msg = msg ?? (err ? { kind: "err", text: err } : okText ? { kind: "ok", text: okText } : null);
-  const [hidden, setHidden] = useState(false);
+  const live: Msg = useMemo(() => msg ?? (err ? { kind: "err", text: err } : okText ? { kind: "ok", text: okText } : null),
+    [msg, err, okText]);
+  const [m, setShown] = useState<Msg>(null);
+  const closed = useRef(new WeakSet<object>());   // closed by the user: never comes back
+  const actions = useRef<ReactNode>(null);
+  if (live && live === m) actions.current = children;   // the buttons stay with their own message
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
 
-  // a new message always shows again
   useEffect(() => {
-    setHidden(false);
-    if (m?.kind !== "ok") return;
-    const id = setTimeout(() => setHidden(true), 6000);
-    return () => clearTimeout(id);
+    if (live) { if (!closed.current.has(live)) { actions.current = children; setShown(live); } }
+    else setShown((old) => (old && (old.kind === "ok" || old.step) ? old : null));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [msg ?? null, err, okText]);
+  }, [live]);
 
-  // the user edits the form -> an error has done its job; Save shows it again if still wrong
   useEffect(() => {
-    if (!m || hidden || m.kind !== "err" || m.step) return;
-    const onEdit = (e: Event) => {
-      const el = e.target as HTMLElement | null;
-      if (el && el.closest && el.closest(".top-msg")) return;
-      setHidden(true);
-    };
-    document.addEventListener("input", onEdit, true);
-    document.addEventListener("change", onEdit, true);
-    window.addEventListener("mim:edit", onEdit);
-    return () => {
-      document.removeEventListener("input", onEdit, true);
-      document.removeEventListener("change", onEdit, true);
-      window.removeEventListener("mim:edit", onEdit);
-    };
-  }, [m, hidden]);
+    const onStepOk = () => setShown((old) => (old?.step ? null : old));
+    window.addEventListener(STEP_OK, onStepOk);
+    return () => window.removeEventListener(STEP_OK, onStepOk);
+  }, []);
 
-  // Esc closes an error
+  const close = () => { if (m) closed.current.add(m); setShown(null); };
+
+  // Esc closes the message first; the drawer or list under it needs another Esc, so typed data is not lost
   useEffect(() => {
-    if (!m || hidden) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setHidden(true); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [m, hidden]);
+    if (!m || !m.text) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      closed.current.add(m); setShown(null);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [m]);
 
-  if (!m || !m.text || hidden || !mounted) return null;
+  if (!m || !m.text || !mounted) return null;
   const ok = m.kind === "ok";
   return createPortal(
     <div className={`top-msg ${ok ? "is-ok" : "is-err"}`} role={ok ? "status" : "alert"} aria-live={ok ? "polite" : "assertive"}>
@@ -67,8 +66,8 @@ export default function TopMessage({ msg, err, ok: okText, children }:
       <span className="flex-1 min-w-0">
         {m.text}
       </span>
-      {children}
-      <button type="button" className="top-msg-close" onClick={() => setHidden(true)} aria-label={t("Close")} title={t("Close")}>
+      {actions.current}
+      <button type="button" className="top-msg-close" onClick={close} aria-label={t("Close")} title={t("Close")}>
         <X size={18} />
       </button>
     </div>,
