@@ -1220,6 +1220,7 @@ export const DICT: Record<string, { en: string; bn: string }> = {
   "Discount": { en: "Discount", bn: "ডিসকাউন্ট" },
   "Transport & Lifting": { en: "Transport & Lifting", bn: "পরিবহন ও উঠানো-নামানো" },
   "Net total": { en: "Net total", bn: "নিট মোট" },
+  "Paid in full: booked when you save": { en: "Paid in full: booked when you save", bn: "পুরো টাকা পরিশোধিত: সেভ করলেই হিসাবে উঠবে" },
   "Credit (party)": { en: "Credit (party)", bn: "বাকি (পার্টি)" },
   "Authoriser": { en: "Authoriser", bn: "অনুমোদনকারী" },
   "(price out of band)": { en: "(price out of band)", bn: "(দাম সীমার বাইরে)" },

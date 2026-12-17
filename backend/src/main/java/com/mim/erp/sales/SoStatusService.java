@@ -92,7 +92,7 @@ public class SoStatusService implements BillService.PartyListener, ApplicationRu
                    c.mobile as customer_mobile
             from customer_invoice ci join customer c on c.id = ci.customer_id
             where (?::uuid is null or ci.customer_id = ?::uuid)
-            order by ci.doc_date desc, ci.doc_no desc
+            order by ci.doc_date desc, (select so.created_at from sales_order so where so.id = ci.so_id) desc nulls last, ci.doc_no desc
         """, customerId, customerId);
         for (Map<String, Object> r : rows) {
             BigDecimal amount = bd(r.get("amount")), open = bd(r.get("open_amount"));

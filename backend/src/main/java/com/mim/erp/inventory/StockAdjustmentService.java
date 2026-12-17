@@ -42,7 +42,7 @@ public class StockAdjustmentService {
             throw new ApiException("Adjustment quantity must be positive");
 
         StockAdjustment adj = new StockAdjustment();
-        adj.setAdjNo(docNo.next("ADJ"));
+        adj.setAdjNo(docNo.nextHash("ADJ", "ADJ"));
         adj.setType(type);
         adj.setProductId(productId);
         adj.setFromWarehouseId(fromWarehouseId);

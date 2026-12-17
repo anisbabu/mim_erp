@@ -59,7 +59,7 @@ public class PurchaseService {
         // honour a manually-entered PO number; otherwise auto-generate one.
         String manual = req.manualPoNo() == null ? "" : req.manualPoNo().trim();
         if (manual.isEmpty()) {
-            po.setPoNo(docNo.next("PO"));
+            po.setPoNo(docNo.nextHash("PI", "PI"));
         } else {
             if (pos.existsByPoNo(manual))
                 throw new ApiException("PO number '" + manual + "' is already in use");
@@ -305,14 +305,14 @@ public class PurchaseService {
     /** POs with something still to receive (an OPEN PO may be fully received but not yet billed or paid). */
     @Transactional(readOnly = true)
     public List<PurchaseOrder> openOrders() {
-        return pos.findByStatusOrderByPoNoDesc("OPEN").stream()
+        return pos.findByStatusOrderByCreatedAtDescPoNoDesc("OPEN").stream()
             .filter(po -> po.getLines().stream().anyMatch(l -> l.getQtyBalance().signum() > 0)).toList();
     }
 
     /** Receipt / bill / payment progress of every PO, for the PO list. */
     public java.util.Collection<java.util.Map<String, Object>> progress() { return poStatus.progress(null).values(); }
     /** Newest POs first for the list view. */
-    public List<PurchaseOrder> allOrders()  { return pos.findAllByOrderByStatusDescPoNoDesc(); }
+    public List<PurchaseOrder> allOrders()  { return pos.findAllByOrderByStatusDescCreatedAtDescPoNoDesc(); }
 
     /** Every product's unit price on its most recent purchase order line (free lines excluded), so a new
      *  PO can default to what was last paid for it. */

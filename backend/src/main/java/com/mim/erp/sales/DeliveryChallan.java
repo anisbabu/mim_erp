@@ -15,7 +15,7 @@ public class DeliveryChallan {
     @Id @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
     private String dcNo;
-    private String tokenNo;             // SC#000001, printed on the token: one per warehouse per pickup
+    private String tokenNo;             // TN#000010 (the first ones SC#000001), printed on the token: one per warehouse per pickup
     @Column(name = "so_id")        private UUID soId;        // nullable in DC_FIRST until consolidated
     @Column(name = "shop_id")      private UUID shopId;
     @Column(name = "customer_id")  private UUID customerId;

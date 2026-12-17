@@ -14,8 +14,8 @@ public interface DeliveryChallanRepository extends JpaRepository<DeliveryChallan
     // soId is null = not on any order yet; a challan of an order-first sale is already invoiced by its order
     List<DeliveryChallan> findByStatusAndSoIdIsNull(String status);
     List<DeliveryChallan> findByCustomerIdAndStatusAndSoIdIsNull(UUID customerId, String status);
-    List<DeliveryChallan> findAllByOrderByChallanDateDescDcNoDesc();
-    List<DeliveryChallan> findBySalespersonIdOrderByChallanDateDescDcNoDesc(UUID salespersonId);
+    List<DeliveryChallan> findAllByOrderByChallanDateDescTokenNoDesc();
+    List<DeliveryChallan> findBySalespersonIdOrderByChallanDateDescTokenNoDesc(UUID salespersonId);
     @Query("SELECT DISTINCT dc FROM DeliveryChallan dc LEFT JOIN FETCH dc.lines WHERE dc.soId = :soId")
     List<DeliveryChallan> findBySoIdWithLines(@Param("soId") UUID soId);
 

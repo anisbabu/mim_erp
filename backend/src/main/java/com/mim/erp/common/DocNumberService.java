@@ -6,7 +6,7 @@ import org.springframework.stereotype.Service;
 import java.time.Year;
 
 /**
- * Generates human-readable document numbers like PO-2026-000123.
+ * Generates human-readable document numbers like SR-2026-000123, GRN-00012 or SI#000025.
  * Backed by a Postgres sequence per prefix, created lazily.
  */
 @Service
@@ -23,6 +23,19 @@ public class DocNumberService {
     /** Short number without the year, like GRN-00012 (digits = 5). The sequence never restarts, so it stays unique over the years. */
     public synchronized String nextShort(String prefix, int digits) {
         return prefix + "-" + ("%0" + digits + "d").formatted(nextValue(prefix));
+    }
+
+    /**
+     * Number like SI#000025. {@code counter} names the sequence, which can differ from the printed prefix: purchase
+     * orders and direct purchases share one (both PI#), and challans (CN#) must not share one with credit notes (CN-).
+     */
+    public synchronized String nextHash(String prefix, String counter) {
+        return "%s#%06d".formatted(prefix, nextValue(counter));
+    }
+
+    /** Gapless number like RV#000004, counted like {@link #nextGapless}. */
+    public String nextGaplessHash(String prefix) {
+        return nextGapless(prefix).replace('-', '#');
     }
 
     /**

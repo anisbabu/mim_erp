@@ -204,7 +204,7 @@ public class CashService {
         boolean in = "IN".equals(direction);
         Payment p = new Payment();
         p.setPaymentNo(docNo.next("PAY"));
-        p.setVoucherNo(in ? nextVoucherNo("RV", date) : docNo.nextGapless("PV"));
+        p.setVoucherNo(docNo.nextGaplessHash(in ? "RV" : "PV"));
         p.setDirection(direction);
         p.setPartyType(in ? "CUSTOMER" : "SUPPLIER");
         p.setPartyId(partyId);
@@ -242,15 +242,6 @@ public class CashService {
         return saved;
     }
 
-    /** Gapless RV / CV number per calendar year of the voucher date (counter locked until commit). */
-    String nextVoucherNo(String prefix, LocalDate date) {
-        Long n = jdbc.queryForObject(
-            "insert into doc_counter (prefix, yr, last_no) values (?, ?, 1) "
-          + "on conflict (prefix, yr) do update set last_no = doc_counter.last_no + 1 returning last_no",
-            Long.class, prefix, date.getYear());
-        return "%s-%d-%06d".formatted(prefix, date.getYear(), n);
-    }
-
     @Transactional
     public PettyCashVoucher pettyCash(UUID shopId, BigDecimal amount,
                                       UUID expenseAccountId, String description) {
@@ -262,7 +253,7 @@ public class CashService {
             throw new ApiException("Petty cash must post to an expense account");
 
         PettyCashVoucher v = new PettyCashVoucher();
-        v.setVoucherNo(docNo.next("PCV"));
+        v.setVoucherNo(docNo.nextHash("PCV", "PCV"));
         v.setShopId(shopId);
         v.setAmount(amount);
         v.setExpenseAccountId(expenseAccountId);

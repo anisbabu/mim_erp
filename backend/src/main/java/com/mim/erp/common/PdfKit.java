@@ -53,6 +53,18 @@ public final class PdfKit {
     /** Inner padding above the bottom margin: 1 mm. */
     public static final float SLIP_PAD_BOTTOM = 0.1f * CM;
 
+    private static final java.util.regex.Pattern OLD_NO =
+        java.util.regex.Pattern.compile("^(SO|DC|SC|RV|PV|CV|PCV)[-#](?:\\d{4}-)?(\\d+)$");
+
+    /** A number given before the # format, as it is printed now: SO-2026-000023 -> SI#000023, DC-000028 -> CN#000028.
+     *  Anything else is returned unchanged; the stored number never changes. */
+    public static String docNo(String no) {
+        var m = OLD_NO.matcher(no == null ? "" : no);
+        if (!m.matches()) return no;
+        String p = switch (m.group(1)) { case "SO" -> "SI"; case "DC" -> "CN"; case "SC" -> "TN"; default -> m.group(1); };
+        return p + "#" + m.group(2);
+    }
+
     /**
      * Blank sales slip (invoice, challan, token) for pre-printed stationery: page 5.5 x 8.5 in,
      * margins top 3.5 cm (letterhead), bottom 2 cm, left and right 0.5 cm, plus padding inside them
@@ -205,7 +217,9 @@ public final class PdfKit {
         Map.entry("Advance Balance", "অগ্রিম জমা"),
         Map.entry("Salesperson", "বিক্রয়কর্মী"),
         Map.entry("This Invoice (On Credit)", "এই ইনভয়েস (বাকিতে)"),
+        Map.entry("This Invoice", "এই ইনভয়েস"),
         Map.entry("Cash Deposit", "জমা নগদ"),
+        Map.entry("Bank Deposit", "জমা ব্যাংক"),
         Map.entry("Balance Due", "মোট বাকি"),
         Map.entry("Transport & lifting", "পরিবহন ও উঠানামা"),
         Map.entry("DELIVERY CHALLAN", "ডেলিভারি চালান"),
@@ -214,6 +228,7 @@ public final class PdfKit {
         Map.entry("CHEQUE RECEIPT", "চেক প্রাপ্তি রসিদ"),
         Map.entry("Invoice No", "ইনভয়েস নং"),
         Map.entry("Order No", "অর্ডার নং"),
+        Map.entry("Sales Invoice", "বিক্রয় ইনভয়েস"),
         Map.entry("Challan No", "চালান নং"),
         Map.entry("Against Ref", "সূত্র"),
         Map.entry("Date", "তারিখ"),

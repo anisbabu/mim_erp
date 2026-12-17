@@ -24,6 +24,8 @@ public class SalesOrder {
     @Column(name = "cash_account") private String cashAccount;   // bank ledger code when paymentMode = BANK; null = default deposit bank
     private String status = "DRAFT";
     private LocalDate orderDate;
+    @Column(name = "created_at", insertable = false, updatable = false)
+    private java.time.OffsetDateTime createdAt;   // newest first within a day; the number's prefix has changed over time
     private String creditOverrideBy;  // audit: who authorised an over-limit credit sale
     private String discountBy;        // audit: who authorised the discount
     private BigDecimal transportAndLifting = BigDecimal.ZERO;

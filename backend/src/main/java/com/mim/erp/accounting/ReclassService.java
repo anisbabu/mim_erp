@@ -43,7 +43,7 @@ public class ReclassService {
                        coalesce((select sum(coalesce(sl.discount_amt, 0)) from so_line sl where sl.so_id = so.id), 0) as discount,
                        coalesce((select sum(round(sl.qty * sl.unit_price, 2) - coalesce(sl.discount_amt, 0)) from so_line sl where sl.so_id = so.id), 0)
                          + coalesce(so.transport_and_lifting, 0) as total
-                from sales_order so where so.status <> 'CANCELLED' order by so.order_date, so.so_no
+                from sales_order so where so.status <> 'CANCELLED' order by so.order_date, so.created_at, so.so_no
             """)) {
             UUID soId = (UUID) so.get("id");
             String sources = "select ?::uuid union select id from delivery_challan where so_id = ?";

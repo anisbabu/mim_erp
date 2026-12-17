@@ -2,6 +2,7 @@ package com.mim.erp.accounting;
 
 import com.mim.erp.accounting.AccountingService.Leg;
 import com.mim.erp.common.ApiException;
+import com.mim.erp.common.DocNumberService;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -18,7 +19,7 @@ import java.util.UUID;
 
 /**
  * Contra voucher: money moved between our own cash and bank ledgers (cash deposited, cash withdrawn,
- * bank to bank). Dr the receiving ledger / Cr the paying ledger, numbered CV-yyyy-nnnnnn.
+ * bank to bank). Dr the receiving ledger / Cr the paying ledger, numbered CV#nnnnnn.
  */
 @Service
 public class ContraService {
@@ -28,10 +29,10 @@ public class ContraService {
 
     private final JdbcTemplate jdbc;
     private final AccountingService accounting;
-    private final CashService cash;
+    private final DocNumberService docNo;
 
-    public ContraService(JdbcTemplate jdbc, AccountingService accounting, CashService cash) {
-        this.jdbc = jdbc; this.accounting = accounting; this.cash = cash;
+    public ContraService(JdbcTemplate jdbc, AccountingService accounting, DocNumberService docNo) {
+        this.jdbc = jdbc; this.accounting = accounting; this.docNo = docNo;
     }
 
     /** Ledgers money can sit in: the cash group, petty cash and every bank ledger. */
@@ -62,7 +63,7 @@ public class ContraService {
         validate(r);
         LocalDate date = r.date() == null ? LocalDate.now() : r.date();
         BigDecimal amount = r.amount().setScale(2, RoundingMode.HALF_UP);
-        String no = cash.nextVoucherNo("CV", date);
+        String no = docNo.nextGaplessHash("CV");
         UUID id = UUID.randomUUID();
         String user = currentUser();
         jdbc.update("""

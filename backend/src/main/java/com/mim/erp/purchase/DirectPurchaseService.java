@@ -14,7 +14,7 @@ import java.util.UUID;
 
 /**
  * Direct purchase: goods in hand without an earlier order, in one save. It runs the normal steps - order
- * (numbered DP-), full receipt, supplier bill - in one transaction, so stock and accounts are the same as a
+ * (numbered PI#, like any purchase order), full receipt, supplier bill - in one transaction, so stock and accounts are the same as a
  * purchase order done step by step, and either all of it is saved or none. The bill stays in accounts
  * payable; it is paid later from Accounting - Payments.
  */
@@ -49,7 +49,7 @@ public class DirectPurchaseService {
         LocalDate date = r.date() == null ? LocalDate.now() : r.date();
 
         PurchaseOrder po = purchase.createPo(new PurchaseDtos.CreatePoRequest(
-            r.supplierId(), null, docNo.next("DP"), r.lines(), date));
+            r.supplierId(), null, docNo.nextHash("PI", "PI"), r.lines(), date));
         GoodsReceipt grn = purchase.receive(po.getId(), new PurchaseDtos.ReceiveRequest(r.warehouseId(),
             po.getLines().stream().map(l -> new PurchaseDtos.ReceiveLine(l.getId(), l.getQtyOrdered(), null, null)).toList(),
             r.billNo(), date, null, null, null, null, null, date, true));

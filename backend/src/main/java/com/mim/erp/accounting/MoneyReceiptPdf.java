@@ -88,10 +88,7 @@ public final class MoneyReceiptPdf {
     /** "RV-2026-000123" -> "RV#000123" for display only; the stored voucher_no is never changed. */
     static String shortNo(String voucherNo) {
         if (voucherNo == null) return "";
-        int first = voucherNo.indexOf('-');
-        int last = voucherNo.lastIndexOf('-');
-        if (first < 0 || last < 0 || first == last) return voucherNo;
-        return voucherNo.substring(0, first) + "#" + voucherNo.substring(last + 1);
+        return com.mim.erp.common.PdfKit.docNo(voucherNo);
     }
 
     static byte[] render(Map<String, Object> v, List<Map<String, Object>> allocs, BigDecimal balance, boolean bn) {

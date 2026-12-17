@@ -5,9 +5,9 @@ import java.util.List;
 import java.util.UUID;
 
 public interface PurchaseOrderRepository extends JpaRepository<PurchaseOrder, UUID> {
-    List<PurchaseOrder> findByStatusOrderByPoNoDesc(String status);
+    List<PurchaseOrder> findByStatusOrderByCreatedAtDescPoNoDesc(String status);
     /** OPEN first (status DESC: O > C), then newest first within each group. */
-    List<PurchaseOrder> findAllByOrderByStatusDescPoNoDesc();
+    List<PurchaseOrder> findAllByOrderByStatusDescCreatedAtDescPoNoDesc();
     /** Used to enforce uniqueness on a manually-entered PO number. */
     boolean existsByPoNo(String poNo);
 }

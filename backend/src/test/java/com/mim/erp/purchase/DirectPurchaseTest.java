@@ -101,7 +101,7 @@ class DirectPurchaseTest {
     void stockAndBillInOneSaveThenPaidLater() {
         BigDecimal cashBefore = cashBalance();
         Map<String, Object> r = direct.create(req(warehouse));
-        assertThat((String) r.get("poNo")).startsWith("DP-");
+        assertThat((String) r.get("poNo")).matches("PI#\\d{6}");
         assertThat((String) r.get("grnNo")).matches("GRN-\\d{5}");
         assertThat((String) r.get("billNo")).matches("SB-\\d{6}");
         assertThat(jdbc.queryForList("select entry_no from journal_entry where source_id in (select id from goods_receipt where po_id = ?)",

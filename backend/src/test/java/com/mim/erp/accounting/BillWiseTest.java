@@ -97,7 +97,7 @@ class BillWiseTest {
         invoice(c, TODAY.minusDays(5), "500");
 
         Payment p = cash.voucher(receipt(c, "1200", null, null));
-        assertThat(p.getVoucherNo()).startsWith("RV-");
+        assertThat(p.getVoucherNo()).matches("RV#\\d{6}");
 
         List<Map<String, Object>> open = openBills(c);
         assertThat(open).hasSize(1);
@@ -192,7 +192,7 @@ class BillWiseTest {
             List.of(Leg.debit("1200", bd("900")), Leg.credit(ap, bd("900"))));
         Payment p = cash.voucher(new CashService.VoucherRequest("OUT", "SUPPLIER", s, TODAY, bd("880"), bd("20"),
             "CASH", null, null, null, null, null, null, null, null));
-        assertThat(p.getVoucherNo()).matches("PV-\\d{6}");
+        assertThat(p.getVoucherNo()).matches("PV#\\d{6}");
         assertThat(itemBalance("SUPPLIER", s)).isEqualByComparingTo("0");
     }
 

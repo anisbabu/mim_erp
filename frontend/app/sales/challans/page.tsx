@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState, useMemo } from "react";
+import { docNoSearch } from "@/lib/fmt";
 import { endpoints, fmtDate, type DeliveryChallan, type Customer } from "@/lib/api";
 import { beep } from "@/lib/beep";
 import { useI18n } from "@/lib/i18n";
@@ -29,8 +30,8 @@ export default function ChallanListPage() {
     return challans.filter((dc) => {
       const cust = customers[dc.customerId];
       return (
-        dc.dcNo.toLowerCase().includes(q) ||
-        dc.tokenNo.toLowerCase().includes(q) ||
+        docNoSearch(dc.dcNo).includes(q) ||
+        docNoSearch(dc.tokenNo).includes(q) ||
         (cust?.name ?? "").toLowerCase().includes(q) ||
         (cust?.mobile ?? "").includes(q) ||
         dc.challanDate.includes(q)

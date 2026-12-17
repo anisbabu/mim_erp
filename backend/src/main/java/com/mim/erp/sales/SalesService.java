@@ -167,7 +167,7 @@ public class SalesService {
             checkCredit(req.customerId(), orderValue, req.creditOverrideBy());
 
         SalesOrder so = new SalesOrder();
-        so.setSoNo(docNo.nextShort("SO", 6));
+        so.setSoNo(docNo.nextHash("SI", "SO"));
         so.setShopId(shopId);
         so.setCustomerId(req.customerId());
         so.setSalespersonId(salespersonId);
@@ -454,7 +454,7 @@ public class SalesService {
 
         BigDecimal totalValue = BigDecimal.ZERO, totalCost = BigDecimal.ZERO;
         SalesOrder so = new SalesOrder();
-        so.setSoNo(docNo.nextShort("SO", 6));
+        so.setSoNo(docNo.nextHash("SI", "SO"));
         so.setShopId(open.get(0).getShopId());
         so.setCustomerId(req.customerId());
         so.setSalespersonId(open.get(0).getSalespersonId());
@@ -539,8 +539,8 @@ public class SalesService {
     public java.util.List<SalesOrder> allOrders() {
         AppUser u = currentUser.me();
         return "SALESPERSON".equals(u.getRole())
-            ? orders.findBySalespersonIdOrderByOrderDateDescSoNoDesc(u.getId())
-            : orders.findAllByOrderByOrderDateDescSoNoDesc();
+            ? orders.findBySalespersonIdOrderByOrderDateDescCreatedAtDescSoNoDesc(u.getId())
+            : orders.findAllByOrderByOrderDateDescCreatedAtDescSoNoDesc();
     }
 
     public java.util.List<DeliveryChallan> openChallans() {
@@ -551,8 +551,8 @@ public class SalesService {
     public java.util.List<DeliveryChallan> allChallans() {
         AppUser u = currentUser.me();
         return "SALESPERSON".equals(u.getRole())
-            ? challans.findBySalespersonIdOrderByChallanDateDescDcNoDesc(u.getId())
-            : challans.findAllByOrderByChallanDateDescDcNoDesc();
+            ? challans.findBySalespersonIdOrderByChallanDateDescTokenNoDesc(u.getId())
+            : challans.findAllByOrderByChallanDateDescTokenNoDesc();
     }
 
     // ===================================================================
@@ -573,7 +573,7 @@ public class SalesService {
 
             // meta: invoice details, customer and salesperson in one compact grid
             // payment mode and "discount by" are not printed (the balance box already says cash or credit)
-            String[][] invFacts = {{"Invoice No", so.getSoNo()}, {"Date", PdfKit.date(so.getOrderDate())}};
+            String[][] invFacts = {{"Invoice No", PdfKit.docNo(so.getSoNo())}, {"Date", PdfKit.date(so.getOrderDate())}};
             doc.add(slipMeta(kit, bn, invFacts, custOpt.orElse(null), so.getSalespersonId(), so.getShopId(),
                 null, delivery.mobile(), delivery.address()));
 
@@ -660,11 +660,11 @@ public class SalesService {
             doc.add(kit.title(kit.l("DELIVERY CHALLAN"), 13, Color.BLACK, Element.ALIGN_CENTER, 0, 2));
             // one number per delivery: an order collected in parts, or from two warehouses, has several
             doc.add(kit.title(kit.l("Challan No") + ": " + dcList.stream().sorted(Comparator.comparing(DeliveryChallan::getTokenNo))
-                .map(DeliveryChallan::getDcNo).collect(Collectors.joining(", ")), 11, Color.BLACK, Element.ALIGN_CENTER, 0, 6));
+                .map(d -> PdfKit.docNo(d.getDcNo())).collect(Collectors.joining(", ")), 11, Color.BLACK, Element.ALIGN_CENTER, 0, 6));
 
             // meta
             doc.add(slipMeta(kit, bn, new String[][]{
-                    {"Order No", so.getSoNo()},
+                    {"Sales Invoice", PdfKit.docNo(so.getSoNo())},
                     {"Date", PdfKit.date(so.getOrderDate())}},
                 custOpt.orElse(null), so.getSalespersonId(), so.getShopId(), null, delivery.mobile(), delivery.address()));
 
@@ -721,11 +721,11 @@ public class SalesService {
             return renderSlips(bn, List.of(new SlipPage((doc, writer, kit) -> {
 
             doc.add(kit.title(kit.l("DELIVERY CHALLAN"), 13, Color.BLACK, Element.ALIGN_CENTER, 0, 2));
-            doc.add(kit.title(kit.l("Challan No") + ": " + dc.getDcNo(), 11, Color.BLACK, Element.ALIGN_CENTER, 0, 6));
+            doc.add(kit.title(kit.l("Challan No") + ": " + PdfKit.docNo(dc.getDcNo()), 11, Color.BLACK, Element.ALIGN_CENTER, 0, 6));
 
             // meta
             String[] date = {"Date", PdfKit.date(dc.getChallanDate())};
-            doc.add(slipMeta(kit, bn, dcSo != null ? new String[][]{{"Order No", dcSo.getSoNo()}, date} : new String[][]{date},
+            doc.add(slipMeta(kit, bn, dcSo != null ? new String[][]{{"Sales Invoice", PdfKit.docNo(dcSo.getSoNo())}, date} : new String[][]{date},
                 custOpt.orElse(null),
                 dc.getSalespersonId() != null ? dc.getSalespersonId() : dcSo != null ? dcSo.getSalespersonId() : null,
                 dc.getShopId(),
@@ -789,7 +789,7 @@ public class SalesService {
         return fileName("challan", List.of(challans.findById(dcId).orElseThrow(() -> new ApiException("Challan not found")).getDcNo()));
     }
 
-    /** The running number at the end of each document number: SO-2026-000023 and SO-000023 both give 000023. */
+    /** The running number at the end of each document number: SO-2026-000023 and SI#000023 both give 000023. */
     static String fileName(String kind, List<String> docNos) {
         return kind + "-" + docNos.stream().map(n -> n.replaceAll("^.*\\D", "")).distinct().sorted().collect(Collectors.joining("-")) + ".pdf";
     }
@@ -873,7 +873,7 @@ public class SalesService {
                 // header
 
                 doc.add(kit.title(kit.l("TOKEN"), 13, Color.BLACK, Element.ALIGN_CENTER, 0, 2));
-                doc.add(kit.title(kit.l("Token No") + ": " + dc.getTokenNo(), 11, Color.BLACK, Element.ALIGN_CENTER, 0, 6));
+                doc.add(kit.title(kit.l("Token No") + ": " + PdfKit.docNo(dc.getTokenNo()), 11, Color.BLACK, Element.ALIGN_CENTER, 0, 6));
 
                 // warehouse badge
                 PdfPTable badge = new PdfPTable(1);
@@ -891,7 +891,7 @@ public class SalesService {
 
                 // dense grid (the warehouse is already in the badge above)
                 doc.add(slipMeta(kit, bn, new String[][]{
-                        {"Order No", so.getSoNo()},
+                        {"Sales Invoice", PdfKit.docNo(so.getSoNo())},
                         {"Date", PdfKit.date(dc.getChallanDate())}},
                     custOpt.orElse(null), so.getSalespersonId(), so.getShopId(), null, delivery.mobile(), delivery.address()));
 
@@ -965,8 +965,8 @@ public class SalesService {
                                             UUID warehouseId, List<SalesDtos.Allocation> allocs,
                                             String discountBy, String priceOverrideBy) {
         DeliveryChallan dc = new DeliveryChallan();
-        dc.setDcNo(docNo.nextShort("DC", 6));
-        dc.setTokenNo(docNo.nextShort("SC", 6).replace('-', '#'));
+        dc.setDcNo(docNo.nextHash("CN", "DC"));
+        dc.setTokenNo(docNo.nextHash("TN", "SC"));
         dc.setSoId(soId);
         dc.setShopId(shopId);
         dc.setCustomerId(customerId);
@@ -1387,6 +1387,13 @@ public class SalesService {
 
         BigDecimal[] bal = ledgers.customerBalanceAround(customerId, soId, orderDate);
         boolean credit = "CREDIT".equals(paymentMode);
+        if (!credit) {
+            // paid in full when saved, so the sale leaves the balance as it was. Day-end orders bill their challans
+            // before the order exists: there the balance without this sale is the one after its invoice.
+            boolean dayEnd = orders.findById(soId).map(o -> "DC_FIRST".equals(o.getWorkflow())).orElse(false);
+            BigDecimal rest = bal[dayEnd ? 1 : 0];
+            bal = new BigDecimal[]{rest, rest};
+        }
         float boxW = kit.pageWidth() * 0.6f;
         PdfPTable acct = new PdfPTable(2);
         acct.setTotalWidth(boxW);
@@ -1396,9 +1403,10 @@ public class SalesService {
         acct.setSpacingBefore(6);
         acct.setSpacingAfter(8);
         acctRow(acct, kit, kit.l(bal[0].signum() < 0 ? "Advance Balance" : "Previous Balance"), fmt(bal[0].abs()), true, boxW * 0.6f, boxW * 0.4f);
-        String cashLabel = credit ? kit.l("This Invoice (On Credit)")
-            : PdfKit.date(orderDate) + "  " + kit.l("Cash Deposit");
-        acctRow(acct, kit, cashLabel, fmt(grandTotal), false, boxW * 0.6f, boxW * 0.4f);
+        acctRow(acct, kit, kit.l(credit ? "This Invoice (On Credit)" : "This Invoice"), fmt(grandTotal), false, boxW * 0.6f, boxW * 0.4f);
+        if (!credit)
+            acctRow(acct, kit, PdfKit.date(orderDate) + "  " + kit.l("BANK".equals(paymentMode) ? "Bank Deposit" : "Cash Deposit"),
+                fmt(grandTotal.negate()), false, boxW * 0.6f, boxW * 0.4f);
         acctRow(acct, kit, kit.l(bal[1].signum() < 0 ? "Advance Balance" : "Balance Due"), fmt(bal[1].abs()), true, boxW * 0.6f, boxW * 0.4f);
         doc.add(acct);
 
@@ -1463,9 +1471,9 @@ public class SalesService {
      * customer | salesperson name - mobile, their Bangla lines, customer contact, any extra facts, and the
      * delivery address across the full width. {@code docFacts}/{@code extra} are {label, value} pairs.
      */
-    /** "DC-2026-002910" or "DC-002910" -> "2910"; any other format is returned unchanged. */
+    /** "DC-2026-002910" or "CN#002910" -> "2910"; any other format is returned unchanged. */
     static String shortDocNo(String no) {
-        var m = java.util.regex.Pattern.compile("^[A-Z]+-(?:\\d{4}-)?(\\d+)$").matcher(no);
+        var m = java.util.regex.Pattern.compile("^[A-Z]+[-#](?:\\d{4}-)?(\\d+)$").matcher(no);
         return m.matches() ? String.valueOf(Long.parseLong(m.group(1))) : no;
     }
 
@@ -1500,10 +1508,10 @@ public class SalesService {
 
         // left and right columns are stacked independently, so a two-line salesperson on the right
         // does not stretch the "Invoice No" row and open a gap above "Date"
-        float[] w = kit.cols(52f, 95f, 61f, 160f);
+        float[] w = kit.cols(68f, 82f, 61f, 157f);
         PdfPTable t = new PdfPTable(4);
         t.setWidthPercentage(100);
-        try { t.setWidths(new float[]{52f, 95f, 61f, 160f}); } catch (Exception ignored) { }
+        try { t.setWidths(new float[]{68f, 82f, 61f, 157f}); } catch (Exception ignored) { }
         t.addCell(metaColumn(kit, left, w[0], w[1]));
         t.addCell(metaColumn(kit, right, w[2], w[3]));
         // everything about the customer sits together underneath, full width; labels centred on their value

@@ -51,7 +51,7 @@ public final class VoucherPdf {
                   + (v.get("bank_account_no") == null ? "" : " A/C " + v.get("bank_account_no"))
                 : kit.l("Cash");
             String[][] rows = {
-                {"Voucher no.", (String) v.get("voucher_no")},
+                {"Voucher no.", com.mim.erp.common.PdfKit.docNo((String) v.get("voucher_no"))},
                 {"Date", PdfKit.date(day(v.get("payment_date")))},
                 {in ? "Received from" : "Paid to", partyName},
                 {"Mobile", (String) v.get("party_mobile")},

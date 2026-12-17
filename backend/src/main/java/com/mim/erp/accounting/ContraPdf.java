@@ -33,7 +33,7 @@ final class ContraPdf {
             String from = v.get("from_account") + " · " + kit.name((String) v.get("from_name_bn"), (String) v.get("from_name"));
             String to = v.get("to_account") + " · " + kit.name((String) v.get("to_name_bn"), (String) v.get("to_name"));
             doc.add(keyValues(kit, new String[][]{
-                {"Voucher no.", (String) v.get("voucher_no")},
+                {"Voucher no.", com.mim.erp.common.PdfKit.docNo((String) v.get("voucher_no"))},
                 {"Date", PdfKit.date(day(v.get("voucher_date")))},
                 {"Paid out of (Cr)", from},
                 {"Paid into (Dr)", to},

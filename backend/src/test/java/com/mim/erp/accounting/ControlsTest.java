@@ -126,7 +126,7 @@ class ControlsTest {
     void contraMovesMoneyBetweenCashAndBank() {
         Map<String, Object> cv = contra.post(new ContraService.ContraRequest(TODAY, "1000", "1010", bd("2500"), "slip 7", "deposit"), null, null);
         UUID id = (UUID) cv.get("id");
-        assertThat((String) cv.get("voucherNo")).startsWith("CV-");
+        assertThat((String) cv.get("voucherNo")).matches("CV#\\d{6}");
         assertThat(net("1000", "CONTRA", id)).isEqualByComparingTo("2500");    // credit cash
         assertThat(net("1010", "CONTRA", id)).isEqualByComparingTo("-2500");   // debit bank
         assertThatThrownBy(() -> contra.post(new ContraService.ContraRequest(TODAY, "1000", "1000", bd("1"), null, null), null, null))

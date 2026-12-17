@@ -22,6 +22,12 @@ export function fmtDrCr(n: number | string | null | undefined): string {
   return `${money.format(Math.abs(v))} ${v > 0 ? "Dr" : "Cr"}`;
 }
 
+/** Search text of a sales number: as saved, plus as printed (SO-2026-000023 prints as SI#000023, DC- as CN#, SC# as TN#). */
+export function docNoSearch(no: string): string {
+  const m = /^(SO|DC|SC)[-#](?:\d{4}-)?(\d+)$/.exec(no);
+  return (m ? `${no} ${{ SO: "SI", DC: "CN", SC: "TN" }[m[1] as "SO" | "DC" | "SC"]}#${m[2]}` : no).toLowerCase();
+}
+
 /** Download a CSV (opens correctly in Excel, including Bangla text). */
 export function downloadCsv(filename: string, rows: (string | number | null | undefined)[][]) {
   const esc = (c: string | number | null | undefined) => {

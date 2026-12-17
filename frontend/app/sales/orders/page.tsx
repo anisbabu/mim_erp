@@ -1,7 +1,7 @@
 "use client";
 import { Fragment, useEffect, useState, useMemo } from "react";
 import { StatusChip } from "@/components/PoProgressChips";
-import { fmtMoney } from "@/lib/fmt";
+import { docNoSearch, fmtMoney } from "@/lib/fmt";
 import { endpoints, fmtDate, type SalesOrder, type SoProgress, type Customer, type Warehouse } from "@/lib/api";
 import { beep } from "@/lib/beep";
 import { useI18n } from "@/lib/i18n";
@@ -51,7 +51,7 @@ export default function SalesOrdersPage() {
     return orders.filter((o) => {
       const cust = customers[o.customerId];
       return (
-          o.soNo.toLowerCase().includes(q) ||
+          docNoSearch(o.soNo).includes(q) ||
           (cust?.name ?? "").toLowerCase().includes(q) ||
           (cust?.mobile ?? "").includes(q) ||
           o.orderDate.includes(q)

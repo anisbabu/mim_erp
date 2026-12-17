@@ -1,5 +1,6 @@
 package com.mim.erp.sales;
 
+import com.mim.erp.common.PdfKit;
 import com.mim.erp.common.ApiException;
 import com.mim.erp.common.DocLinkSigner;
 import com.mim.erp.common.WhatsAppClient;
@@ -63,7 +64,7 @@ public class WhatsAppShareService {
             case CHALLAN -> "Delivery Challan";
             case INVOICE -> "Invoice";
         };
-        send(cu, to, kindToken, soId, kind == DocKind.INVOICE ? List.of() : dcIds, lang, label, so.getSoNo(), switch (kind) {
+        send(cu, to, kindToken, soId, kind == DocKind.INVOICE ? List.of() : dcIds, lang, label, PdfKit.docNo(so.getSoNo()), switch (kind) {
             case TOKEN -> sales.orderTokenFileName(soId, dcIds);
             case CHALLAN -> sales.orderChallanFileName(soId, dcIds);
             case INVOICE -> sales.invoiceFileName(soId);
@@ -76,7 +77,7 @@ public class WhatsAppShareService {
         DeliveryChallan dc = challans.findById(dcId).orElseThrow(() -> new ApiException("Challan not found"));
         Customer cu = customers.findById(dc.getCustomerId()).orElseThrow(() -> new ApiException("Customer not found"));
         String to = resolveTo(toOverride, null, cu.getMobile());
-        send(cu, to, "DC_CHALLAN", dcId, List.of(), lang, "Delivery Challan", dc.getDcNo(), sales.challanFileName(dcId));
+        send(cu, to, "DC_CHALLAN", dcId, List.of(), lang, "Delivery Challan", PdfKit.docNo(dc.getDcNo()), sales.challanFileName(dcId));
         return to;
     }
 

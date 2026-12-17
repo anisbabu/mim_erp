@@ -73,7 +73,7 @@ public class StockReportService {
             join customer c on c.id = so.customer_id
             where sl.product_id = ? and sl.qty_pending > 0 and so.status <> 'CANCELLED'
             group by so.id, so.so_no, so.order_date, c.id, c.name
-            order by so.order_date, so.so_no
+            order by so.order_date, so.created_at, so.so_no
             """, (rs, i) -> new CommittedRow(rs.getObject("id", UUID.class), rs.getString("so_no"),
                 rs.getObject("order_date", LocalDate.class), rs.getObject("cust_id", UUID.class),
                 rs.getString("cust_name"), rs.getBigDecimal("qty")), productId);

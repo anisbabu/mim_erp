@@ -506,6 +506,7 @@ export default function NewSalePage() {
             <option value="BANK">{t("Bank")}</option>
             <option value="CREDIT">{t("Credit (party)")}</option>
           </Select>
+          <div className="h-4 leading-4 text-[12px] muted">{paymentMode !== "CREDIT" && t("Paid in full: booked when you save")}</div>
         </div>
         {paymentMode === "BANK" && (
           <div className="field">

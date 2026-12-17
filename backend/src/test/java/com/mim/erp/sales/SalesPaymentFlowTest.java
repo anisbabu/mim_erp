@@ -111,6 +111,11 @@ class SalesPaymentFlowTest {
             "CASH", null, null, null, null, null, null, null, null));
     }
 
+    private static String text(byte[] pdf) {
+        try { return new com.lowagie.text.pdf.parser.PdfTextExtractor(new com.lowagie.text.pdf.PdfReader(pdf)).getTextFromPage(1); }
+        catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
+    }
+
     private String status(UUID soId) { return jdbc.queryForObject("select status from sales_order where id = ?", String.class, soId); }
     private Map<String, Object> progress(UUID soId) { return soStatus.progress(List.of(soId)).get(soId); }
 
@@ -148,6 +153,32 @@ class SalesPaymentFlowTest {
     }
 
     @Test
+    void cashPaysItsOwnSaleAndNeverAnOlderCreditBill() {
+        UUID c = customer();
+        var old = order(c, "CREDIT", null, now("5", "100", null));          // still owed: 500
+        var paid = order(c, "CASH", null, later("4", "100", null));          // 400 in cash, goods later
+        assertThat(progress(old.soId()).get("payStatus")).isEqualTo("UNPAID");
+        var next = order(c, "CREDIT", null, now("1", "100", null));          // a new bill does not take it either
+        assertThat(progress(next.soId()).get("payStatus")).isEqualTo("UNPAID");
+
+        fulfil(paid.soId(), "1");
+        assertThat(progress(paid.soId()).get("payStatus")).isEqualTo("PAID");
+        fulfil(paid.soId(), "3");
+        assertThat(status(paid.soId())).isEqualTo("CLOSED");
+        assertThat(status(old.soId())).isEqualTo("DELIVERED");
+        String slip = text(sales.generateOrderChallanPdf(paid.soId(), false, null));   // owes 500 before and after the cash sale
+        assertThat(slip).contains("Sales Invoice", "This Invoice", "Cash Deposit", "-400.00", "Balance Due").contains("500.00");
+
+        bills.rebuild();
+        assertThat(progress(paid.soId()).get("payStatus")).isEqualTo("PAID");
+        assertThat(progress(old.soId()).get("payStatus")).isEqualTo("UNPAID");
+
+        receive(c, "600");   // an ordinary receipt still pays the oldest bills
+        assertThat(status(old.soId())).isEqualTo("CLOSED");
+        assertThat(status(next.soId())).isEqualTo("CLOSED");
+    }
+
+    @Test
     void paidForWhatIsDeliveredButNotAllDeliveredStaysOpen() {
         UUID c = customer();
         var r = order(c, "CREDIT", null, now("4", "100", null), later("6", "100", null));
@@ -158,11 +189,14 @@ class SalesPaymentFlowTest {
         fulfil(r.soId(), "6");
         // collected in two parts: each pickup has its own token number
         assertThat(jdbc.queryForList("select token_no from delivery_challan where so_id = ?", String.class, r.soId()))
-            .hasSize(2).doesNotHaveDuplicates().allMatch(n -> n.matches("SC#\\d{6}"));
+            .hasSize(2).doesNotHaveDuplicates().allMatch(n -> n.matches("TN#\\d{6}"));
         assertThat(sales.orderTokenFileName(r.soId(), null)).matches("Token-\\d{6}-\\d{6}\\.pdf");
         assertThat(jdbc.queryForList("select dc_no from delivery_challan where so_id = ?", String.class, r.soId()))
-            .hasSize(2).doesNotHaveDuplicates().allMatch(n -> n.matches("DC-\\d{6}"));
-        assertThat(SalesService.shortDocNo("DC-000028")).isEqualTo(SalesService.shortDocNo("DC-2026-000028")).isEqualTo("28");
+            .hasSize(2).doesNotHaveDuplicates().allMatch(n -> n.matches("CN#\\d{6}"));
+        assertThat(SalesService.shortDocNo("CN#000028")).isEqualTo(SalesService.shortDocNo("DC-2026-000028")).isEqualTo("28");
+        assertThat(List.of("SO-2026-000023", "SO-000024", "DC-2026-000027", "SC#000009", "PV-000008", "CN-2026-000001", "SI#000025")
+            .stream().map(com.mim.erp.common.PdfKit::docNo)).containsExactly("SI#000023", "SI#000024", "CN#000027", "TN#000009",
+                "PV#000008", "CN-2026-000001", "SI#000025");   // a credit note is not a challan
         assertThat(sales.invoiceFileName(r.soId())).matches("Invoice-\\d{6}\\.pdf");
         assertThat(SalesService.fileName("challan", List.of("DC-2026-000027"))).isEqualTo("challan-000027.pdf");
         assertThat(status(r.soId())).isEqualTo("DELIVERED");      // the last 600 is not paid yet
@@ -211,6 +245,6 @@ class SalesPaymentFlowTest {
         assertThat(jdbc.queryForObject("select count(*) from delivery_challan where so_id in (?,?)", Integer.class,
             paid.soId(), later.soId())).isEqualTo(2);
         assertThat(jdbc.queryForList("select so_no from sales_order where customer_id = ?", String.class, c))
-            .hasSize(3).allMatch(n -> n.matches("SO-\\d{6}"));   // order first and day-end
+            .hasSize(3).allMatch(n -> n.matches("SI#\\d{6}"));   // order first and day-end
     }
 }

@@ -31,6 +31,9 @@ import java.util.*;
  * an advance / on-account amount. Reversals and cheque bounces are matched against the entry they
  * undo, so the bills that entry paid open again.
  *
+ * Money taken for a cash / bank sale ({@link #SALE_CASH}) pays that sale only: until the goods go out it waits as
+ * that order's advance, and is never matched automatically to another bill of the customer.
+ *
  * Invariant: party ledger balance = open bills - open credits.
  */
 @Service
@@ -38,6 +41,10 @@ import java.util.*;
 public class BillService implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(BillService.class);
+
+    /** Item i is the money a cash / bank order took when it was saved (not a reversal of a delivery). */
+    private static final String SALE_CASH = "(i.kind = 'CREDIT' and i.source_type = 'SALES_DELIVERY' and exists ("
+        + "select 1 from journal_entry je where je.id = i.journal_id and je.reversal_of is null))";
 
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
@@ -284,13 +291,14 @@ public class BillService implements ApplicationRunner {
     // ------------------------------------------------------------------ allocation
     /** Settle an item oldest-first (by bill date) against the open items on the other side. */
     public void fifo(UUID itemId) {
-        if (Boolean.TRUE.equals(jdbc.queryForObject("select hold_auto from party_item where id = ?", Boolean.class, itemId))) return;
+        if (Boolean.TRUE.equals(jdbc.queryForObject("select i.hold_auto or " + SALE_CASH + " from party_item i where i.id = ?", Boolean.class, itemId))) return;
         Map<String, Object> it = item(itemId);
         String other = "BILL".equals(it.get("kind")) ? "CREDIT" : "BILL";
         BigDecimal left = open(itemId);
         if (left.signum() <= 0) return;
         for (Map<String, Object> o : openItems((UUID) it.get("account_id"), other)) {
             if (left.signum() <= 0) break;
+            if (Boolean.TRUE.equals(o.get("sale_cash"))) continue;
             UUID oid = (UUID) o.get("id");
             if (oid.equals(itemId)) continue;
             BigDecimal take = left.min(bd(o.get("open_amount")));
@@ -527,12 +535,12 @@ public class BillService implements ApplicationRunner {
     private List<Map<String, Object>> openItems(UUID accountId, String kind) {
         return jdbc.queryForList("""
             select * from (
-              select i.id, i.source_id, i.due_date, i.doc_date, i.created_at,
+              select i.id, i.source_id, i.due_date, i.doc_date, i.created_at, %s as sale_cash,
                      i.amount - coalesce((select sum(x.amount) from bill_allocation x where x.bill_id = i.id or x.credit_id = i.id), 0) as open_amount
               from party_item i where i.account_id = ? and i.kind = ? and not i.hold_auto
             ) t where open_amount > 0
             order by doc_date, due_date, created_at
-        """, accountId, kind);
+        """.formatted(SALE_CASH), accountId, kind);
     }
 
     private void release(UUID itemId) {
