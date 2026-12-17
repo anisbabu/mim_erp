@@ -189,7 +189,7 @@ export type PoDetails = {
 };
 /** Document numbers of one saved direct purchase. */
 export type DirectPurchaseResult = {
-  poId: string; poNo: string; grnNo: string; billNo: string; paymentId: string; voucherNo: string; total: number;
+  poId: string; poNo: string; grnNo: string; billNo: string; total: number; dueDate: string;
 };
 /** Receipt / bill / payment progress of a PO. A PO is CLOSED once received, billed and paid. */
 export type PoProgress = {
@@ -489,7 +489,7 @@ export const endpoints = {
 
   // purchase
   createPo:    (b: unknown) => api.post<PurchaseOrder>("/api/purchase/orders", b),
-  /** Goods received and paid on the spot: order, receipt, supplier bill and payment in one save. */
+  /** Goods in hand: order, receipt and supplier bill in one save; the bill is paid later. */
   directPurchase: (b: unknown) => api.post<DirectPurchaseResult>("/api/purchase/direct", b),
   allPos:      () => api.get<PurchaseOrder[]>("/api/purchase/orders"),
   openPos:     () => api.get<PurchaseOrder[]>("/api/purchase/orders/open"),
@@ -497,7 +497,7 @@ export const endpoints = {
   poLastPrices: () => api.get<Record<string, number>>("/api/purchase/orders/last-prices"),
   poDetails:   (poId: string) => api.get<PoDetails>(`/api/purchase/orders/${poId}`),
   receiveView: (poId: string) => api.get<PoView>(`/api/purchase/orders/${poId}/receive-view`),
-  receive:     (poId: string, b: unknown) => api.post(`/api/purchase/orders/${poId}/receive`, b),
+  receive:     (poId: string, b: unknown) => api.post<{ grnNo: string }>(`/api/purchase/orders/${poId}/receive`, b),
   grnList:     (supplierId?: string) => api.get<GrnRow[]>(`/api/purchase/receipts${supplierId ? `?supplierId=${supplierId}` : ""}`),
   updateGrnBill: (grnId: string, b: { billNo: string; billDate?: string | null; dueDate?: string | null }) =>
     api.put(`/api/purchase/receipts/${grnId}/bill`, b),

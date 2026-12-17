@@ -282,15 +282,6 @@ public class BillService implements ApplicationRunner {
     }
 
     // ------------------------------------------------------------------ allocation
-    /** Undo what was matched automatically to the bill of one source document, so a payment made for it can settle it in full. */
-    @Transactional
-    public UUID freeBill(String sourceType, UUID sourceId) {
-        UUID id = jdbc.queryForList("select id from party_item where kind = 'BILL' and source_type = ? and source_id = ?",
-            UUID.class, sourceType, sourceId).stream().findFirst().orElseThrow(() -> new ApiException("Bill not found"));
-        release(id);
-        return id;
-    }
-
     /** Settle an item oldest-first (by bill date) against the open items on the other side. */
     public void fifo(UUID itemId) {
         if (Boolean.TRUE.equals(jdbc.queryForObject("select hold_auto from party_item where id = ?", Boolean.class, itemId))) return;

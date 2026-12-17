@@ -69,7 +69,7 @@ public class SecurityConfig {
                 // master data writes — every method, not only POST: PUT and DELETE used to fall through
                 // to "any authenticated user", so any role could edit or delete master records
                 .requestMatchers("/api/master/**").hasRole("ADMIN")
-                // direct purchase also pays the supplier: only a role that may do both purchasing and payments
+                // direct purchase: stock and supplier bill in one save, without an order first
                 .requestMatchers("/api/purchase/direct").hasRole("ADMIN")
                 // purchasing
                 .requestMatchers("/api/purchase/**").hasAnyRole("MANAGER", "ADMIN")

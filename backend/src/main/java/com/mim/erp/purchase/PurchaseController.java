@@ -51,7 +51,7 @@ public class PurchaseController {
         return returns.create(req);
     }
 
-    /** Goods received and paid on the spot: order, receipt, supplier bill and payment in one save. */
+    /** Goods in hand: order, receipt and supplier bill in one save; the bill is paid later. */
     @PostMapping("/direct")
     public java.util.Map<String, Object> directPurchase(@RequestBody DirectPurchaseService.Request req) {
         return direct.create(req);

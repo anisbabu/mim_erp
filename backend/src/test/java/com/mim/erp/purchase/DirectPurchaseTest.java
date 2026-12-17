@@ -25,7 +25,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Direct purchase: order, receipt, supplier bill and payment in one save. */
+/** Direct purchase: order, receipt and supplier bill in one save; the bill stays owed until it is paid. */
 @SpringBootTest
 @Testcontainers
 class DirectPurchaseTest {
@@ -71,11 +71,10 @@ class DirectPurchaseTest {
 
     private static BigDecimal bd(String s) { return new BigDecimal(s); }
 
-    private DirectPurchaseService.Request req(String method, String bankAccountNo) {
-        return new DirectPurchaseService.Request(supplier, warehouse, TODAY, "MEMO-1", "spot buy", List.of(
+    private DirectPurchaseService.Request req(UUID wh) {
+        return new DirectPurchaseService.Request(supplier, wh, TODAY, "MEMO-1", List.of(
             new PurchaseDtos.CreatePoLine(product, bd("10"), bd("100"), false),
-            new PurchaseDtos.CreatePoLine(product, bd("2"), null, true)),
-            method, null, bankAccountNo, null, null);
+            new PurchaseDtos.CreatePoLine(product, bd("2"), null, true)));
     }
 
     private BigDecimal owed() {
@@ -85,64 +84,50 @@ class DirectPurchaseTest {
         """, BigDecimal.class, supplier);
     }
 
-    /** Debit less credit on one ledger, from the entry of this source document. */
-    private BigDecimal moved(String code, Object sourceId) {
-        return jdbc.queryForObject("""
-            select coalesce(sum(jl.debit - jl.credit), 0) from journal_line jl join account a on a.id = jl.account_id
-            join journal_entry je on je.id = jl.journal_id where a.code = ? and je.source_id = ?
-        """, BigDecimal.class, code, sourceId);
-    }
-
     private BigDecimal stock() {
         return jdbc.queryForObject("select coalesce(sum(qty_received), 0) from grn_line where received_product_id = ?", BigDecimal.class, product);
     }
 
-    private void assertPaidAndClosed(Map<String, Object> r) {
-        Map<String, Object> p = poStatus.progress(List.of((UUID) r.get("poId"))).get((UUID) r.get("poId"));
-        assertThat(p.get("receiptStatus")).isEqualTo("DONE");
-        assertThat(p.get("payStatus")).isEqualTo("PAID");
-        assertThat(p.get("status")).isEqualTo("CLOSED");
+    private Map<String, Object> progress(Map<String, Object> r) {
+        return poStatus.progress(List.of((UUID) r.get("poId"))).get((UUID) r.get("poId"));
     }
 
-    @Test
-    void stockBillAndCashPaymentInOneSave() {
-        Map<String, Object> r = direct.create(req("CASH", null));
-        assertThat((String) r.get("poNo")).startsWith("DP-");
-        assertThat((String) r.get("voucherNo")).startsWith("PV-");
-        assertThat((BigDecimal) r.get("total")).isEqualByComparingTo("1000");
-        assertThat(stock()).isEqualByComparingTo("12");
-        assertThat(owed()).isEqualByComparingTo("0");
-        assertThat(moved("1000", r.get("paymentId"))).isEqualByComparingTo("-1000");
-        assertPaidAndClosed(r);
-    }
-
-    @Test
-    void anOlderUnpaidBillStaysUnpaid() {
-        PurchaseOrder old = purchase.createPo(new PurchaseDtos.CreatePoRequest(supplier, null, null, List.of(
-            new PurchaseDtos.CreatePoLine(product, bd("1"), bd("300"), false))));
-        purchase.receive(old.getId(), new PurchaseDtos.ReceiveRequest(warehouse,
-            List.of(new PurchaseDtos.ReceiveLine(old.getLines().get(0).getId(), bd("1"), null, null)),
-            "OLD-1", TODAY, null, null, null, null, null, null));
-
-        assertPaidAndClosed(direct.create(req("CASH", null)));
-        assertThat(owed()).isEqualByComparingTo("300");
-        assertThat(poStatus.progress(List.of(old.getId())).get(old.getId()).get("payStatus")).isEqualTo("UNPAID");
-    }
-
-    @Test
-    void anOlderAdvanceIsLeftAsItWas() {
-        cash.voucher(new CashService.VoucherRequest("OUT", "SUPPLIER", supplier, TODAY, bd("250"), null, "CASH",
+    private void pay(String amount) {
+        cash.voucher(new CashService.VoucherRequest("OUT", "SUPPLIER", supplier, TODAY, bd(amount), null, "CASH",
             null, null, null, null, null, null, null, null));
-        assertPaidAndClosed(direct.create(req("CASH", null)));
-        assertThat(owed()).isEqualByComparingTo("-250");
     }
 
     @Test
-    void nothingIsSavedWhenThePaymentFails() {
-        assertThatThrownBy(() -> direct.create(req("BANK", " ")))
-            .isInstanceOf(ApiException.class).hasMessageContaining("Bank account number");
+    void stockAndBillInOneSaveThenPaidLater() {
+        BigDecimal cashBefore = cashBalance();
+        Map<String, Object> r = direct.create(req(warehouse));
+        assertThat((String) r.get("poNo")).startsWith("DP-");
+        assertThat((BigDecimal) r.get("total")).isEqualByComparingTo("1000");
+        assertThat(r.get("dueDate")).isEqualTo(TODAY.plusDays(15).toString());   // the supplier's credit days
+        assertThat(stock()).isEqualByComparingTo("12");
+        assertThat(owed()).isEqualByComparingTo("1000");
+        assertThat(cashBalance()).isEqualByComparingTo(cashBefore);
+        assertThat(jdbc.queryForObject("select count(*) from payment where party_id = ?", Integer.class, supplier)).isZero();
+        assertThat(progress(r).get("receiptStatus")).isEqualTo("DONE");
+        assertThat(progress(r).get("payStatus")).isEqualTo("UNPAID");
+
+        pay("1000");
+        assertThat(owed()).isEqualByComparingTo("0");
+        assertThat(progress(r).get("payStatus")).isEqualTo("PAID");
+        assertThat(progress(r).get("status")).isEqualTo("CLOSED");
+    }
+
+    @Test
+    void nothingIsSavedWhenTheReceiptFails() {
+        assertThatThrownBy(() -> direct.create(req(null)))
+            .isInstanceOf(ApiException.class).hasMessageContaining("warehouse");
         assertThat(stock()).isEqualByComparingTo("0");
         assertThat(owed()).isEqualByComparingTo("0");
         assertThat(jdbc.queryForObject("select count(*) from purchase_order where supplier_id = ?", Integer.class, supplier)).isZero();
+    }
+
+    private BigDecimal cashBalance() {
+        return jdbc.queryForObject("select coalesce(sum(jl.debit - jl.credit), 0) from journal_line jl "
+            + "join account a on a.id = jl.account_id where a.code = '1000'", BigDecimal.class);
     }
 }

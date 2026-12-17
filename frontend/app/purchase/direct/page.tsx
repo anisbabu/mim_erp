@@ -1,8 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import Link from "next/link";
-import { Banknote } from "lucide-react";
-import { endpoints, type Account, type DirectPurchaseResult, type Product, type Supplier, type Warehouse } from "@/lib/api";
+import { endpoints, fmtDate, type DirectPurchaseResult, type Product, type Supplier, type Warehouse } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { fmtMoney, today } from "@/lib/fmt";
 import { productKeywords } from "@/lib/productSearch";
@@ -20,13 +19,12 @@ type Line = { productId: string; qty: string; unitPrice: string; free: boolean }
 const blank = (): Line => ({ productId: "", qty: "", unitPrice: "", free: false });
 const lineTotal = (l: Line) => (l.free ? 0 : Math.round((Number(l.qty) || 0) * (Number(l.unitPrice) || 0) * 100) / 100);
 
-/** Goods in hand and the supplier paid on the spot: order, stock receipt, supplier bill and payment in one save. */
+/** Goods in hand: order, stock receipt and supplier bill in one save. The bill is paid later from Payments. */
 export default function DirectPurchasePage() {
   const { t, dn, dnBoth } = useI18n();
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
-  const [banks, setBanks] = useState<Account[]>([]);
   const [lastPrices, setLastPrices] = useState<Record<string, number>>({});
 
   const [supplierId, setSupplierId] = useState("");
@@ -34,26 +32,19 @@ export default function DirectPurchasePage() {
   const [billNo, setBillNo] = useState("");
   const [warehouseId, setWarehouseId] = useState("");
   const [lines, setLines] = useState<Line[]>([blank()]);
-  const [method, setMethod] = useState<"CASH" | "BANK">("CASH");
-  const [bankLedger, setBankLedger] = useState("");
-  const [bankAcc, setBankAcc] = useState("");
-  const [bankBranch, setBankBranch] = useState("");
-  const [reference, setReference] = useState("");
-  const [note, setNote] = useState("");
 
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [saved, setSaved] = useState<DirectPurchaseResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [newSupplier, setNewSupplier] = useState(false);
   const [newProductLine, setNewProductLine] = useState<number | null>(null);
-  const referenceRef = useRef<HTMLInputElement>(null);
+  const saveRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     endpoints.suppliers().then(setSuppliers).catch(() => {});
     endpoints.products().then(setProducts).catch(() => {});
     endpoints.warehouses().then(setWarehouses).catch(() => {});
     endpoints.poLastPrices().then(setLastPrices).catch(() => {});
-    endpoints.chequeBankAccounts().then((b) => { setBanks(b); if (b[0]) setBankLedger(b[0].code); }).catch(() => {});
   }, []);
 
   const productById = useMemo(() => Object.fromEntries(products.map((p) => [p.id, p])), [products]);
@@ -76,9 +67,9 @@ export default function DirectPurchasePage() {
     e.preventDefault();
     if (!e.repeat) addLine();
   };
-  // Enter on a new line's empty product = no more products: drop the blank line, go to the payment
+  // Enter on a new line's empty product = no more products: drop the blank line, go to Save
   const finishLines = (i: number) => {
-    referenceRef.current?.focus();
+    saveRef.current?.focus();
     if (!lines[i].qty && !lines[i].unitPrice) removeLine(i);
   };
 
@@ -99,9 +90,8 @@ export default function DirectPurchasePage() {
       if (!(Number(l.qty) > 0)) return { key: `qty-${i}`, text: t("Enter the quantity.") + row };
       if (!l.free && !(Number(l.unitPrice) > 0)) return { key: `price-${i}`, text: t("Enter the unit price (or tick Free).") + row };
     }
-    if (method === "BANK" && !bankAcc.trim()) return { key: "bankAcc", text: t("Enter the bank account number.") };
     return null;
-  }, [supplierId, date, billNo, warehouseId, lines, method, bankAcc, t]);
+  }, [supplierId, date, billNo, warehouseId, lines, t]);
   const check = useStepCheck(problem);
   const bad = check.bad;
 
@@ -111,39 +101,28 @@ export default function DirectPurchasePage() {
     setBusy(true);
     try {
       const r = await endpoints.directPurchase({
-        supplierId, warehouseId, date, billNo: billNo.trim(), note: note.trim() || undefined,
+        supplierId, warehouseId, date, billNo: billNo.trim(),
         lines: lines.filter((l) => l.productId).map((l) => ({
           productId: l.productId, qty: Number(l.qty), unitPrice: l.free ? 0 : Number(l.unitPrice), freeProduct: l.free,
         })),
-        method, reference: reference.trim() || undefined,
-        cashAccount: method === "BANK" ? bankLedger || undefined : undefined,
-        bankAccountNo: method === "BANK" ? bankAcc.trim() : undefined,
-        bankBranch: method === "BANK" ? bankBranch.trim() || undefined : undefined,
       });
       setSaved(r);
-      setMsg({ kind: "ok", text: `${t("Direct purchase")} ${r.poNo} ✓ ${t("Stock added, supplier paid")} ${fmtMoney(r.total)} (${r.voucherNo})` });
-      // ready for the next one; date, warehouse and payment method stay
-      setSupplierId(""); setBillNo(""); setLines([blank()]); setReference(""); setNote(""); check.reset();
+      setMsg({ kind: "ok", text: `${t("Direct purchase")} ${r.poNo} ✓ ${t("Stock added, supplier bill")} ${r.billNo} · ${fmtMoney(r.total)} · ${t("Due date")} ${fmtDate(r.dueDate)}` });
+      // ready for the next one; date and warehouse stay
+      setSupplierId(""); setBillNo(""); setLines([blank()]); check.reset();
     } catch (e: any) { setMsg({ kind: "err", text: e.message }); } finally { setBusy(false); }
-  }
-
-  async function printVoucher(id: string, lang: "en" | "bn") {
-    try { window.open(URL.createObjectURL(await endpoints.voucherPdf(id, lang)), "_blank"); }
-    catch (e: any) { setMsg({ kind: "err", text: e.message }); }
   }
 
   return (
     <div>
       <PageHeader crumbs={["Purchase"]} title={t("Direct purchase")}
-        subtitle={t("Goods in hand and the supplier paid now: stock, bill and payment in one save.")}
+        subtitle={t("Goods in hand: stock and supplier bill in one save. Pay the supplier later from Payments.")}
         actions={<Link className="btn-ghost" href="/purchase/orders">{t("Purchase Order List")}</Link>} />
 
       {saved && (
         <div className="note mb-4 flex flex-wrap items-center gap-2">
           <span className="flex-1 min-w-0">{t("Last saved")}: <Link className="text-brand font-medium" href={`/purchase/orders/${saved.poId}`}>{saved.poNo}</Link>
-            {" · "}{saved.grnNo}{" · "}{saved.billNo}{" · "}{saved.voucherNo}{" · "}<b>{fmtMoney(saved.total)}</b></span>
-          <button className="btn btn-print btn-sm" onClick={() => printVoucher(saved.paymentId, "en")}>{t("Print voucher")}</button>
-          <button className="btn btn-print btn-sm" onClick={() => printVoucher(saved.paymentId, "bn")}>বাংলা</button>
+            {" · "}{saved.grnNo}{" · "}{saved.billNo}{" · "}<b>{fmtMoney(saved.total)}</b>{" · "}{t("Due date")} {fmtDate(saved.dueDate)}</span>
         </div>
       )}
 
@@ -226,35 +205,7 @@ export default function DirectPurchasePage() {
         </div>
       </div>
 
-      <div className="card p-5 mb-5">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-          <div className="section-label tone-warn"><Banknote size={16} />{t("Payment")}</div>
-          <span className="text-sm">{t("Paid now")}: <b className="num">{fmtMoney(total)}</b></span>
-        </div>
-        <div className="form-grid cols-4">
-          <div className="field"><label>{t("Method")}</label>
-            <Select className="inp" value={method} onChange={(e) => setMethod(e.target.value as "CASH" | "BANK")}>
-              <option value="CASH">{t("Cash")}</option><option value="BANK">{t("Bank")}</option>
-            </Select></div>
-          {method === "BANK" && (<>
-            <div className="field"><label>{t("Bank ledger")}</label>
-              <Select className="inp" value={bankLedger} onChange={(e) => setBankLedger(e.target.value)}>
-                {banks.map((b) => <option key={b.id} value={b.code}>{dn(b as any)} ({b.code})</option>)}
-              </Select></div>
-            <div className="field"><label>{t("Bank account number")} <span className="req">*</span></label>
-              <input className={`inp ${bad("bankAcc")}`} value={bankAcc} onChange={(e) => setBankAcc(e.target.value)} /></div>
-            <div className="field"><label>{t("Bank branch")}</label>
-              <input className="inp" value={bankBranch} onChange={(e) => setBankBranch(e.target.value)} /></div>
-          </>)}
-          <div className="field"><label>{t("Reference")}</label>
-            <input ref={referenceRef} className="inp" value={reference} onChange={(e) => setReference(e.target.value)}
-              placeholder={t("Blank = supplier bill no.")} /></div>
-          <div className="field" style={{ gridColumn: "span 2" }}><label>{t("Narration")}</label>
-            <input className="inp" value={note} onChange={(e) => setNote(e.target.value)} placeholder={t("optional narration")} /></div>
-        </div>
-      </div>
-
-      <button className="btn" onClick={submit} disabled={busy}>{busy ? "…" : t("Receive and pay")}</button>
+      <button ref={saveRef} className="btn" onClick={submit} disabled={busy}>{busy ? "…" : t("Save")}</button>
       <TopMessage msg={check.msg ?? msg} />
 
       <QuickSupplier open={newSupplier} onClose={() => setNewSupplier(false)}
