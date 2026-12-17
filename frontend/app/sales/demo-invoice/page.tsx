@@ -150,7 +150,7 @@ export default function DemoInvoicePage() {
     return k ? saved.filter((r) => [r.code, r.customer_name, r.customer_mobile, r.salesperson].some((v) => v && String(v).toLowerCase().includes(k))) : saved;
   }, [saved, q]);
 
-  function clear() { setSalesperson(user ? (user.fullName || user.username) : ""); setCustId(""); setName(""); setMobile(""); setAddress(""); setNote(""); setDocType("DEMO"); setRows([blank()]); setErr(""); setOkMsg(""); }
+  function clear() { setSalesperson(user ? (user.fullName || user.username) : ""); setCustId(""); setName(""); setMobile(""); setAddress(""); setNote(""); setDocType("DEMO"); setRows([blank()]); setErr(""); setOkMsg(""); document.querySelector<HTMLElement>("[data-doc=DEMO]")?.focus(); }
 
   return (
     <div>
@@ -167,9 +167,16 @@ export default function DemoInvoicePage() {
         <div className="flex items-center gap-5 mb-4" role="radiogroup" aria-label={t("Print as")}>
           <span className="text-[13px] font-medium">{t("Print as")}</span>
           {([["DEMO", "Demo Slip"], ["QUOTATION", "Quotation"]] as const).map(([v, label]) => (
-            <label key={v} className="flex items-center gap-2 text-[13px] cursor-pointer">
-              <input type="checkbox" role="radio" aria-checked={docType === v} checked={docType === v}
-                onChange={() => setDocType(v)} />
+            <label key={v} className="flex items-center gap-2 text-[13px] cursor-pointer rounded px-2 py-1 focus-within:outline focus-within:outline-2 focus-within:outline-[var(--action)]">
+              {/* the cursor starts here: arrow keys change the choice, Enter goes on to the customer */}
+              <input type="checkbox" role="radio" aria-checked={docType === v} checked={docType === v} data-doc={v}
+                autoFocus={v === "DEMO"} tabIndex={docType === v ? 0 : -1} onChange={() => setDocType(v)}
+                onKeyDown={(e) => {
+                  if (!e.key.startsWith("Arrow")) return;
+                  e.preventDefault();
+                  const other = v === "DEMO" ? "QUOTATION" : "DEMO";
+                  setDocType(other); document.querySelector<HTMLElement>(`[data-doc=${other}]`)?.focus();
+                }} />
               {t(label)}
             </label>
           ))}
@@ -179,7 +186,7 @@ export default function DemoInvoicePage() {
           <div className="field" style={{ gridColumn: "span 2" }}>
             <label className="flex items-center justify-between">{t("Pick an existing customer (optional)")}
               <button type="button" className="text-[12px] font-medium" style={{ color: "var(--brand)" }} onClick={() => setNewCust(true)}>+ {t("New customer")}</button></label>
-            <SearchSelect autoOpen options={custOpts} value={custId} onChange={pickCustomer} placeholder={t("Select…")} />
+            <SearchSelect options={custOpts} value={custId} onChange={pickCustomer} placeholder={t("Select…")} />
           </div>
           <div className="field" style={{ gridColumn: "span 2" }}><label>{t("Customer name")}</label>
             <input className="inp" value={name} onChange={(e) => setName(e.target.value)} /></div>
