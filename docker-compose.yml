@@ -7,7 +7,7 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${MIM_PG_PASSWORD}
     ports:
-      - "5440:5432"
+      - "127.0.0.1:5440:5432"
     volumes:
       - mim_pgdata:/var/lib/postgresql/data
     restart: unless-stopped
