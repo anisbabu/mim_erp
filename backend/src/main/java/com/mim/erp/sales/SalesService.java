@@ -167,7 +167,7 @@ public class SalesService {
             checkCredit(req.customerId(), orderValue, req.creditOverrideBy());
 
         SalesOrder so = new SalesOrder();
-        so.setSoNo(docNo.next("SO"));
+        so.setSoNo(docNo.nextShort("SO", 6));
         so.setShopId(shopId);
         so.setCustomerId(req.customerId());
         so.setSalespersonId(salespersonId);
@@ -454,7 +454,7 @@ public class SalesService {
 
         BigDecimal totalValue = BigDecimal.ZERO, totalCost = BigDecimal.ZERO;
         SalesOrder so = new SalesOrder();
-        so.setSoNo(docNo.next("SO"));
+        so.setSoNo(docNo.nextShort("SO", 6));
         so.setShopId(open.get(0).getShopId());
         so.setCustomerId(req.customerId());
         so.setSalespersonId(open.get(0).getSalespersonId());
@@ -717,7 +717,8 @@ public class SalesService {
         try {
             return renderSlips(bn, List.of(new SlipPage((doc, writer, kit) -> {
 
-            doc.add(kit.title(kit.l("TOKEN"), 13, Color.BLACK, Element.ALIGN_CENTER, 0, 6));
+            doc.add(kit.title(kit.l("TOKEN"), 13, Color.BLACK, Element.ALIGN_CENTER, 0, 2));
+                doc.add(kit.title(kit.l("Token No") + ": " + dc.getTokenNo(), 11, Color.BLACK, Element.ALIGN_CENTER, 0, 6));
 
             // meta
             doc.add(slipMeta(kit, bn, new String[][]{
@@ -759,6 +760,37 @@ public class SalesService {
         List<DeliveryChallan> dcList = onlyChallans(challans.findBySoIdWithLines(soId), dcIds);
         if (dcList.isEmpty()) throw new ApiException("No challans found for this order");
         return tokenPdf(so, dcList, bn, true);
+    }
+
+    /** File names: Invoice-000023.pdf, Token-000024.pdf, challan-000027.pdf; several pickups in one file: Token-000024-000025.pdf. */
+    @Transactional(readOnly = true)
+    public String invoiceFileName(UUID soId) {
+        return fileName("Invoice", List.of(orders.findById(soId).orElseThrow(() -> new ApiException("Sales order not found")).getSoNo()));
+    }
+
+    @Transactional(readOnly = true)
+    public String orderTokenFileName(UUID soId, List<UUID> dcIds) {
+        return fileName("Token", onlyChallans(challans.findBySoIdWithLines(soId), dcIds).stream().map(DeliveryChallan::getTokenNo).toList());
+    }
+
+    @Transactional(readOnly = true)
+    public String orderChallanFileName(UUID soId, List<UUID> dcIds) {
+        return fileName("challan", onlyChallans(challans.findBySoIdWithLines(soId), dcIds).stream().map(DeliveryChallan::getDcNo).toList());
+    }
+
+    @Transactional(readOnly = true)
+    public String tokenFileName(UUID dcId) {
+        return fileName("Token", List.of(challans.findById(dcId).orElseThrow(() -> new ApiException("Challan not found")).getTokenNo()));
+    }
+
+    @Transactional(readOnly = true)
+    public String challanFileName(UUID dcId) {
+        return fileName("challan", List.of(challans.findById(dcId).orElseThrow(() -> new ApiException("Challan not found")).getDcNo()));
+    }
+
+    /** The running number at the end of each document number: SO-2026-000023 and SO-000023 both give 000023. */
+    static String fileName(String kind, List<String> docNos) {
+        return kind + "-" + docNos.stream().map(n -> n.replaceAll("^.*\\D", "")).distinct().sorted().collect(Collectors.joining("-")) + ".pdf";
     }
 
     /** dcIds = only these challans of the order (the pickup just made from "Take Now"); null/empty = all. */
@@ -839,7 +871,8 @@ public class SalesService {
 
                 // header
 
-                doc.add(kit.title(kit.l("TOKEN"), 13, Color.BLACK, Element.ALIGN_CENTER, 0, 6));
+                doc.add(kit.title(kit.l("TOKEN"), 13, Color.BLACK, Element.ALIGN_CENTER, 0, 2));
+                doc.add(kit.title(kit.l("Token No") + ": " + dc.getTokenNo(), 11, Color.BLACK, Element.ALIGN_CENTER, 0, 6));
 
                 // warehouse badge
                 PdfPTable badge = new PdfPTable(1);
@@ -932,6 +965,7 @@ public class SalesService {
                                             String discountBy, String priceOverrideBy) {
         DeliveryChallan dc = new DeliveryChallan();
         dc.setDcNo(docNo.next("DC"));
+        dc.setTokenNo(docNo.nextShort("SC", 6).replace('-', '#'));
         dc.setSoId(soId);
         dc.setShopId(shopId);
         dc.setCustomerId(customerId);

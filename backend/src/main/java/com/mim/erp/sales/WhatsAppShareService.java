@@ -26,13 +26,14 @@ public class WhatsAppShareService {
     private final DeliveryChallanRepository challans;
     private final CustomerRepository customers;
     private final WhatsAppClient whatsapp;
+    private final SalesService sales;
     private final DocLinkSigner signer;
     private final String publicBaseUrl;
     private final String templateEn;
     private final String templateBn;
 
     public WhatsAppShareService(SalesOrderRepository orders, DeliveryChallanRepository challans, CustomerRepository customers,
-                                 WhatsAppClient whatsapp, DocLinkSigner signer,
+                                 WhatsAppClient whatsapp, SalesService sales, DocLinkSigner signer,
                                  @Value("${mim.whatsapp.public-base-url}") String publicBaseUrl,
                                  @Value("${mim.whatsapp.template-doc-en}") String templateEn,
                                  @Value("${mim.whatsapp.template-doc-bn}") String templateBn) {
@@ -40,6 +41,7 @@ public class WhatsAppShareService {
         this.challans = challans;
         this.customers = customers;
         this.whatsapp = whatsapp;
+        this.sales = sales;
         this.signer = signer;
         this.publicBaseUrl = DocLinkSigner.firstUrl(publicBaseUrl);
         this.templateEn = templateEn;
@@ -61,7 +63,11 @@ public class WhatsAppShareService {
             case CHALLAN -> "Delivery Challan";
             case INVOICE -> "Invoice";
         };
-        send(cu, to, kindToken, soId, kind == DocKind.INVOICE ? List.of() : dcIds, lang, label, so.getSoNo());
+        send(cu, to, kindToken, soId, kind == DocKind.INVOICE ? List.of() : dcIds, lang, label, so.getSoNo(), switch (kind) {
+            case TOKEN -> sales.orderTokenFileName(soId, dcIds);
+            case CHALLAN -> sales.orderChallanFileName(soId, dcIds);
+            case INVOICE -> sales.invoiceFileName(soId);
+        });
         return to;
     }
 
@@ -70,16 +76,15 @@ public class WhatsAppShareService {
         DeliveryChallan dc = challans.findById(dcId).orElseThrow(() -> new ApiException("Challan not found"));
         Customer cu = customers.findById(dc.getCustomerId()).orElseThrow(() -> new ApiException("Customer not found"));
         String to = resolveTo(toOverride, null, cu.getMobile());
-        send(cu, to, "DC_CHALLAN", dcId, List.of(), lang, "Delivery Challan", dc.getDcNo());
+        send(cu, to, "DC_CHALLAN", dcId, List.of(), lang, "Delivery Challan", dc.getDcNo(), sales.challanFileName(dcId));
         return to;
     }
 
-    private void send(Customer cu, String to, String kindToken, UUID id, List<UUID> dcIds, String lang, String label, String docNo) {
+    private void send(Customer cu, String to, String kindToken, UUID id, List<UUID> dcIds, String lang, String label, String docNo, String filename) {
         boolean bn = "bn".equalsIgnoreCase(lang);
         String token = signer.sign(kindToken, id, dcIds, lang, Duration.ofMinutes(30));
         String url = publicBaseUrl + "/public/wa/" + token;
         String custName = bn && cu.getNameBn() != null && !cu.getNameBn().isBlank() ? cu.getNameBn() : cu.getName();
-        String filename = label.replace(" ", "-") + "-" + docNo + ".pdf";
         whatsapp.sendDocumentTemplate(to, bn ? templateBn : templateEn, bn ? "bn" : "en", url, filename, List.of(custName, label, docNo));
     }
 

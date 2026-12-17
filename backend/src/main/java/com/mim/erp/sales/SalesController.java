@@ -84,7 +84,7 @@ public class SalesController {
     @GetMapping(value = "/orders/{soId}/invoice", produces = "application/pdf")
     public ResponseEntity<byte[]> invoice(@PathVariable UUID soId, @RequestParam(defaultValue = "en") String lang) {
         byte[] pdf = service.generateInvoicePdf(soId, PdfKit.isBn(lang));
-        String filename = "invoice-" + soId + sfx(lang) + ".pdf";
+        String filename = service.invoiceFileName(soId);
         return ResponseEntity.ok()
             .header("Content-Disposition", "attachment; filename=\"" + filename + "\"")
             .body(pdf);
@@ -96,7 +96,7 @@ public class SalesController {
                                                  @RequestParam(required = false) java.util.List<UUID> dc) {
         byte[] pdf = service.generateWarehouseTokenPdf(soId, PdfKit.isBn(lang), dc);
         return ResponseEntity.ok()
-            .header("Content-Disposition", "attachment; filename=\"dispatch-token-" + soId + sfx(lang) + ".pdf\"")
+            .header("Content-Disposition", "attachment; filename=\"" + service.orderTokenFileName(soId, dc) + "\"")
             .body(pdf);
     }
 
@@ -106,7 +106,7 @@ public class SalesController {
                                                @RequestParam(required = false) java.util.List<UUID> dc) {
         byte[] pdf = service.generateOrderChallanPdf(soId, PdfKit.isBn(lang), dc);
         return ResponseEntity.ok()
-            .header("Content-Disposition", "attachment; filename=\"challan-" + soId + sfx(lang) + ".pdf\"")
+            .header("Content-Disposition", "attachment; filename=\"" + service.orderChallanFileName(soId, dc) + "\"")
             .body(pdf);
     }
 
@@ -115,7 +115,7 @@ public class SalesController {
     public ResponseEntity<byte[]> challanToken(@PathVariable UUID dcId, @RequestParam(defaultValue = "en") String lang) {
         byte[] pdf = service.generateChallanTokenPdf(dcId, PdfKit.isBn(lang));
         return ResponseEntity.ok()
-            .header("Content-Disposition", "attachment; filename=\"dispatch-token-" + dcId + sfx(lang) + ".pdf\"")
+            .header("Content-Disposition", "attachment; filename=\"" + service.tokenFileName(dcId) + "\"")
             .body(pdf);
     }
 
@@ -123,13 +123,11 @@ public class SalesController {
     @GetMapping(value = "/challans/{dcId}/pdf", produces = "application/pdf")
     public ResponseEntity<byte[]> challanPdf(@PathVariable UUID dcId, @RequestParam(defaultValue = "en") String lang) {
         byte[] pdf = service.generateChallanPdf(dcId, PdfKit.isBn(lang));
-        String filename = "challan-" + dcId + sfx(lang) + ".pdf";
+        String filename = service.challanFileName(dcId);
         return ResponseEntity.ok()
             .header("Content-Disposition", "attachment; filename=\"" + filename + "\"")
             .body(pdf);
     }
-
-    private static String sfx(String lang) { return PdfKit.isBn(lang) ? "-bn" : ""; }
 
     public record WhatsAppSendResult(String sentTo) {}
 

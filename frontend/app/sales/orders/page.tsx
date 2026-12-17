@@ -65,7 +65,7 @@ export default function SalesOrdersPage() {
   const pageItems = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   type BusyKey = string; // soId + "inv" | soId + "dc" | soId + "wt"
-  async function fetchBlob(fetcher: () => Promise<Blob>, key: BusyKey): Promise<{ blob: Blob; url: string } | null> {
+  async function fetchBlob(fetcher: () => Promise<File>, key: BusyKey): Promise<{ blob: File; url: string } | null> {
     setBusy(key);
     setTopMsg(null);
     try {
@@ -81,17 +81,17 @@ export default function SalesOrdersPage() {
     }
   }
 
-  async function openDoc(fetcher: () => Promise<Blob>, key: BusyKey) {
+  async function openDoc(fetcher: () => Promise<File>, key: BusyKey) {
     const r = await fetchBlob(fetcher, key);
     if (!r) return;
     window.open(r.url, "_blank");
   }
 
-  async function downloadDoc(fetcher: () => Promise<Blob>, key: BusyKey, filename: string) {
+  async function downloadDoc(fetcher: () => Promise<File>, key: BusyKey) {
     const r = await fetchBlob(fetcher, key);
     if (!r) return;
     const a = document.createElement("a");
-    a.href = r.url; a.download = filename; a.click();
+    a.href = r.url; a.download = r.blob.name; a.click();
     URL.revokeObjectURL(r.url);
   }
 
@@ -179,17 +179,17 @@ export default function SalesOrdersPage() {
                           <DocGroup label={t("Token")} busy={busy === wtKey} offTitle={notYetFulfilled ? offTitle : undefined}
                                     titles={[t("Print dispatch token"), t("Download dispatch token"), t("Share dispatch token")]}
                                     onOpen={() => openDoc(() => endpoints.warehouseTokenBlob(o.id, lang, lastTake[o.id]), wtKey)}
-                                    onDownload={() => downloadDoc(() => endpoints.warehouseTokenBlob(o.id, lang, lastTake[o.id]), wtKey, `dispatch-${o.soNo}.pdf`)}
+                                    onDownload={() => downloadDoc(() => endpoints.warehouseTokenBlob(o.id, lang, lastTake[o.id]), wtKey)}
                                     onShare={() => shareViaWhatsApp(() => endpoints.shareOrderTokenWhatsApp(o.id, lang, lastTake[o.id]), wtKey)} />
                           <DocGroup label={t("Challan")} busy={busy === dcKey} offTitle={notYetFulfilled ? offTitle : undefined}
                                     titles={[t("Print challan"), t("Download challan"), t("Share challan")]}
                                     onOpen={() => openDoc(() => endpoints.orderChallanBlob(o.id, lang, lastTake[o.id]), dcKey)}
-                                    onDownload={() => downloadDoc(() => endpoints.orderChallanBlob(o.id, lang, lastTake[o.id]), dcKey, `challan-${o.soNo}.pdf`)}
+                                    onDownload={() => downloadDoc(() => endpoints.orderChallanBlob(o.id, lang, lastTake[o.id]), dcKey)}
                                     onShare={() => shareViaWhatsApp(() => endpoints.shareOrderChallanWhatsApp(o.id, lang, lastTake[o.id]), dcKey)} />
                           <DocGroup label={t("Invoice")} busy={busy === invKey}
                                     titles={[t("Print invoice"), t("Download invoice"), t("Share invoice")]}
                                     onOpen={() => openDoc(() => endpoints.invoiceBlob(o.id, lang), invKey)}
-                                    onDownload={() => downloadDoc(() => endpoints.invoiceBlob(o.id, lang), invKey, `${o.soNo}.pdf`)}
+                                    onDownload={() => downloadDoc(() => endpoints.invoiceBlob(o.id, lang), invKey)}
                                     onShare={() => shareViaWhatsApp(() => endpoints.shareOrderInvoiceWhatsApp(o.id, lang), invKey)} />
                         </div>
                       </td>

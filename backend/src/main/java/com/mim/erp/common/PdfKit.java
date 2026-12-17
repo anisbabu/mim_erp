@@ -210,6 +210,7 @@ public final class PdfKit {
         Map.entry("Transport & lifting", "পরিবহন ও উঠানামা"),
         Map.entry("DELIVERY CHALLAN", "ডেলিভারি চালান"),
         Map.entry("TOKEN", "টোকেন"),
+        Map.entry("Token No", "টোকেন নং"),
         Map.entry("CHEQUE RECEIPT", "চেক প্রাপ্তি রসিদ"),
         Map.entry("Invoice No", "ইনভয়েস নং"),
         Map.entry("Order No", "অর্ডার নং"),

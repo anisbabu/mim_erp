@@ -156,6 +156,12 @@ class SalesPaymentFlowTest {
         assertThat(status(r.soId())).isEqualTo("PARTIALLY_DELIVERED");
 
         fulfil(r.soId(), "6");
+        // collected in two parts: each pickup has its own token number
+        assertThat(jdbc.queryForList("select token_no from delivery_challan where so_id = ?", String.class, r.soId()))
+            .hasSize(2).doesNotHaveDuplicates().allMatch(n -> n.matches("SC#\\d{6}"));
+        assertThat(sales.orderTokenFileName(r.soId(), null)).matches("Token-\\d{6}-\\d{6}\\.pdf");
+        assertThat(sales.invoiceFileName(r.soId())).matches("Invoice-\\d{6}\\.pdf");
+        assertThat(SalesService.fileName("challan", List.of("DC-2026-000027"))).isEqualTo("challan-000027.pdf");
         assertThat(status(r.soId())).isEqualTo("DELIVERED");      // the last 600 is not paid yet
         receive(c, "600");
         assertThat(status(r.soId())).isEqualTo("CLOSED");
@@ -201,5 +207,7 @@ class SalesPaymentFlowTest {
         assertThat(inv.totalValue()).isEqualByComparingTo("100");
         assertThat(jdbc.queryForObject("select count(*) from delivery_challan where so_id in (?,?)", Integer.class,
             paid.soId(), later.soId())).isEqualTo(2);
+        assertThat(jdbc.queryForList("select so_no from sales_order where customer_id = ?", String.class, c))
+            .hasSize(3).allMatch(n -> n.matches("SO-\\d{6}"));   // order first and day-end
     }
 }

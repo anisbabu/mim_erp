@@ -240,7 +240,7 @@ export type UnbilledGrn = {
 };
 export type PurchaseOrder = { id: string; poNo: string; supplierId: string; status: string; orderDate: string; note?: string; createdAt?: string };
 export type SalesOrder = { id: string; soNo: string; customerId: string; shopId: string; workflow: string; status: string; orderDate: string };
-export type DeliveryChallan = { id: string; dcNo: string; customerId: string; warehouseId: string; status: string; challanDate: string; collectedAt?: string | null; discountSale?: boolean };
+export type DeliveryChallan = { id: string; dcNo: string; tokenNo: string; customerId: string; warehouseId: string; status: string; challanDate: string; collectedAt?: string | null; discountSale?: boolean };
 export type ChallanLineView = { dcLineId: string; dcNo: string; productId: string; productName: string; warehouseId?: string; qty: number; unitPrice: number; unitCost: number; discountAmt: number; priceLower?: number; priceUpper?: number };
 export type SoLineView = { id: string; productId: string; productName: string; qty: number; qtyPending: number; unitPrice: number; service?: boolean };
 export type SalesReturnRow = {
@@ -454,6 +454,12 @@ function dropProducts<T>(p: Promise<T>): Promise<T> {
   return p.finally(() => { productsCache = null; });
 }
 
+/** The PDF with the file name the server gave it, e.g. Token-000024.pdf. */
+async function namedPdf(res: Response): Promise<File> {
+  const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? "document.pdf";
+  return new File([await res.blob()], name, { type: "application/pdf" });
+}
+
 export const endpoints = {
   // master
   products:   () => cachedProducts(),
@@ -585,15 +591,15 @@ export const endpoints = {
   orderPickups:  (soId: string) => api.get<PickupView[]>(`/api/sales/orders/${soId}/pickups`),
   openChallans: () => api.get<DeliveryChallan[]>("/api/sales/challans/open"),
   allChallans:  () => api.get<DeliveryChallan[]>("/api/sales/challans"),
-  invoiceBlob:  async (soId: string, lang: "en" | "bn" = "en"): Promise<Blob> => {
+  invoiceBlob:  async (soId: string, lang: "en" | "bn" = "en"): Promise<File> => {
     const token = loadToken();
     const res = await fetch(`${BASE}/api/sales/orders/${soId}/invoice?lang=${lang}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
     if (!res.ok) throw new Error("Failed to generate invoice");
-    return res.blob();
+    return namedPdf(res);
   },
-  warehouseTokenBlob: async (soId: string, lang: "en" | "bn" = "en", dcIds?: string[]): Promise<Blob> => {
+  warehouseTokenBlob: async (soId: string, lang: "en" | "bn" = "en", dcIds?: string[]): Promise<File> => {
     const token = loadToken();
     const res = await fetch(`${BASE}/api/sales/orders/${soId}/warehouse-token?lang=${lang}${dcIds?.length ? "&dc=" + dcIds.join(",") : ""}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -603,9 +609,9 @@ export const endpoints = {
       try { const b = await res.json(); if (b?.message) msg = b.message; } catch { /* ignore */ }
       throw new Error(msg);
     }
-    return res.blob();
+    return namedPdf(res);
   },
-  orderChallanBlob: async (soId: string, lang: "en" | "bn" = "en", dcIds?: string[]): Promise<Blob> => {
+  orderChallanBlob: async (soId: string, lang: "en" | "bn" = "en", dcIds?: string[]): Promise<File> => {
     const token = loadToken();
     const res = await fetch(`${BASE}/api/sales/orders/${soId}/challan?lang=${lang}${dcIds?.length ? "&dc=" + dcIds.join(",") : ""}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -615,9 +621,9 @@ export const endpoints = {
       try { const b = await res.json(); if (b?.message) msg = b.message; } catch { /* ignore */ }
       throw new Error(msg);
     }
-    return res.blob();
+    return namedPdf(res);
   },
-  challanTokenBlob: async (dcId: string, lang: "en" | "bn" = "en"): Promise<Blob> => {
+  challanTokenBlob: async (dcId: string, lang: "en" | "bn" = "en"): Promise<File> => {
     const token = loadToken();
     const res = await fetch(`${BASE}/api/sales/challans/${dcId}/token?lang=${lang}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -627,9 +633,9 @@ export const endpoints = {
       try { const b = await res.json(); if (b?.message) msg = b.message; } catch { /* ignore */ }
       throw new Error(msg);
     }
-    return res.blob();
+    return namedPdf(res);
   },
-  challanBlob: async (dcId: string, lang: "en" | "bn" = "en"): Promise<Blob> => {
+  challanBlob: async (dcId: string, lang: "en" | "bn" = "en"): Promise<File> => {
     const token = loadToken();
     const res = await fetch(`${BASE}/api/sales/challans/${dcId}/pdf?lang=${lang}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -639,7 +645,7 @@ export const endpoints = {
       try { const b = await res.json(); if (b?.message) msg = b.message; } catch { /* ignore */ }
       throw new Error(msg);
     }
-    return res.blob();
+    return namedPdf(res);
   },
   // "Share" on challan/token/invoice — sends the PDF straight to the customer's WhatsApp (Meta Cloud API), no OS share sheet.
   shareOrderTokenWhatsApp: (soId: string, lang: "en" | "bn", dcIds?: string[]) =>

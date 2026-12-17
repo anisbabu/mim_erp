@@ -30,6 +30,7 @@ export default function ChallanListPage() {
       const cust = customers[dc.customerId];
       return (
         dc.dcNo.toLowerCase().includes(q) ||
+        dc.tokenNo.toLowerCase().includes(q) ||
         (cust?.name ?? "").toLowerCase().includes(q) ||
         (cust?.mobile ?? "").includes(q) ||
         dc.challanDate.includes(q)
@@ -42,7 +43,7 @@ export default function ChallanListPage() {
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const pageItems = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
-  async function fetchBlob(dcId: string): Promise<{ blob: Blob; url: string } | null> {
+  async function fetchBlob(dcId: string): Promise<{ blob: File; url: string } | null> {
     setBusy(dcId);
     setTopMsg(null);
     try {
@@ -78,12 +79,12 @@ export default function ChallanListPage() {
     }
   }
 
-  async function downloadChallan(dcId: string, dcNo: string) {
+  async function downloadChallan(dcId: string) {
     const r = await fetchBlob(dcId);
     if (!r) return;
     const a = document.createElement("a");
     a.href = r.url;
-    a.download = `${dcNo}.pdf`;
+    a.download = r.blob.name;
     a.click();
     URL.revokeObjectURL(r.url);
   }
@@ -130,7 +131,7 @@ export default function ChallanListPage() {
               const loading = busy === dc.id;
               return (
                 <tr key={dc.id}>
-                  <td className="font-mono text-[13px] text-brand">{dc.dcNo}</td>
+                  <td className="font-mono text-[13px] text-brand">{dc.dcNo}<div className="text-[12px] muted">{dc.tokenNo}</div></td>
                   <td>
                     <div>{cust ? dn(cust) : "—"}</div>
                     {cust?.mobile && (
@@ -159,7 +160,7 @@ export default function ChallanListPage() {
                         {loading ? "…" : `🖨 ${t("Print")}`}
                       </button>
                       <button className="btn btn-print btn-sm" disabled={loading} title={t("Download PDF")}
-                        onClick={() => downloadChallan(dc.id, dc.dcNo)}>
+                        onClick={() => downloadChallan(dc.id)}>
                         ↓ PDF
                       </button>
                       <button className="btn-ghost btn-sm" disabled={loading} title={t("Print warehouse gate-pass token (with QR)")}
