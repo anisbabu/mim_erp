@@ -564,7 +564,14 @@ final class StatementPdf {
                     BigDecimal add = (BigDecimal) b.get("transport"), less = (BigDecimal) b.get("discount");
                     boolean extra = add.signum() != 0 || less.signum() != 0;
                     regTotal(t, k, w, bn ? "উপমোট:" : "Sub Total:", b.get("qty"), b.get("subTotal"), null, extra ? 0.4f : 0.8f);
-                    if (add.signum() != 0) regExtra(t, k, w, bn ? "যোগ: পরিবহন ও উঠানো-নামানো" : "Add: Transport & Lifting", add);
+                    BigDecimal lifting = (BigDecimal) b.get("lifting");
+                    if (lifting == null) {
+                        if (add.signum() != 0) regExtra(t, k, w, bn ? "যোগ: পরিবহন ও উঠানো-নামানো" : "Add: Transport & Lifting", add);
+                    } else {
+                        BigDecimal carriage = add.subtract(lifting);
+                        if (carriage.signum() != 0) regExtra(t, k, w, bn ? "যোগ: পরিবহন" : "Add: Transport", carriage);
+                        if (lifting.signum() != 0) regExtra(t, k, w, bn ? "যোগ: উঠানো-নামানো" : "Add: Lifting", lifting);
+                    }
                     if (less.signum() != 0) {
                         String by = b.get("discountBy") == null || b.get("discountBy").toString().isBlank() ? "" : " (" + b.get("discountBy") + ")";
                         regExtra(t, k, w, (bn ? "বাদ: ডিসকাউন্ট" : "Less: Discount") + by, less.negate());

@@ -86,6 +86,7 @@ export default function NewSalePage() {
   const [masters, setMasters] = useState<MasterLine[]>([blankMaster()]);
   const [focusTarget, setFocusTarget] = useState<{ mi: number; di: number } | null>(null);
   const [transport, setTransport]   = useState("");
+  const [lifting, setLifting]       = useState("");
   const [msg, setMsg]   = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [demo, setDemo] = useState<{ id: string; code: string; skipped: string[] } | null>(null);
@@ -308,7 +309,7 @@ export default function NewSalePage() {
   }
 
   // Enter on an empty product = nothing more to add: drop the blank row. In a Custom line carry on with a new
-  // line; otherwise go to Transport & Lifting, or Save when that isn't shown.
+  // line; otherwise go to Transport, or Save when that isn't shown.
   function finishLines(mi: number, di: number) {
     const m = masters[mi];
     if (di > 0) {
@@ -339,7 +340,8 @@ export default function NewSalePage() {
   const allDetails = useMemo(() => masters.flatMap((m) => m.details), [masters]);
   const grandGross    = allDetails.reduce((s, l) => s + Number(l.qty) * Number(l.unitPrice), 0);
   const totalDiscount = allDetails.reduce((s, l) => s + lineDiscountAmt(l), 0);
-  const totalTransport = Number(transport) || 0;
+  const totalLifting   = Number(lifting) || 0;
+  const totalTransport = (Number(transport) || 0) + totalLifting;   // both charges
   const netTotal      = grandGross - totalDiscount + totalTransport;
   const anyDiscount   = totalDiscount > 0;
 
@@ -404,6 +406,7 @@ export default function NewSalePage() {
         priceOverrideBy:     "(not authorised)",   // server keeps it only on lines that need it (band or below FIFO cost)
         discountBy:          anyDiscount ? "MIM Enterprise" : null,
         transportAndLifting: totalTransport || null,
+        lifting:             totalTransport ? totalLifting : null,
         deliveryAddress:     deliveryAddress.trim() || null,
         deliveryMobile:      deliveryMobile.trim() || null,
         cashAccount:         paymentMode === "BANK" ? (bankLedger || null) : null,
@@ -418,7 +421,7 @@ export default function NewSalePage() {
         .then((r) => addToMsg(`${t("Sent to WhatsApp")} ${r.sentTo}`))
         .catch((e: any) => addToMsg(`${t("Invoice not sent to WhatsApp")}: ${e.message}`));
       setMasters([blankMaster()]);
-      setTransport(""); setDeliveryAddress(""); setDeliveryMobile("");
+      setTransport(""); setLifting(""); setDeliveryAddress(""); setDeliveryMobile("");
       setPanelProductId(""); setStockPanel([]);
       customerRef.current?.querySelector<HTMLElement>("button.inp")?.focus();   // ready for the next order
     } catch (e: any) {
@@ -810,10 +813,14 @@ export default function NewSalePage() {
               <span className="text-xs muted text-right">{t("Total discount")}</span>
               <span className="tabular-nums text-right" style={{ color: "#b3261e" }}>-{totalDiscount.toFixed(2)}</span>
             </>)}
-            <span className="text-xs muted text-right">{t("Transport & Lifting")}</span>
+            <span className="text-xs muted text-right">{t("Transport charge")}</span>
             <input ref={transportRef} className="inp text-right tabular-nums" style={{ width: 120 }}
               type="number" min={0} placeholder="0"
               value={transport} onChange={(e) => setTransport(e.target.value)} />
+            <span className="text-xs muted text-right">{t("Lifting charge")}</span>
+            <input className="inp text-right tabular-nums" style={{ width: 120 }}
+              type="number" min={0} placeholder="0"
+              value={lifting} onChange={(e) => setLifting(e.target.value)} />
             <span className="text-xs muted font-semibold text-right">{t("Net total")}</span>
             <span className="tabular-nums font-bold text-right text-base" style={{ color: "var(--brand)" }}>
               {netTotal.toFixed(2)}

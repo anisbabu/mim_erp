@@ -30,6 +30,7 @@ export default function ConsolidatePage() {
   const [overrideBy, setOverrideBy]   = useState("");
   const [discount, setDiscount]       = useState("");
   const [transport, setTransport]     = useState("");
+  const [lifting, setLifting]         = useState("");
   const [lines, setLines]             = useState<ChallanLineView[]>([]);
   const [edits, setEdits]             = useState<Record<string, LineEdit>>({});
   const [linesLoading, setLinesLoading] = useState(false);
@@ -91,7 +92,8 @@ export default function ConsolidatePage() {
     return s + l.qty * Number(e?.unitPrice ?? l.unitPrice);
   }, 0);
   const totalDiscount = Math.min(Number(discount) || 0, grandGross);
-  const totalTransport = Number(transport) || 0;
+  const totalLifting = Number(lifting) || 0;
+  const totalTransport = (Number(transport) || 0) + totalLifting;   // both charges
   const netTotal = grandGross - totalDiscount + totalTransport;
 
   async function submit() {
@@ -107,6 +109,7 @@ export default function ConsolidatePage() {
         priceOverrideBy:  anyOut ? (overrideBy.trim() || "(not authorised)") : null,
         discountBy:       totalDiscount > 0 ? (overrideBy || null) : null,
         transportAndLifting: totalTransport || null,
+        lifting:          totalTransport ? totalLifting : null,
         lineOverrides: lines.map((l) => {
           const lineGross = l.qty * Number(edits[l.dcLineId]?.unitPrice ?? l.unitPrice);
           const lineDisc  = grandGross > 0 ? (lineGross / grandGross) * totalDiscount : 0;
@@ -118,7 +121,7 @@ export default function ConsolidatePage() {
         }),
       });
       setMsg({ kind: "ok", text: `${t("Invoice")} ${r.soNo} · ${r.challanIds.length} ${t("challan(s)")} · ${t("net")} ${Number(r.totalValue).toFixed(2)}` });
-      setCustomerId(""); setLines([]); setEdits({}); setOverrideBy(""); setDiscount(""); setTransport("");
+      setCustomerId(""); setLines([]); setEdits({}); setOverrideBy(""); setDiscount(""); setTransport(""); setLifting("");
       loadChallans();
     } catch (e: any) { setMsg({ kind: "err", text: e.message }); }
     finally { setBusy(false); }
@@ -235,13 +238,23 @@ export default function ConsolidatePage() {
                       </td>
                     </tr>
                     <tr>
-                      <td colSpan={4} className="text-right text-sm muted">{t("Transport & Lifting")}</td>
+                      <td colSpan={4} className="text-right text-sm muted">{t("Transport charge")}</td>
                       <td colSpan={2} className="text-right">
                         <input className="inp text-right tabular-nums"
                           style={{ width: 100, marginLeft: "auto" }}
                           type="number" min={0} placeholder="0"
                           value={transport}
                           onChange={(e) => setTransport(e.target.value)} />
+                      </td>
+                    </tr>
+                    <tr>
+                      <td colSpan={4} className="text-right text-sm muted">{t("Lifting charge")}</td>
+                      <td colSpan={2} className="text-right">
+                        <input className="inp text-right tabular-nums"
+                          style={{ width: 100, marginLeft: "auto" }}
+                          type="number" min={0} placeholder="0"
+                          value={lifting}
+                          onChange={(e) => setLifting(e.target.value)} />
                       </td>
                     </tr>
                     <tr>

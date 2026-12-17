@@ -222,6 +222,8 @@ public final class PdfKit {
         Map.entry("Bank Deposit", "জমা ব্যাংক"),
         Map.entry("Balance Due", "মোট বাকি"),
         Map.entry("Transport & lifting", "পরিবহন ও উঠানামা"),
+        Map.entry("Transport", "পরিবহন"),
+        Map.entry("Lifting", "উঠানামা"),
         Map.entry("DELIVERY CHALLAN", "ডেলিভারি চালান"),
         Map.entry("TOKEN", "টোকেন"),
         Map.entry("Token No", "টোকেন নং"),

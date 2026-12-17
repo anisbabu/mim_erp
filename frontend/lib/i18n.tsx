@@ -1218,6 +1218,8 @@ export const DICT: Record<string, { en: string; bn: string }> = {
   "no band": { en: "no band", bn: "সীমা নেই" },
   "Gross": { en: "Gross", bn: "মোট (ডিসকাউন্টের আগে)" },
   "Discount": { en: "Discount", bn: "ডিসকাউন্ট" },
+  "Transport charge": { en: "Transport", bn: "পরিবহন" },
+  "Lifting charge": { en: "Lifting", bn: "উঠানো-নামানো" },
   "Transport & Lifting": { en: "Transport & Lifting", bn: "পরিবহন ও উঠানো-নামানো" },
   "Net total": { en: "Net total", bn: "নিট মোট" },
   "Paid in full: booked when you save": { en: "Paid in full: booked when you save", bn: "পুরো টাকা পরিশোধিত: সেভ করলেই হিসাবে উঠবে" },

@@ -423,11 +423,11 @@ public class ReportService {
         for (Map<String, Object> r : jdbc.queryForList("""
             select d.*, c.code as customer_code, c.name as customer_name, c.name_bn as customer_name_bn
             from (select o.id, o.so_no as ref, o.order_date as day, o.created_at, o.customer_id, o.payment_mode as mode,
-                         o.transport_and_lifting as transport, o.discount_by,
+                         o.transport_and_lifting as transport, o.lifting, o.discount_by,
                          exists (select 1 from so_line l where l.so_id = o.id and l.qty_pending > 0) as pending
                   from sales_order o where o.order_date between ?::date and ?::date and o.status not in ('DRAFT','CANCELLED')
                   union all
-                  select dc.id, dc.dc_no, dc.challan_date, dc.created_at, dc.customer_id, 'CREDIT', 0, dc.discount_by, false
+                  select dc.id, dc.dc_no, dc.challan_date, dc.created_at, dc.customer_id, 'CREDIT', 0, null::numeric, dc.discount_by, false
                   from delivery_challan dc where dc.so_id is null and dc.status <> 'CANCELLED' and dc.challan_date between ?::date and ?::date) d
             join customer c on c.id = d.customer_id
             order by d.day, d.created_at, d.ref
@@ -437,6 +437,7 @@ public class ReportService {
             b.put("customerCode", r.get("customer_code")); b.put("customer", r.get("customer_name")); b.put("customerBn", r.get("customer_name_bn"));
             b.put("mode", r.get("mode")); b.put("pending", r.get("pending")); b.put("discountBy", r.get("discount_by"));
             b.put("transport", bd(r.get("transport")));
+            b.put("lifting", r.get("lifting"));   // part of transport; null = the two were typed as one amount
             b.put("lines", new ArrayList<Map<String, Object>>());
             bills.put((UUID) r.get("id"), b);
         }

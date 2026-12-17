@@ -59,7 +59,8 @@ public class SalesDtos {
         BigDecimal transportAndLifting,
         String deliveryAddress,                             // overrides customer address for this order only
         String deliveryMobile,
-        String cashAccount                                  // bank ledger code when paymentMode = BANK; null = default deposit bank
+        String cashAccount,                                 // bank ledger code when paymentMode = BANK; null = default deposit bank
+        BigDecimal lifting                                  // the lifting part of transportAndLifting; null = not split
     ) {}
 
     /** DC_FIRST: issue one challan now (single warehouse). */
@@ -76,7 +77,8 @@ public class SalesDtos {
     /** DC_FIRST consolidation at day end: roll a customer's challans into one SO. */
     public record ConsolidateRequest(UUID customerId, String paymentMode, String creditOverrideBy,
         String priceOverrideBy, String discountBy, BigDecimal transportAndLifting, List<LineOverride> lineOverrides,
-        String cashAccount) {}   // bank ledger code when paymentMode = BANK; null = default deposit bank
+        String cashAccount,      // bank ledger code when paymentMode = BANK; null = default deposit bank
+        BigDecimal lifting) {}   // the lifting part of transportAndLifting; null = not split
 
     /** One challan line surfaced for the consolidation review form. */
     public record ChallanLineView(UUID dcLineId, String dcNo, UUID productId, String productName,

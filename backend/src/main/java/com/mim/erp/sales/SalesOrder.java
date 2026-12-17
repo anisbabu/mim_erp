@@ -28,7 +28,8 @@ public class SalesOrder {
     private java.time.OffsetDateTime createdAt;   // newest first within a day; the number's prefix has changed over time
     private String creditOverrideBy;  // audit: who authorised an over-limit credit sale
     private String discountBy;        // audit: who authorised the discount
-    private BigDecimal transportAndLifting = BigDecimal.ZERO;
+    private BigDecimal transportAndLifting = BigDecimal.ZERO;   // total of both
+    private BigDecimal lifting;       // the lifting part of that total; null = older sale, typed as one amount
     @Column(name = "delivery_address") private String deliveryAddress;  // overrides customer address for this order only
     @Column(name = "delivery_mobile")  private String deliveryMobile;
 

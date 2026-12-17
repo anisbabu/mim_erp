@@ -179,6 +179,7 @@ public class SalesService {
         so.setDiscountBy(req.discountBy());
         BigDecimal soTransport = req.transportAndLifting() != null ? req.transportAndLifting() : BigDecimal.ZERO;
         so.setTransportAndLifting(soTransport);
+        so.setLifting(liftingPart(req.lifting(), soTransport));
         so.setDeliveryAddress(blankToNull(req.deliveryAddress()));
         so.setDeliveryMobile(blankToNull(req.deliveryMobile()));
         so.setCashAccount(blankToNull(req.cashAccount()));
@@ -466,6 +467,7 @@ public class SalesService {
         so.setCreditOverrideBy(req.creditOverrideBy());
         BigDecimal transport = req.transportAndLifting() != null ? req.transportAndLifting() : BigDecimal.ZERO;
         so.setTransportAndLifting(transport);
+        so.setLifting(liftingPart(req.lifting(), transport));
 
         int ln = 1;
         BigDecimal totalVat = BigDecimal.ZERO, totalDiscount = BigDecimal.ZERO;
@@ -591,7 +593,7 @@ public class SalesService {
             // FIFO split one allocation across cost layers at an unchanged price)
             List<PricedLine> lines = wholeOrderPricedLines(so, bn);
             BigDecimal transport = so.getTransportAndLifting() != null ? so.getTransportAndLifting() : BigDecimal.ZERO;
-            BigDecimal grandTotal = pricedLinesTable(doc, kit, lines, transport, true);
+            BigDecimal grandTotal = pricedLinesTable(doc, kit, lines, transport, so.getLifting(), true);
 
             balanceBox(doc, kit, bn, so.getCustomerId(), so.getId(), so.getOrderDate(), so.getPaymentMode(), grandTotal);
             })));
@@ -669,7 +671,7 @@ public class SalesService {
                 custOpt.orElse(null), so.getSalespersonId(), so.getShopId(), null, delivery.mobile(), delivery.address()));
 
             // lines table: just the goods on this challan — transport is an invoice-time charge, not shown here
-            pricedLinesTable(doc, kit, pricedLines, BigDecimal.ZERO, true);
+            pricedLinesTable(doc, kit, pricedLines, BigDecimal.ZERO, null, true);
 
             // balance box: the whole order's figures, same as the invoice, so they always agree
             balanceBox(doc, kit, bn, so.getCustomerId(), so.getId(), so.getOrderDate(), so.getPaymentMode(),
@@ -733,7 +735,7 @@ public class SalesService {
                 delivery.mobile(), delivery.address()));
 
             // this pickup's own priced goods — transport is an invoice-time charge, not shown here
-            pricedLinesTable(doc, kit, pricedLines, BigDecimal.ZERO, false);
+            pricedLinesTable(doc, kit, pricedLines, BigDecimal.ZERO, null, false);
 
             // balance box: the whole order's figures, same as the invoice — only when this challan is
             // already under an order (a DC_FIRST challan not yet consolidated has no order to bracket)
@@ -906,7 +908,7 @@ public class SalesService {
                 }
 
                 // this pickup's own priced goods — transport is an invoice-time charge, not shown here
-                pricedLinesTable(doc, kit, new ArrayList<>(grouped.values()), BigDecimal.ZERO, false);
+                pricedLinesTable(doc, kit, new ArrayList<>(grouped.values()), BigDecimal.ZERO, null, false);
 
                 // balance box: the whole order's figures, same as the invoice, repeated on every pickup's page
                 balanceBox(doc, kit, bn, so.getCustomerId(), so.getId(), so.getOrderDate(), so.getPaymentMode(), wholeTotal);
@@ -1125,6 +1127,13 @@ public class SalesService {
             .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
+    /** The lifting part of a sale's transport & lifting total; null when the two were not typed separately. */
+    private static BigDecimal liftingPart(BigDecimal lifting, BigDecimal total) {
+        if (lifting != null && (lifting.signum() < 0 || lifting.compareTo(total) > 0))
+            throw new ApiException("Transport and lifting cannot be negative");
+        return lifting;
+    }
+
     /** Net value of an order: lines after discount, plus transport. */
     private static BigDecimal orderTotal(SalesOrder so) {
         BigDecimal t = so.getLines().stream()
@@ -1305,9 +1314,11 @@ public class SalesService {
      * rows at the foot — the table every priced document (invoice, challan, token) shares. {@code shade}
      * alternates background per distinct {@code groupKey} when there is more than one. Returns this
      * table's own grand total (just the lines passed in, plus {@code transport} — never the whole
-     * order's total for a document that only prints part of it).
+     * order's total for a document that only prints part of it). {@code lifting} is the part of
+     * {@code transport} that is lifting, printed on its own row; null = one combined row.
      */
-    private BigDecimal pricedLinesTable(Document doc, PdfKit kit, List<PricedLine> lines, BigDecimal transport, boolean shade) throws DocumentException {
+    private BigDecimal pricedLinesTable(Document doc, PdfKit kit, List<PricedLine> lines, BigDecimal transport,
+                                        BigDecimal lifting, boolean shade) throws DocumentException {
         Color teal = PdfKit.TINT;
         PdfPTable tbl = new PdfPTable(5);
         tbl.setWidthPercentage(100);
@@ -1364,7 +1375,13 @@ public class SalesService {
         if (discSum.signum() > 0)
             summaryRow(tbl, kit, kit.l("Discount"), "-" + fmt(discSum), false, labelW, colW[4]);
         if (transport.signum() > 0) {
-            summaryRow(tbl, kit, kit.l("Transport & lifting"), fmt(transport), false, labelW, colW[4]);
+            if (lifting == null) {
+                summaryRow(tbl, kit, kit.l("Transport & lifting"), fmt(transport), false, labelW, colW[4]);
+            } else {
+                BigDecimal carriage = transport.subtract(lifting);
+                if (carriage.signum() > 0) summaryRow(tbl, kit, kit.l("Transport"), fmt(carriage), false, labelW, colW[4]);
+                if (lifting.signum() > 0) summaryRow(tbl, kit, kit.l("Lifting"), fmt(lifting), false, labelW, colW[4]);
+            }
             grandTotal = grandTotal.add(transport);
         }
         summaryRow(tbl, kit, kit.l("TOTAL"), fmt(grandTotal), true, labelW, colW[4]);

@@ -121,7 +121,9 @@ export default function SalesRegisterPage() {
                           <tr key={i}><td colSpan={2} /><td>{pick(l.name, l.nameBn)}</td><td className="n" style={{ width: 90 }}>{num(l.qty)}</td>
                             <td>{t(l.unit)}</td><td className="n" style={{ width: 105 }}>{num(l.rate)}</td><td /><td className="n" style={{ width: 130 }}>{num(l.amount)}</td></tr>))}
                         {total(t("Sub total"), b.subTotal, !extra, b.qty)}
-                        {Number(b.transport) !== 0 && more(`${t("Add:")} ${t("Transport & Lifting")}`, b.transport)}
+                        {b.lifting == null && Number(b.transport) !== 0 && more(`${t("Add:")} ${t("Transport & Lifting")}`, b.transport)}
+                        {b.lifting != null && Number(b.transport) !== Number(b.lifting) && more(`${t("Add:")} ${t("Transport charge")}`, b.transport - b.lifting)}
+                        {b.lifting != null && Number(b.lifting) !== 0 && more(`${t("Add:")} ${t("Lifting charge")}`, b.lifting)}
                         {Number(b.discount) !== 0 && more(`${t("Less:")} ${t("Discount")}${b.discountBy ? ` (${b.discountBy})` : ""}`, -b.discount)}
                         {extra && total(t("Net total"), b.net, true)}
                       </Fragment>

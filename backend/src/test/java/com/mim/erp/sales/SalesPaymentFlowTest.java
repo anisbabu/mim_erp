@@ -97,7 +97,25 @@ class SalesPaymentFlowTest {
 
     private SalesDtos.OrderResult order(UUID customer, String mode, String transport, SalesDtos.Allocation... a) {
         return sales.createOrder(new SalesDtos.CreateOrderRequest(shop, customer, user, mode, List.of(a),
-            null, "test", "test", transport == null ? null : bd(transport), null, null, null));
+            null, "test", "test", transport == null ? null : bd(transport), null, null, null, null));
+    }
+
+    @Test
+    void transportAndLiftingPrintOnTheirOwnRows() {
+        UUID c = customer();
+        var split = sales.createOrder(new SalesDtos.CreateOrderRequest(shop, c, user, "CREDIT", List.of(now("5", "100", null)),
+            null, "test", "test", bd("70"), null, null, null, bd("30")));
+        assertThat(split.totalValue()).isEqualByComparingTo("570");
+        assertThat(text(sales.generateInvoicePdf(split.soId(), false)))
+            .contains("Transport", "40.00", "Lifting", "30.00", "570.00").doesNotContain("Transport & lifting");
+
+        // a sale typed as one amount keeps the combined row
+        assertThat(text(sales.generateInvoicePdf(order(c, "CREDIT", "70", now("5", "100", null)).soId(), false)))
+            .contains("Transport & lifting");
+
+        assertThatThrownBy(() -> sales.createOrder(new SalesDtos.CreateOrderRequest(shop, c, user, "CREDIT",
+                List.of(now("5", "100", null)), null, "test", "test", bd("20"), null, null, null, bd("30"))))
+            .isInstanceOf(ApiException.class).hasMessageContaining("cannot be negative");
     }
 
     private void fulfil(UUID soId, String qty) {
@@ -208,7 +226,7 @@ class SalesPaymentFlowTest {
     void dayEndInvoiceClosesWhenPaidAndReopensAsInvoiced() {
         UUID c = customer();
         sales.issueChallan(new SalesDtos.IssueChallanRequest(shop, c, user, warehouse, List.of(now("5", "100", null)), "test", null));
-        var inv = sales.consolidate(new SalesDtos.ConsolidateRequest(c, "CREDIT", null, null, null, bd("20"), null, null));
+        var inv = sales.consolidate(new SalesDtos.ConsolidateRequest(c, "CREDIT", null, null, null, bd("20"), null, null, null));
         assertThat(status(inv.soId())).isEqualTo("INVOICED");
         assertThat((BigDecimal) progress(inv.soId()).get("invoiced")).isEqualByComparingTo("520");
 
@@ -223,7 +241,7 @@ class SalesPaymentFlowTest {
     void cashDayEndInvoiceClosesAtOnce() {
         UUID c = customer();
         sales.issueChallan(new SalesDtos.IssueChallanRequest(shop, c, user, warehouse, List.of(now("2", "100", null)), "test", null));
-        var inv = sales.consolidate(new SalesDtos.ConsolidateRequest(c, "CASH", null, null, null, null, null, null));
+        var inv = sales.consolidate(new SalesDtos.ConsolidateRequest(c, "CASH", null, null, null, null, null, null, null));
         assertThat(status(inv.soId())).isEqualTo("CLOSED");
     }
 
@@ -235,11 +253,11 @@ class SalesPaymentFlowTest {
         fulfil(later.soId(), "2");                                         // delivered from the orders screen
         assertThat(sales.openChallans()).noneMatch(d -> c.equals(d.getCustomerId()));
         assertThat(sales.openChallanLines(c)).isEmpty();
-        assertThatThrownBy(() -> sales.consolidate(new SalesDtos.ConsolidateRequest(c, "CASH", null, null, null, null, null, null)))
+        assertThatThrownBy(() -> sales.consolidate(new SalesDtos.ConsolidateRequest(c, "CASH", null, null, null, null, null, null, null)))
             .isInstanceOf(ApiException.class).hasMessageContaining("No open challans");
 
         var dc = sales.issueChallan(new SalesDtos.IssueChallanRequest(shop, c, user, warehouse, List.of(now("1", "100", null)), "test", null));
-        var inv = sales.consolidate(new SalesDtos.ConsolidateRequest(c, "CASH", null, null, null, null, null, null));
+        var inv = sales.consolidate(new SalesDtos.ConsolidateRequest(c, "CASH", null, null, null, null, null, null, null));
         assertThat(inv.challanIds()).containsExactly(dc.getId());
         assertThat(inv.totalValue()).isEqualByComparingTo("100");
         assertThat(jdbc.queryForObject("select count(*) from delivery_challan where so_id in (?,?)", Integer.class,
