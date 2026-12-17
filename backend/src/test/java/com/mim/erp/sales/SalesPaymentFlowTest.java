@@ -191,7 +191,14 @@ class SalesPaymentFlowTest {
         assertThat(progress(paid.soId()).get("payStatus")).isEqualTo("PAID");
         assertThat(progress(old.soId()).get("payStatus")).isEqualTo("UNPAID");
 
+        assertThat(soStatus.invoices(c)).filteredOn(i -> paid.soNo().equals(i.get("bill_no"))).hasSize(2).allSatisfy(i -> {
+            assertThat((String) i.get("challan_no")).matches("CN#\\d{6}");
+            assertThat((List<?>) i.get("paid_by")).singleElement().satisfies(p -> assertThat(((Map<?, ?>) p).get("kind")).isEqualTo("CASH"));
+        });
+
         receive(c, "600");   // an ordinary receipt still pays the oldest bills
+        assertThat(soStatus.invoices(c)).filteredOn(i -> old.soNo().equals(i.get("bill_no"))).singleElement().satisfies(i ->
+            assertThat((String) ((Map<?, ?>) ((List<?>) i.get("paid_by")).get(0)).get("no")).matches("RV#\\d{6}"));
         assertThat(status(old.soId())).isEqualTo("CLOSED");
         assertThat(status(next.soId())).isEqualTo("CLOSED");
     }

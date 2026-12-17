@@ -46,6 +46,10 @@ public class BillService implements ApplicationRunner {
     private static final String SALE_CASH = "(i.kind = 'CREDIT' and i.source_type = 'SALES_DELIVERY' and exists ("
         + "select 1 from journal_entry je where je.id = i.journal_id and je.reversal_of is null))";
 
+    /** Sales invoice number of a day-end challan's bill (item i); null for every other item. */
+    private static final String DAY_END_BILL = "(select so.so_no from delivery_challan d join sales_order so on so.id = d.so_id"
+        + " where i.source_type = 'SALES_DELIVERY' and d.id = i.source_id)";
+
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
     private final org.springframework.beans.factory.ObjectProvider<PartyListener> listeners;
@@ -435,12 +439,12 @@ public class BillService implements ApplicationRunner {
     /** Open bills (oldest bill date first) and unallocated credits / advances of one party. */
     public Map<String, Object> openItems(String partyType, UUID partyId) {
         List<Map<String, Object>> rows = jdbc.queryForList("""
-            select i.id, i.kind, i.source_type, i.doc_no, i.doc_date, i.due_date, i.amount, i.hold_auto,
+            select i.id, i.kind, i.source_type, coalesce(%s || ' / ' || i.doc_no, i.doc_no) as doc_no, i.doc_date, i.due_date, i.amount, i.hold_auto,
                    i.amount - coalesce((select sum(x.amount) from bill_allocation x where x.bill_id = i.id or x.credit_id = i.id), 0) as open_amount
             from party_item i
             where i.party_type = ? and i.party_id = ?
             order by i.doc_date, i.due_date, i.created_at
-        """, partyType, partyId);
+        """.formatted(DAY_END_BILL), partyType, partyId);
         List<Map<String, Object>> bills = new ArrayList<>(), credits = new ArrayList<>(), matched = new ArrayList<>();
         BigDecimal billTotal = BigDecimal.ZERO, creditTotal = BigDecimal.ZERO;
         for (Map<String, Object> r : rows) {
@@ -471,13 +475,15 @@ public class BillService implements ApplicationRunner {
     public List<Map<String, Object>> allocationsOf(UUID journalId) {
         UUID credit = itemOf(journalId);
         if (credit == null) return List.of();
-        return jdbc.queryForList("""
-            select b.doc_no, b.doc_date, b.amount as bill_amount, x.amount,
-                   (select coalesce(sum(a2.amount), 0) from bill_allocation a2 where a2.bill_id = b.id) as bill_paid
-            from bill_allocation x join party_item b on b.id = case when x.credit_id = ? then x.bill_id else x.credit_id end
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+            select coalesce(%s, i.doc_no) as doc_no, i.doc_date, i.amount as bill_amount, x.amount,
+                   (select coalesce(sum(a2.amount), 0) from bill_allocation a2 where a2.bill_id = i.id) as bill_paid
+            from bill_allocation x join party_item i on i.id = case when x.credit_id = ? then x.bill_id else x.credit_id end
             where x.credit_id = ? or x.bill_id = ?
-            order by b.doc_date, b.due_date
-        """, credit, credit, credit);
+            order by i.doc_date, i.due_date
+        """.formatted(DAY_END_BILL), credit, credit, credit);
+        rows.forEach(r -> r.put("doc_no", com.mim.erp.common.PdfKit.docNo((String) r.get("doc_no"))));   // as on the printed bill
+        return rows;
     }
 
     /**

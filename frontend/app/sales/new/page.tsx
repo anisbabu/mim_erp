@@ -35,6 +35,19 @@ function blankMaster(): MasterLine {
   return { key: Math.random().toString(36).slice(2), custom: false, qty: "1", name: "", nameBn: "", nameTouched: false, details: [blankDetail()] };
 }
 
+/** Share a Taka discount on the whole bill over its lines by their net value, to the paisa; the last line takes the rest. */
+function spreadDiscount(lines: DetailLine[], off: number): Map<DetailLine, number> {
+  const out = new Map<DetailLine, number>();
+  const net = lines.map((l) => Math.max(0, Math.round((Number(l.qty) * Number(l.unitPrice) - lineDiscountAmt(l)) * 100)));
+  let left = Math.round(off * 100), base = net.reduce((s, n) => s + n, 0);
+  lines.forEach((l, i) => {
+    const share = base > 0 ? Math.min(net[i], Math.round((left * net[i]) / base)) : 0;
+    out.set(l, share / 100);
+    left -= share; base -= net[i];
+  });
+  return out;
+}
+
 /** discount is a % of the line's gross (qty × unit price) — the flat amount the backend expects. */
 function lineDiscountAmt(l: DetailLine): number {
   const gross = Number(l.qty) * Number(l.unitPrice) || 0;
@@ -85,6 +98,7 @@ export default function NewSalePage() {
   const [bankLedger, setBankLedger]     = useState("");
   const [masters, setMasters] = useState<MasterLine[]>([blankMaster()]);
   const [focusTarget, setFocusTarget] = useState<{ mi: number; di: number } | null>(null);
+  const [billDiscount, setBillDiscount] = useState("");   // Taka off the whole bill, on top of any line discount
   const [transport, setTransport]   = useState("");
   const [lifting, setLifting]       = useState("");
   const [msg, setMsg]   = useState<{ kind: "ok" | "err"; text: string } | null>(null);
@@ -94,7 +108,7 @@ export default function NewSalePage() {
   const [demoLoaded, setDemoLoaded] = useState(false);
   const customerRef  = useRef<HTMLDivElement>(null);
   const shopRef      = useRef<HTMLSelectElement>(null);
-  const transportRef = useRef<HTMLInputElement>(null);
+  const chargesRef = useRef<HTMLInputElement>(null);   // first box under the lines: Discount
   const saveRef      = useRef<HTMLButtonElement>(null);
 
   // keyboard-only entry: start at the shop when one must be chosen, else with the customer list open
@@ -309,7 +323,7 @@ export default function NewSalePage() {
   }
 
   // Enter on an empty product = nothing more to add: drop the blank row. In a Custom line carry on with a new
-  // line; otherwise go to Transport, or Save when that isn't shown.
+  // line; otherwise go to Discount, or Save when that isn't shown.
   function finishLines(mi: number, di: number) {
     const m = masters[mi];
     if (di > 0) {
@@ -318,7 +332,7 @@ export default function NewSalePage() {
       setFocusTarget({ mi: mi + 1, di: 0 });
       return;
     }
-    (transportRef.current ?? saveRef.current)?.focus();
+    (chargesRef.current ?? saveRef.current)?.focus();
     if (!m.custom && !m.details[0].qty && !m.details[0].unitPrice) removeLine(mi);
   }
 
@@ -339,7 +353,9 @@ export default function NewSalePage() {
 
   const allDetails = useMemo(() => masters.flatMap((m) => m.details), [masters]);
   const grandGross    = allDetails.reduce((s, l) => s + Number(l.qty) * Number(l.unitPrice), 0);
-  const totalDiscount = allDetails.reduce((s, l) => s + lineDiscountAmt(l), 0);
+  const lineDiscounts = allDetails.reduce((s, l) => s + lineDiscountAmt(l), 0);
+  const billOff       = Number(billDiscount) || 0;
+  const totalDiscount = lineDiscounts + billOff;
   const totalLifting   = Number(lifting) || 0;
   const totalTransport = (Number(transport) || 0) + totalLifting;   // both charges
   const netTotal      = grandGross - totalDiscount + totalTransport;
@@ -365,8 +381,9 @@ export default function NewSalePage() {
         if (!(Number(d.serviceCost) > 0)) return { key: `cost-${mi}-${di}`, text: t("Enter what we pay them.") + row };
       }
     }
+    if (billOff < 0 || (billOff > 0 && billOff > grandGross - lineDiscounts + 0.004)) return { key: "billDiscount", text: t("The discount can't be more than the total.") };
     return null;
-  }, [shopId, customerId, needsSalesperson, salespersonId, masters, allDetails.length, products, t]);
+  }, [shopId, customerId, needsSalesperson, salespersonId, masters, allDetails.length, products, billOff, grandGross, lineDiscounts, t]);
   const check = useStepCheck(problem);
 
   async function submit() {
@@ -376,6 +393,7 @@ export default function NewSalePage() {
     // token/challan all happen later on Sales orders → Fulfill (full or partial, as the customer takes it)
     const allocations: any[] = [];
     let groupNo = 0;
+    const offs = spreadDiscount(masters.flatMap((m) => m.details).filter((d) => d.productId && Number(d.qty) > 0), billOff);
     for (const m of masters) {
       const validDetails = m.details.filter((d) => d.productId && Number(d.qty) > 0);
       if (!validDetails.length) continue;
@@ -387,7 +405,7 @@ export default function NewSalePage() {
         const isService = products.find((p) => p.id === d.productId)?.service;
         allocations.push({
           productId: d.productId, warehouseId: null, qty: Number(d.qty),
-          unitPrice: Number(d.unitPrice), discountAmt: mode === "discount" ? lineDiscountAmt(d) : 0, deliverQty: null,
+          unitPrice: Number(d.unitPrice), discountAmt: Math.round(((mode === "discount" ? lineDiscountAmt(d) : 0) + (offs.get(d) ?? 0)) * 100) / 100, deliverQty: null,
           groupNo: gno, groupName: isBundle ? (m.name || autoName(validDetails, products, false)) : null,
           groupNameBn: isBundle ? (m.nameBn || autoName(validDetails, products, true)) : null,
           groupQty: isBundle ? Number(m.qty) || validDetails.length : null,
@@ -421,7 +439,7 @@ export default function NewSalePage() {
         .then((r) => addToMsg(`${t("Sent to WhatsApp")} ${r.sentTo}`))
         .catch((e: any) => addToMsg(`${t("Invoice not sent to WhatsApp")}: ${e.message}`));
       setMasters([blankMaster()]);
-      setTransport(""); setLifting(""); setDeliveryAddress(""); setDeliveryMobile("");
+      setBillDiscount(""); setTransport(""); setLifting(""); setDeliveryAddress(""); setDeliveryMobile("");
       setPanelProductId(""); setStockPanel([]);
       customerRef.current?.querySelector<HTMLElement>("button.inp")?.focus();   // ready for the next order
     } catch (e: any) {
@@ -809,12 +827,16 @@ export default function NewSalePage() {
           <div style={{ display: "grid", gridTemplateColumns: "auto auto", rowGap: 6, columnGap: 24, alignItems: "center" }}>
             <span className="text-xs muted text-right">{t("Gross")}</span>
             <span className="tabular-nums text-right">{grandGross.toFixed(2)}</span>
-            {mode === "discount" && totalDiscount > 0 && (<>
-              <span className="text-xs muted text-right">{t("Total discount")}</span>
-              <span className="tabular-nums text-right" style={{ color: "#b3261e" }}>-{totalDiscount.toFixed(2)}</span>
+            {mode === "discount" && lineDiscounts > 0 && (<>
+              <span className="text-xs muted text-right">{t("Discount on lines")}</span>
+              <span className="tabular-nums text-right" style={{ color: "#b3261e" }}>-{lineDiscounts.toFixed(2)}</span>
             </>)}
+            <span className="text-xs muted text-right">{t("Discount")}</span>
+            <input ref={chargesRef} className={`inp text-right tabular-nums ${check.bad("billDiscount")}`} style={{ width: 120 }}
+              type="number" min={0} placeholder="0"
+              value={billDiscount} onChange={(e) => setBillDiscount(e.target.value)} />
             <span className="text-xs muted text-right">{t("Transport charge")}</span>
-            <input ref={transportRef} className="inp text-right tabular-nums" style={{ width: 120 }}
+            <input className="inp text-right tabular-nums" style={{ width: 120 }}
               type="number" min={0} placeholder="0"
               value={transport} onChange={(e) => setTransport(e.target.value)} />
             <span className="text-xs muted text-right">{t("Lifting charge")}</span>

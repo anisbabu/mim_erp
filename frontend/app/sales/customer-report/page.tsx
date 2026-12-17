@@ -27,7 +27,7 @@ export default function CustomerWiseSalesReportPage() {
     const s = q.trim().toLowerCase();
     const matches = (r: CustomerInvoiceRow) =>
       (filter === "ALL" || r.open_amount > 0) &&
-      (!s || [r.doc_no, r.so_no, r.dc_no, r.customer_code, r.customer_name, r.customer_name_bn, r.customer_mobile]
+      (!s || [r.doc_no, r.bill_no, r.challan_no, r.customer_code, r.customer_name, r.customer_name_bn, r.customer_mobile]
         .filter(Boolean).some((v) => String(v).toLowerCase().includes(s)));
 
     const byCustomer = new Map<string, { code: string; name: string; nameBn?: string; rows: CustomerInvoiceRow[] }>();
@@ -90,7 +90,7 @@ export default function CustomerWiseSalesReportPage() {
                 </tr>
                 {g.rows.map((r) => (
                   <tr key={r.item_id}>
-                    <td className="font-mono text-[13px] text-center">{r.doc_no}</td>
+                    <td className="font-mono text-[13px] text-center">{r.source_type === "OPENING" ? r.doc_no : r.bill_no ?? r.challan_no}</td>
                     <td className="text-center">{fmtDate(r.doc_date)}</td>
                     <td className="text-center" style={overdue(r) ? { color: "#b91c1c" } : undefined}>{r.due_date ? fmtDate(r.due_date) : "—"}</td>
                     <td className="num">{fmtMoney(r.amount)}</td>

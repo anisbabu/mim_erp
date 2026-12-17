@@ -89,12 +89,35 @@ public class SoStatusService implements BillService.PartyListener, ApplicationRu
     public List<Map<String, Object>> invoices(UUID customerId) {
         List<Map<String, Object>> rows = jdbc.queryForList("""
             select ci.*, c.code as customer_code, c.name as customer_name, c.name_bn as customer_name_bn,
-                   c.mobile as customer_mobile
+                   c.mobile as customer_mobile,
+                   -- the bill the customer holds is the sales invoice; a day-end challan has none until it is consolidated
+                   case when ci.source_type = 'SALES_DELIVERY' then ci.so_no else ci.doc_no end as bill_no,
+                   -- the challan(s) this amount was delivered on: named by the delivery's entry, or sent with the sale itself
+                   coalesce(ci.dc_no, substring(je.narration from '^Delivery (\\S+) against '),
+                       (select string_agg(d.dc_no, ', ' order by d.token_no) from delivery_challan d
+                        where d.so_id = ci.so_id and d.created_at = je.created_at)) as challan_no
             from customer_invoice ci join customer c on c.id = ci.customer_id
+            join party_item i on i.id = ci.item_id left join journal_entry je on je.id = i.journal_id
             where (?::uuid is null or ci.customer_id = ?::uuid)
             order by ci.doc_date desc, (select so.created_at from sales_order so where so.id = ci.so_id) desc nulls last, ci.doc_no desc
         """, customerId, customerId);
+        Map<UUID, List<Map<String, Object>>> paidBy = new HashMap<>();   // what settled each bill: receipts, the cash sale itself, returns
+        for (Map<String, Object> p : jdbc.queryForList("""
+                select x.bill_id, c.source_type, c.doc_no, so.payment_mode, sum(x.amount) as amount
+                from bill_allocation x join party_item c on c.id = x.credit_id
+                left join sales_order so on c.source_type in ('SALES_DELIVERY', 'SALES_INVOICE') and so.id = c.source_id
+                where c.party_type = 'CUSTOMER' and (?::uuid is null or c.party_id = ?::uuid)
+                group by x.bill_id, c.source_type, c.doc_no, so.payment_mode, c.doc_date
+                order by c.doc_date, c.doc_no
+            """, customerId, customerId)) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("kind", p.get("payment_mode") != null ? p.get("payment_mode") : p.get("source_type"));
+            m.put("no", com.mim.erp.common.PdfKit.docNo((String) p.get("doc_no")));
+            m.put("amount", p.get("amount"));
+            paidBy.computeIfAbsent((UUID) p.get("bill_id"), k -> new ArrayList<>()).add(m);
+        }
         for (Map<String, Object> r : rows) {
+            r.put("paid_by", paidBy.getOrDefault((UUID) r.get("item_id"), List.of()));
             BigDecimal amount = bd(r.get("amount")), open = bd(r.get("open_amount"));
             r.put("paid", amount.subtract(open.max(BigDecimal.ZERO)));
             r.put("pay_status", open.signum() <= 0 ? "PAID" : open.compareTo(amount) < 0 ? "PARTIAL" : "UNPAID");

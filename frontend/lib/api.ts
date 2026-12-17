@@ -224,6 +224,8 @@ export type CustomerInvoiceRow = {
   due_date?: string; amount: number; open_amount: number; paid: number; so_id?: string; so_no?: string; dc_no?: string;
   customer_code: string; customer_name: string; customer_name_bn?: string; customer_mobile?: string;
   pay_status: "UNPAID" | "PARTIAL" | "PAID";
+  bill_no?: string; challan_no?: string;   // the sales invoice it belongs to, and the challan(s) it was delivered on
+  paid_by: { kind: string; no: string; amount: number }[];   // kind: CASH | BANK (paid with the sale), RECEIPT, SALES_RETURN, ...
 };
 /** One customer node in the Group/Sister Concern/Site tree — own figures plus the combined
  *  (subtree) figures for it and everything nested under it. */

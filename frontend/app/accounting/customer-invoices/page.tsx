@@ -4,7 +4,7 @@ import Link from "next/link";
 import PageHeader from "@/components/PageHeader";
 import { StatusChip } from "@/components/PoProgressChips";
 import { endpoints, fmtDate, type CustomerInvoiceRow } from "@/lib/api";
-import { fmtMoney, today } from "@/lib/fmt";
+import { docNoSearch, fmtMoney, today } from "@/lib/fmt";
 import { useI18n } from "@/lib/i18n";
 import TopMessage from "@/components/TopMessage";
 
@@ -31,8 +31,8 @@ export default function CustomerInvoicesPage() {
     const s = q.trim().toLowerCase();
     return rows.filter((r) => (filter === "ALL" || (filter === "OVERDUE" ? overdue(r)
         : filter === "UNPAID" ? r.pay_status !== "PAID" : r.pay_status === filter))
-      && (!s || [r.doc_no, r.so_no, r.dc_no, r.customer_code, r.customer_name, r.customer_name_bn]
-        .filter(Boolean).some((v) => String(v).toLowerCase().includes(s))));
+      && (!s || [r.doc_no, r.bill_no, r.challan_no, r.customer_code, r.customer_name, r.customer_name_bn, ...r.paid_by.map((p) => p.no)]
+        .filter(Boolean).some((v) => String(v).split(", ").some((x) => docNoSearch(x).includes(s)))));
   }, [rows, q, filter]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const totals = {
@@ -67,15 +67,16 @@ export default function CustomerInvoicesPage() {
       <TopMessage err={err} />
 
       <div className="card table-wrap">
-        <table className="tbl" style={{ minWidth: 1000 }}>
+        <table className="tbl" style={{ minWidth: 1100 }}>
           <thead><tr>
-            <th style={center}>{t("Invoice")}</th>
+            <th style={center}>{t("Bill no.")}</th>
             <th style={center}>{t("Customer")}</th>
-            <th style={center}>{t("Sales order / challan")}</th>
+            <th style={center}>{t("Challan")}</th>
             <th style={center}>{t("Date")}</th>
             <th style={center}>{t("Due date")}</th>
             <th style={right}>{t("Amount")}</th>
             <th style={right}>{t("Paid")}</th>
+            <th style={center}>{t("Paid by")}</th>
             <th style={right}>{t("Remaining")}</th>
             <th style={center}>{t("Status")}</th>
             <th />
@@ -83,16 +84,23 @@ export default function CustomerInvoicesPage() {
           <tbody>
             {shown.map((r) => (
               <tr key={r.item_id}>
-                <td className="font-mono text-[13px] text-center">{r.doc_no}</td>
-                <td className="text-center">{cname(r)} <span className="chip ml-1 bg-slate-100 text-slate-500">{r.customer_code}</span></td>
-                <td className="font-mono text-[12px] text-center">
-                  {r.source_type === "OPENING" ? <span className="muted">{t("Opening balance")}</span> : (r.so_no ?? "—")}
-                  {r.dc_no && <div className="muted text-[11px]">{r.dc_no}</div>}
+                <td className="font-mono text-[13px] text-center whitespace-nowrap">
+                  {r.source_type === "OPENING" ? <span className="muted font-sans">{t("Opening balance")}</span>
+                    : r.bill_no ?? <span className="muted font-sans">{t("Not billed yet")}</span>}
                 </td>
+                <td className="text-center">{cname(r)} <span className="chip ml-1 bg-slate-100 text-slate-500">{r.customer_code}</span></td>
+                <td className="font-mono text-[13px] text-center">{r.challan_no?.split(", ").map((c) => <div key={c} className="whitespace-nowrap">{c}</div>) ?? "—"}</td>
                 <td className="text-center">{fmtDate(r.doc_date)}</td>
                 <td className="text-center" style={overdue(r) ? { color: "#b91c1c" } : undefined}>{r.due_date ? fmtDate(r.due_date) : "—"}</td>
                 <td className="num">{fmtMoney(r.amount)}</td>
                 <td className="num">{r.paid > 0 ? fmtMoney(r.paid) : "—"}</td>
+                <td className="text-[13px] text-center">
+                  {r.paid_by.length === 0 ? "—" : r.paid_by.map((p, i) => (
+                    <div key={i} className="whitespace-nowrap">
+                      {p.kind === "CASH" ? t("Cash sale") : p.kind === "BANK" ? t("Bank sale") : <span className="font-mono">{p.no}</span>}
+                      {r.paid_by.length > 1 && <span className="muted"> ({fmtMoney(p.amount)})</span>}
+                    </div>))}
+                </td>
                 <td className="num font-medium">{r.open_amount > 0 ? fmtMoney(r.open_amount) : "—"}</td>
                 <td className="text-center whitespace-nowrap">
                   <StatusChip kind="pay" value={r.pay_status} />
@@ -105,13 +113,14 @@ export default function CustomerInvoicesPage() {
                 </td>
               </tr>
             ))}
-            {shown.length === 0 && <tr><td colSpan={10} className="muted text-sm" style={{ padding: 20 }}>{t("No customer invoices.")}</td></tr>}
+            {shown.length === 0 && <tr><td colSpan={11} className="muted text-sm" style={{ padding: 20 }}>{t("No customer invoices.")}</td></tr>}
           </tbody>
           {shown.length > 0 && (
             <tfoot><tr>
               <td colSpan={5} className="text-right font-medium">{t("Total")}</td>
               <td className="num font-medium">{fmtMoney(totals.total)}</td>
               <td className="num font-medium">{fmtMoney(totals.paid)}</td>
+              <td />
               <td className="num font-medium">{fmtMoney(totals.open)}</td>
               <td colSpan={2} />
             </tr></tfoot>
