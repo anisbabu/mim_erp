@@ -169,6 +169,9 @@ export function genHardwareSku(
   return `${n}${sup}`;
 }
 
+/** Categories whose full name has the color before the category: "18MM MARINE GARJON PLY", not "18MM MARINE PLY GARJON". */
+const COLOR_BEFORE_CATEGORY = ["PLY", "MELAMINE", "VENEER"];
+
 /** Full name with the brand in brackets at the end, e.g. "18MM GARJON PLY (AHMED)"; no brand = no brackets.
  *  Damaged goods get DAMAGE after the thickness: "18MM DAMAGE GARJON PLY (AHMED)". */
 export function genFullName(
@@ -185,8 +188,13 @@ export function genFullName(
     ? (f.edgingSize ?? "")
     : (f.thicknessMm != null ? `${f.thicknessMm}MM` : "");
   const category = f.category?.trim();
+  const color = f.color?.trim();
   // a product named after its category: don't write it twice
-  return [thicknessPart, damagePart, name, category === name ? "" : category, f.color?.trim(), brandPart].filter(Boolean).join(" ");
+  const sameName = category === name;
+  const words = category && COLOR_BEFORE_CATEGORY.includes(category)
+    ? [sameName ? "" : name, color, category]
+    : [name, sameName ? "" : category, color];
+  return [thicknessPart, damagePart, ...words, brandPart].filter(Boolean).join(" ");
 }
 
 /** A name with DAMAGE in it is always flagged damage (same rule as the backend's Product.flagDamageByName). */
