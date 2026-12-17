@@ -286,7 +286,7 @@ public class SalesService {
         warehouses.findAllById(wids).forEach(w -> warehouseNames.put(w.getId(), w.getName()));
 
         return dcs.stream()
-            .sorted(Comparator.comparing(DeliveryChallan::getChallanDate).thenComparing(DeliveryChallan::getDcNo))
+            .sorted(Comparator.comparing(DeliveryChallan::getChallanDate).thenComparing(DeliveryChallan::getTokenNo))
             .map(dc -> {
                 Map<UUID, BigDecimal> qtyByProduct = new LinkedHashMap<>();
                 for (DcLine l : dc.getLines())
@@ -657,11 +657,14 @@ public class SalesService {
         try {
             return renderSlips(bn, List.of(new SlipPage((doc, writer, kit) -> {
 
-            doc.add(kit.title(kit.l("DELIVERY CHALLAN"), 13, Color.BLACK, Element.ALIGN_CENTER, 0, 6));
+            doc.add(kit.title(kit.l("DELIVERY CHALLAN"), 13, Color.BLACK, Element.ALIGN_CENTER, 0, 2));
+            // one number per delivery: an order collected in parts, or from two warehouses, has several
+            doc.add(kit.title(kit.l("Challan No") + ": " + dcList.stream().sorted(Comparator.comparing(DeliveryChallan::getTokenNo))
+                .map(DeliveryChallan::getDcNo).collect(Collectors.joining(", ")), 11, Color.BLACK, Element.ALIGN_CENTER, 0, 6));
 
             // meta
             doc.add(slipMeta(kit, bn, new String[][]{
-                    {"Order No", so.getSoNo()},   // challan numbers are not printed; the order identifies the slip
+                    {"Order No", so.getSoNo()},
                     {"Date", PdfKit.date(so.getOrderDate())}},
                 custOpt.orElse(null), so.getSalespersonId(), so.getShopId(), null, delivery.mobile(), delivery.address()));
 
@@ -717,14 +720,12 @@ public class SalesService {
         try {
             return renderSlips(bn, List.of(new SlipPage((doc, writer, kit) -> {
 
-            doc.add(kit.title(kit.l("TOKEN"), 13, Color.BLACK, Element.ALIGN_CENTER, 0, 2));
-                doc.add(kit.title(kit.l("Token No") + ": " + dc.getTokenNo(), 11, Color.BLACK, Element.ALIGN_CENTER, 0, 6));
+            doc.add(kit.title(kit.l("DELIVERY CHALLAN"), 13, Color.BLACK, Element.ALIGN_CENTER, 0, 2));
+            doc.add(kit.title(kit.l("Challan No") + ": " + dc.getDcNo(), 11, Color.BLACK, Element.ALIGN_CENTER, 0, 6));
 
             // meta
-            doc.add(slipMeta(kit, bn, new String[][]{
-                    // identified by its order; only a direct challan with no order yet prints its own number
-                    dcSo != null ? new String[]{"Order No", dcSo.getSoNo()} : new String[]{"Challan No", dc.getDcNo()},
-                    {"Date", PdfKit.date(dc.getChallanDate())}},
+            String[] date = {"Date", PdfKit.date(dc.getChallanDate())};
+            doc.add(slipMeta(kit, bn, dcSo != null ? new String[][]{{"Order No", dcSo.getSoNo()}, date} : new String[][]{date},
                 custOpt.orElse(null),
                 dc.getSalespersonId() != null ? dc.getSalespersonId() : dcSo != null ? dcSo.getSalespersonId() : null,
                 dc.getShopId(),
@@ -850,7 +851,7 @@ public class SalesService {
             .sorted(Comparator.comparing((DeliveryChallan dc) ->
                     warehouseNames.getOrDefault(dc.getWarehouseId(), ""), String.CASE_INSENSITIVE_ORDER)
                 .thenComparing(DeliveryChallan::getChallanDate)
-                .thenComparing(DeliveryChallan::getDcNo))
+                .thenComparing(DeliveryChallan::getTokenNo))
             .toList();
 
         var custOpt = customers.findById(so.getCustomerId());
@@ -964,7 +965,7 @@ public class SalesService {
                                             UUID warehouseId, List<SalesDtos.Allocation> allocs,
                                             String discountBy, String priceOverrideBy) {
         DeliveryChallan dc = new DeliveryChallan();
-        dc.setDcNo(docNo.next("DC"));
+        dc.setDcNo(docNo.nextShort("DC", 6));
         dc.setTokenNo(docNo.nextShort("SC", 6).replace('-', '#'));
         dc.setSoId(soId);
         dc.setShopId(shopId);
@@ -1462,9 +1463,9 @@ public class SalesService {
      * customer | salesperson name - mobile, their Bangla lines, customer contact, any extra facts, and the
      * delivery address across the full width. {@code docFacts}/{@code extra} are {label, value} pairs.
      */
-    /** "DC-2026-002910" -> "2910"; any other format is returned unchanged. */
+    /** "DC-2026-002910" or "DC-002910" -> "2910"; any other format is returned unchanged. */
     static String shortDocNo(String no) {
-        var m = java.util.regex.Pattern.compile("^[A-Z]+-\\d{4}-(\\d+)$").matcher(no);
+        var m = java.util.regex.Pattern.compile("^[A-Z]+-(?:\\d{4}-)?(\\d+)$").matcher(no);
         return m.matches() ? String.valueOf(Long.parseLong(m.group(1))) : no;
     }
 

@@ -160,6 +160,9 @@ class SalesPaymentFlowTest {
         assertThat(jdbc.queryForList("select token_no from delivery_challan where so_id = ?", String.class, r.soId()))
             .hasSize(2).doesNotHaveDuplicates().allMatch(n -> n.matches("SC#\\d{6}"));
         assertThat(sales.orderTokenFileName(r.soId(), null)).matches("Token-\\d{6}-\\d{6}\\.pdf");
+        assertThat(jdbc.queryForList("select dc_no from delivery_challan where so_id = ?", String.class, r.soId()))
+            .hasSize(2).doesNotHaveDuplicates().allMatch(n -> n.matches("DC-\\d{6}"));
+        assertThat(SalesService.shortDocNo("DC-000028")).isEqualTo(SalesService.shortDocNo("DC-2026-000028")).isEqualTo("28");
         assertThat(sales.invoiceFileName(r.soId())).matches("Invoice-\\d{6}\\.pdf");
         assertThat(SalesService.fileName("challan", List.of("DC-2026-000027"))).isEqualTo("challan-000027.pdf");
         assertThat(status(r.soId())).isEqualTo("DELIVERED");      // the last 600 is not paid yet

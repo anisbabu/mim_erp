@@ -58,7 +58,7 @@ public class SalesReturnService {
             join product p on p.id = dl.product_id
             left join warehouse w on w.id = dc.warehouse_id
             where dc.so_id = ? and dc.status <> 'CANCELLED'
-            order by dc.dc_no, p.name
+            order by dc.token_no, p.name
         """, soId);
         List<Map<String, Object>> out = new ArrayList<>();
         for (Map<String, Object> r : rows) {
