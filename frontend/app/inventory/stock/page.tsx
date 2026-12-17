@@ -13,10 +13,23 @@ import { endpoints, type DetailStockRow, type StockStatusRow, type StockSummaryR
 const PAGE_SIZE = 20;
 type View = "all" | "product" | "warehouse" | "supplier" | "custom" | "summary";
 type Kind = "BOARD" | "HARDWARE";
-/** Product details (boards only) the report can be filtered by and, on the Custom tab, totalled by. */
+/** Product details (boards only) the report can be filtered by. */
 type Attr = "category" | "thickness" | "color";
 const ATTRS: { key: Attr; label: string }[] = [
   { key: "category", label: "Category" }, { key: "thickness", label: "Thickness" }, { key: "color", label: "Color" }];
+/** Custom report: any mix of these. One row per mix of the chosen text fields, with the chosen figures. */
+type GroupField = "product" | Attr | "supplier" | "warehouse";
+type Figure = "products" | "qty" | "value";
+type Field = GroupField | Figure;
+const GROUP_FIELDS: { key: GroupField; label: string; boardOnly?: boolean }[] = [
+  { key: "product", label: "Product" }, ...ATTRS.map((a) => ({ ...a, boardOnly: true })),
+  { key: "supplier", label: "Supplier" }, { key: "warehouse", label: "Warehouse" }];
+const FIGURES: { key: Figure; label: string }[] = [
+  { key: "products", label: "Products" }, { key: "qty", label: "Qty" }, { key: "value", label: "Value (cost)" }];
+/** The fields a ready-made tab shows: a click on a field starts from these. */
+const TAB_FIELDS: Partial<Record<View, Field[]>> = {
+  all: ["product", "supplier", "warehouse", "qty", "value"], product: ["product", "qty", "value"],
+  warehouse: ["warehouse", "qty", "value"], supplier: ["product", "supplier", "qty", "value"] };
 const NONE = "-";   // value of the "Not set" choice
 const NO_ATTRS: Record<Attr, string> = { category: "", thickness: "", color: "" };
 /** Same thickness the product list shows: edging size, else its label, else the number. */
@@ -52,6 +65,38 @@ type WarehouseRow = { warehouseId: string; qty: number; value: number };
 type SupplierRow  = { supplierId: string | null; productId: string; qty: number; value: number };
 type CustomRow    = { labels: string[]; products: number; qty: number; value: number };
 
+/**
+ * Print size and column widths for an A4 table: the largest text (9 to 18 pt) at which the columns still fit, so fewer
+ * fields print larger. Figures never wrap; a text longer than most of its column may. More than 6 columns
+ * print landscape at 9 pt.
+ */
+function fitTable(tb: PdfTable): PdfTable {
+  const ctx = document.createElement("canvas").getContext("2d");
+  if (!ctx) return tb;
+  const landscape = tb.columns.length > 6;   // same rule as the server
+  const PAGE = landscape ? 785 : 538, PAD = 11;   // printable width and side padding of a cell, pt
+  ctx.font = "bold 100px Helvetica, Arial, 'Noto Sans Bengali', sans-serif";
+  const em = (x: string) => ctx.measureText(x).width / 100;
+  const need = tb.columns.map((c, i) => {
+    const w = tb.rows.map((r) => em(r[i] ?? "")).sort((a, b) => a - b);
+    const body = w.length ? w[c.align === "L" ? Math.floor((w.length - 1) * 0.95) : w.length - 1] : 0;
+    return Math.max(body, em(c.label), em(tb.total?.[i] ?? ""));
+  });
+  const fit = (PAGE - PAD * need.length) / need.reduce((a, b) => a + b, 0);
+  const fontSize = landscape ? 9 : Math.max(9, Math.min(18, Math.floor(fit * 2) / 2));
+  // when the text columns must share less than they need, each keeps room for its longest word
+  const full = need.map((w) => w * fontSize + PAD);
+  const least = tb.columns.map((c, i) => c.align !== "L" ? full[i] : Math.min(full[i], PAD + fontSize *
+    [c.label, ...tb.rows.map((r) => r[i] ?? "")].reduce((m, x) => x.split(/\s+/).reduce((a, word) => Math.max(a, em(word)), m), 0)));
+  const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+  const spare = PAGE - sum(least), wish = sum(full) - sum(least);
+  const texts = sum(full.filter((_, i) => tb.columns[i].align === "L"));
+  const weight = (i: number) => sum(full) <= PAGE   // all fits: the text columns take what is left over
+    ? full[i] + (tb.columns[i].align === "L" ? (PAGE - sum(full)) * full[i] / texts : 0)
+    : spare > 0 ? least[i] + spare * (full[i] - least[i]) / wish : least[i];
+  return { ...tb, fontSize, columns: tb.columns.map((c, i) => ({ ...c, weight: weight(i) })) };
+}
+
 export default function StockPage() {
   const { t, lang, dn, dnBoth } = useI18n();
   const [detail, setDetail]         = useState<DetailStockRow[]>([]);
@@ -70,7 +115,9 @@ export default function StockPage() {
   const [fSupplier, setFSupplier] = useState("");
   const [fWarehouse, setFWarehouse] = useState("");
   const [fAttr, setFAttr]         = useState(NO_ATTRS);
-  const [reportBy, setReportBy]   = useState<Attr[]>(["category", "thickness", "color"]);   // Custom tab: one row per mix of these
+  const [fields, setFields]       = useState<Field[]>(["category", "thickness", "color", "products", "qty", "value"]);   // Custom report
+  const reportBy = useMemo(() => GROUP_FIELDS.map((f) => f.key).filter((k) => fields.includes(k)), [fields]);
+  const figures  = useMemo(() => FIGURES.map((f) => f.key).filter((k) => fields.includes(k)), [fields]);
   const [search, setSearch]       = useState("");
   const [page, setPage]           = useState(1);
   const [downloading, setDownloading] = useState(false);
@@ -84,7 +131,7 @@ export default function StockPage() {
   }, []);
 
   useEffect(() => { setPage(1); setSearch(""); }, [view]);
-  useEffect(() => { setPage(1); }, [search, fProduct, fSupplier, fWarehouse, fAttr, reportBy, kind]);
+  useEffect(() => { setPage(1); }, [search, fProduct, fSupplier, fWarehouse, fAttr, fields, kind]);
 
   useEffect(() => {
     if (view !== "summary") return;
@@ -104,6 +151,8 @@ export default function StockPage() {
 
   const attrText = (a: Attr, v: string) => v === NONE ? t("Not set") : a === "category" ? t(v)
     : lang === "bn" ? banglaName(v) : v;
+  const fieldText = (f: GroupField, v: string) => f === "product" ? pName(v) : f === "supplier" ? sName(v || null)
+    : f === "warehouse" ? wName(v) : attrText(f, v);
   /** Product is of the chosen kind (Board / Hardware) and matches the category, thickness and color picks. */
   const attrOk = (productId: string, skip?: Attr) => products[productId]?.type === kind && ATTRS.every(({ key }) =>
     key === skip || !fAttr[key] || attrOf(products[productId], key) === fAttr[key]);
@@ -198,15 +247,16 @@ export default function StockPage() {
   const byCustom: CustomRow[] = useMemo(() => {
     const m = new Map<string, CustomRow & { ids: Set<string> }>();
     for (const r of picked) {
-      const vals = reportBy.map((a) => attrOf(products[r.productId], a));
+      const vals = reportBy.map((f) => f === "product" ? r.productId : f === "supplier" ? r.supplierId ?? ""
+        : f === "warehouse" ? r.warehouseId : attrOf(products[r.productId], f));
       const k = vals.join("|");
-      const e = m.get(k) ?? { labels: vals.map((v, i) => attrText(reportBy[i], v)), products: 0, qty: 0, value: 0, ids: new Set<string>() };
+      const e = m.get(k) ?? { labels: vals.map((v, i) => fieldText(reportBy[i], v)), products: 0, qty: 0, value: 0, ids: new Set<string>() };
       e.qty += Number(r.qty); e.value += Number(r.value); e.ids.add(r.productId); e.products = e.ids.size;
       m.set(k, e);
     }
     return Array.from(m.values());
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [picked, reportBy, products, lang]);
+  }, [picked, reportBy, products, suppliers, warehouses, lang]);
 
   const summaryPicked = useMemo(() => summaryRows.filter((r) =>
     attrOk(r.productId) &&
@@ -267,24 +317,35 @@ export default function StockPage() {
   const totalLabel = anyFilter ? t("Filtered total") : t("Total");
 
   const kindText = t(kind === "BOARD" ? "Board" : "Hardware");
-  const attrLabel = (a: Attr) => ATTRS.find((x) => x.key === a)!.label;
+  const fieldLabel = (f: Field) => t([...GROUP_FIELDS, ...FIGURES].find((x) => x.key === f)!.label);
+  const figureText = (r: CustomRow, f: Figure) => f === "products" ? String(r.products) : f === "qty" ? qtyText(r.qty) : money(r.value);
+  const figureTotal = (f: Figure) => f === "products" ? "" : f === "qty" ? qtyText(totals.qty) : money(totals.value);
   /** Board / Hardware: product, supplier and board-only picks no longer apply; the warehouse stays. */
   const switchKind = (k: Kind) => {
     if (k === kind) return;
     setKind(k); setFProduct(""); setFSupplier(""); setFAttr(NO_ATTRS);
-    if (k === "HARDWARE" && view === "custom") setView("all");
+    if (k === "HARDWARE") setFields((cur) => {   // category, thickness and color are board details
+      const left = cur.filter((f) => !ATTRS.some((a) => a.key === f));
+      return left.some((f) => GROUP_FIELDS.some((g) => g.key === f)) ? left : ["product", "qty", "value"];
+    });
   };
-  /** Turn a Custom-tab column on or off; order stays Category, Thickness, Color and at least one stays on. */
-  const toggleBy = (a: Attr) => setReportBy((cur) => {
-    const next = ATTRS.map((x) => x.key).filter((k) => (k === a ? !cur.includes(k) : cur.includes(k)));
-    return next.length ? next : cur;
-  });
+  /** Fields of the report on screen; a click adds or removes one and shows the result as the Custom report. */
+  const shownFields = view === "custom" ? fields : TAB_FIELDS[view] ?? [];
+  const toggleField = (f: Field) => {
+    let next = shownFields.includes(f) ? shownFields.filter((x) => x !== f) : [...shownFields, f];
+    if (next.includes("product")) next = next.filter((x) => x !== "products");   // one product per row: the count says nothing
+    if (!next.some((x) => GROUP_FIELDS.some((g) => g.key === x))) {
+      if (view !== "summary") return;   // at least one text field stays
+      next = ["product", ...next];
+    }
+    setFields(next); setView("custom");
+  };
 
   // ---- PDF: the current tab, with the filters, every row (not just this page) ----
   function buildPdf(): PdfTable {
     const tabTitle: Record<View, string> = {
       all: t("Stock on hand"), product: t("Stock by product"), warehouse: t("Stock by warehouse"),
-      supplier: t("Stock by supplier"), custom: `${t("Stock")}: ${reportBy.map((a) => t(attrLabel(a))).join(" + ")}`, summary: t("Stock summary (category wise)"),
+      supplier: t("Stock by supplier"), custom: `${t("Stock")}: ${reportBy.map(fieldLabel).join(" + ")}`, summary: t("Stock summary (category wise)"),
     };
     const parts = [
       kindText,
@@ -323,9 +384,9 @@ export default function StockPage() {
       rows: (filtered as SupplierRow[]).map((r) => [sName(r.supplierId), pName(r.productId), qtyText(r.qty), money(r.value)]),
       total: ["", totalLabel, qtyText(totals.qty), money(totals.value)] };
     if (view === "custom") return { ...base,
-      columns: [...reportBy.map((a) => L(t(attrLabel(a)), 3)), R(t("Products"), 1.3), R(t("Qty"), 1.5), R(t("Value (cost)"), 2.2)],
-      rows: (filtered as CustomRow[]).map((r) => [...r.labels, String(r.products), qtyText(r.qty), money(r.value)]),
-      total: [totalLabel, ...reportBy.slice(1).map(() => ""), "", qtyText(totals.qty), money(totals.value)] };
+      columns: [...reportBy.map((f) => L(fieldLabel(f))), ...figures.map((f) => R(fieldLabel(f)))],
+      rows: (filtered as CustomRow[]).map((r) => [...r.labels, ...figures.map((f) => figureText(r, f))]),
+      total: figures.some((f) => f !== "products") ? [totalLabel, ...reportBy.slice(1).map(() => ""), ...figures.map(figureTotal)] : undefined };
     const stageCols = (label: string) =>
       [R(`${t(label)} ${t("Qty")}`), R(`${t(label)} ${t("Rate")}`), R(`${t(label)} ${t("Value")}`, 1.6)];
     const stageCells = (qty: number, value: number) => [qtyText(qty), rateText(value, qty), money(value)];
@@ -352,11 +413,11 @@ export default function StockPage() {
   async function downloadPdf() {
     setDownloading(true);
     try {
-      const blob = await endpoints.stockTablePdf(buildPdf(), lang);
+      const blob = await endpoints.stockTablePdf(view === "summary" ? buildPdf() : fitTable(buildPdf()), lang);
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `stock-${kind.toLowerCase()}-${view}-${today()}${lang === "bn" ? "-bn" : ""}.pdf`;
+      a.download = `stock-${kind.toLowerCase()}-${view === "custom" ? [...reportBy, ...figures].join("-") : view}-${today()}${lang === "bn" ? "-bn" : ""}.pdf`;
       a.click();
       URL.revokeObjectURL(url);
     } catch (e: any) { setSumErr(e.message); }
@@ -368,7 +429,7 @@ export default function StockPage() {
     { key: "product",   label: t("By Product") },
     { key: "warehouse", label: t("By Warehouse") },
     { key: "supplier",  label: t("By Supplier") },
-    ...(kind === "BOARD" ? [{ key: "custom" as const, label: t("Custom report") }] : []),
+    { key: "custom",    label: t("Custom report") },
     { key: "summary",   label: t("Summary") },
   ];
 
@@ -396,11 +457,19 @@ export default function StockPage() {
 
       {/* filters: any one, or any combination */}
       <div className="card p-3 mb-3">
-        <div className="flex flex-wrap gap-1 mb-3">
+        <div className="flex flex-wrap items-center gap-1">
           {(["BOARD", "HARDWARE"] as const).map((k) => (
             <button key={k} type="button" aria-pressed={kind === k} className={kind === k ? "btn" : "btn-ghost"} onClick={() => switchKind(k)}>
               {t(k === "BOARD" ? "Board" : "Hardware")}</button>))}
+          <span className="text-[13px] font-medium ml-4 mr-1">{t("Report fields")}</span>
+          {[...GROUP_FIELDS.filter((f) => kind === "BOARD" || !f.boardOnly), ...FIGURES].map(({ key, label }) => {
+            const on = shownFields.includes(key);
+            return <button key={key} type="button" aria-pressed={on} className={on ? "btn btn-sm" : "btn-ghost btn-sm"}
+              disabled={key === "products" && shownFields.includes("product")}
+              onClick={() => toggleField(key)}>{on ? "✓ " : ""}{t(label)}</button>;
+          })}
         </div>
+        <div className="h-4 leading-4 text-[11px] muted mt-1 mb-3">{t("Pick any mix of fields. Fewer fields print in larger text.")}</div>
         <div className="form-grid cols-3">
           {filterBox(t("Product"), productOpts, fProduct, setFProduct)}
           {filterBox(t("Supplier"), supplierOpts, fSupplier, setFSupplier)}
@@ -433,17 +502,6 @@ export default function StockPage() {
           <input className="inp max-w-xs" placeholder={t("Search…")} value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
       </div>
-
-      {view === "custom" && (
-        <div className="flex flex-wrap items-center gap-2 mb-3">
-          <span className="text-[13px] font-medium">{t("Show report by")}</span>
-          {ATTRS.map(({ key, label }) => {
-            const on = reportBy.includes(key);
-            return <button key={key} type="button" aria-pressed={on} className={on ? "btn btn-sm" : "btn-ghost btn-sm"}
-              onClick={() => toggleBy(key)}>{on ? "✓ " : ""}{t(label)}</button>;
-          })}
-        </div>
-      )}
 
       <div className="card table-wrap">
         {view === "all" && (
@@ -543,21 +601,20 @@ export default function StockPage() {
 
         {view === "custom" && (
           <table className="tbl">
-            <thead><tr>{reportBy.map((a) => <th key={a}>{t(attrLabel(a))}</th>)}
-              <th className="num">{t("Products")}</th><th className="num">{t("Qty")}</th><th className="num">{t("Value (cost)")}</th></tr></thead>
+            <thead><tr>{reportBy.map((f) => <th key={f}>{fieldLabel(f)}</th>)}
+              {figures.map((f) => <th key={f} className="num">{fieldLabel(f)}</th>)}</tr></thead>
             <tbody>
-              {empty(reportBy.length + 3)}
+              {empty(reportBy.length + figures.length)}
               {(pageItems as CustomRow[]).map((r, i) => (
                 <tr key={i}>
                   {r.labels.map((x, j) => <td key={j}>{x}</td>)}
-                  <td className="num">{r.products}</td>
-                  <td className="num">{qtyText(r.qty)}</td><td className="num">{money(r.value)}</td>
+                  {figures.map((f) => <td key={f} className="num">{figureText(r, f)}</td>)}
                 </tr>
               ))}
             </tbody>
-            {filtered.length > 0 && <tfoot><tr>
-              <td colSpan={reportBy.length + 1} className="text-right font-semibold">{totalLabel}</td>
-              <td className="num font-semibold">{qtyText(totals.qty)}</td><td className="num font-semibold">{money(totals.value)}</td>
+            {filtered.length > 0 && figures.some((f) => f !== "products") && <tfoot><tr>
+              <td colSpan={reportBy.length} className="text-right font-semibold">{totalLabel}</td>
+              {figures.map((f) => <td key={f} className="num font-semibold">{figureTotal(f)}</td>)}
             </tr></tfoot>}
           </table>
         )}
