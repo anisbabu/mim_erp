@@ -323,7 +323,7 @@ public class MasterController {
             throw new ApiException("A customer cannot be its own parent");
         Customer root = CustomerHierarchy.resolveRoot(customers, c);
         boolean isRoot = c.getParentId() == null;
-        if (!"PARTY".equals(c.getType())) return;
+        if (!"PARTY".equals(c.getType())) { c.setSalespersonId(null); return; }   // a cash customer has no salesperson
         if (isRoot) {
             if (c.getCreditLimit() == null) throw new ApiException("Party customers need a credit limit");
             if (c.getSalespersonId() == null) throw new ApiException("Party customers need a salesperson");

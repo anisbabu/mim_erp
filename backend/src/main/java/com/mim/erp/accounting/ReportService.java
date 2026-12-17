@@ -231,9 +231,9 @@ public class ReportService {
         String base = (fy == null ? LocalDate.of(1900, 1, 1) : fy.getStartDate()).toString();
         List<Map<String, Object>> raw = jdbc.queryForList("""
             with recursive tree as (
-                select id, salesperson_id as sp from customer where parent_id is null
+                select id, case when type = 'PARTY' then salesperson_id end as sp from customer where parent_id is null
                 union all
-                select c.id, coalesce(c.salesperson_id, t.sp) from customer c join tree t on c.parent_id = t.id
+                select c.id, case when c.type = 'PARTY' then coalesce(c.salesperson_id, t.sp) end from customer c join tree t on c.parent_id = t.id
             )
             select a.party_id, coalesce(c.mobile, s.mobile) as mobile, g.name as under, g.name_bn as under_bn,
                    e.id as sp_id, e.code as sp_code, e.name as sp_name,
@@ -316,9 +316,9 @@ public class ReportService {
         String d = day.toString(), base = (fy == null ? LocalDate.of(1900, 1, 1) : fy.getStartDate()).toString();
         List<Map<String, Object>> raw = jdbc.queryForList("""
             with recursive tree as (
-                select id, salesperson_id as sp from customer where parent_id is null
+                select id, case when type = 'PARTY' then salesperson_id end as sp from customer where parent_id is null
                 union all
-                select c.id, coalesce(c.salesperson_id, t.sp) from customer c join tree t on c.parent_id = t.id
+                select c.id, case when c.type = 'PARTY' then coalesce(c.salesperson_id, t.sp) end from customer c join tree t on c.parent_id = t.id
             ), entry as (   -- a reversal counts as the kind of entry it undoes
                 select je.id, je.reversal_of is not null as rev, coalesce(o.source_type, je.source_type) as kind,
                        coalesce(dc.so_id, case when o.id is null then je.source_id else o.source_id end) as doc,

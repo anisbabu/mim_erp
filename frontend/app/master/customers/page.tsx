@@ -156,7 +156,7 @@ export default function CustomersPage() {
   function reportRows() {
     const out: { c: Customer; level: number; root: Customer }[] = [];
     const walk = (c: Customer, level: number, root: Customer) => {
-      out.push({ c, level, root });
+      if (c.type !== "INDIVIDUAL") out.push({ c, level, root });   // cash customers have no salesperson
       for (const k of childrenOf[c.id] ?? []) walk(k, level + 1, root);
     };
     for (const r of spRoots) walk(r, 0, r);
@@ -252,7 +252,8 @@ export default function CustomersPage() {
     const has = (childrenOf[c.id] ?? []).length > 0;
     const expanded = has && isOpen(c.id);
     const sp = c.parentId ? inheritedSp : (c.salespersonId ? empName[c.salespersonId] : undefined);
-    const out: JSX.Element[] = [(
+    const cash = c.type === "INDIVIDUAL";   // a cash customer has no salesperson, not even its group's
+    const out: JSX.Element[] = cash && spPick ? [] : [(
       <tr key={c.id} style={depth === 0 && has ? { background: "var(--surface)" } : undefined}>
         <td className="font-mono text-[13px]" style={{ paddingLeft: 12 + depth * 22 }}>
           {has
@@ -267,7 +268,7 @@ export default function CustomersPage() {
           {has && <span className="chip ml-2">{countAll(c.id)}</span>}
         </td>
         <td className="text-xs">{c.type === "PARTY" ? t("Party (credit)") : t("Individual (cash)")}</td>
-        <td className="text-sm">{sp ? (c.parentId ? <span className="muted">{sp}</span> : sp) : "—"}</td>
+        <td className="text-sm">{sp && !cash ? (c.parentId ? <span className="muted">{sp}</span> : sp) : "—"}</td>
         <td className="num">{c.type === "PARTY" && !c.parentId ? (c.creditLimit ?? 0) : "—"}</td>
         <td className="text-right whitespace-nowrap">
           <button className="btn-icon btn-icon-edit mr-1" title="Edit" onClick={() => edit(c)}><EditIcon /></button>
