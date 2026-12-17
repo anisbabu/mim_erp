@@ -420,7 +420,7 @@ public class SalesService {
     /** All ISSUED challan lines for a customer — shown in the consolidation review form. */
     @Transactional(readOnly = true)
     public List<SalesDtos.ChallanLineView> openChallanLines(UUID customerId) {
-        List<DeliveryChallan> open = challans.findByCustomerIdAndStatus(customerId, "ISSUED");
+        List<DeliveryChallan> open = challans.findByCustomerIdAndStatusAndSoIdIsNull(customerId, "ISSUED");
         List<SalesDtos.ChallanLineView> result = new java.util.ArrayList<>();
         for (DeliveryChallan dc : open) {
             for (DcLine dl : dc.getLines()) {
@@ -443,7 +443,7 @@ public class SalesService {
     @Transactional
     public SalesDtos.OrderResult consolidate(SalesDtos.ConsolidateRequest req) {
         LocalDate today = LocalDate.now();
-        List<DeliveryChallan> open = challans.findByCustomerIdAndStatus(req.customerId(), "ISSUED");
+        List<DeliveryChallan> open = challans.findByCustomerIdAndStatusAndSoIdIsNull(req.customerId(), "ISSUED");
         if (open.isEmpty())
             throw new ApiException("No open challans to consolidate for this customer");
 
@@ -544,7 +544,7 @@ public class SalesService {
     }
 
     public java.util.List<DeliveryChallan> openChallans() {
-        return challans.findByStatus("ISSUED");
+        return challans.findByStatusAndSoIdIsNull("ISSUED");
     }
 
     /** A salesperson sees only their own challans; other roles see everything. */

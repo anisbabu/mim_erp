@@ -183,4 +183,23 @@ class SalesPaymentFlowTest {
         var inv = sales.consolidate(new SalesDtos.ConsolidateRequest(c, "CASH", null, null, null, null, null, null));
         assertThat(status(inv.soId())).isEqualTo("CLOSED");
     }
+
+    @Test
+    void dayEndInvoiceLeavesOutChallansOfOrderFirstSales() {
+        UUID c = customer();
+        var paid = order(c, "CASH", null, now("3", "100", null));          // delivered at the order
+        var later = order(c, "CASH", null, later("2", "100", null));
+        fulfil(later.soId(), "2");                                         // delivered from the orders screen
+        assertThat(sales.openChallans()).noneMatch(d -> c.equals(d.getCustomerId()));
+        assertThat(sales.openChallanLines(c)).isEmpty();
+        assertThatThrownBy(() -> sales.consolidate(new SalesDtos.ConsolidateRequest(c, "CASH", null, null, null, null, null, null)))
+            .isInstanceOf(ApiException.class).hasMessageContaining("No open challans");
+
+        var dc = sales.issueChallan(new SalesDtos.IssueChallanRequest(shop, c, user, warehouse, List.of(now("1", "100", null)), "test", null));
+        var inv = sales.consolidate(new SalesDtos.ConsolidateRequest(c, "CASH", null, null, null, null, null, null));
+        assertThat(inv.challanIds()).containsExactly(dc.getId());
+        assertThat(inv.totalValue()).isEqualByComparingTo("100");
+        assertThat(jdbc.queryForObject("select count(*) from delivery_challan where so_id in (?,?)", Integer.class,
+            paid.soId(), later.soId())).isEqualTo(2);
+    }
 }
