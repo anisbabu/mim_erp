@@ -32,7 +32,7 @@ export default function Aging({ type }: { type: "CUSTOMER" | "SUPPLIER" }) {
       </Toolbar>
       <TopMessage err={err} />
       <div className="report-sheet">
-        <ReportTitle name={title} period={`${t("As at")} ${fmtDate(asOf)}`} sub={t("Amounts in BDT. Aged bill-wise from each bill's due date; unapplied = advances not yet set against a bill.")} />
+        <ReportTitle name={title} period={`${t("As at")} ${fmtDate(asOf)}`} sub={t("Aged bill-wise from each bill's due date; unapplied = advances not yet set against a bill.")} />
         {!rep && !err && <p className="muted text-sm">{t("Loading…")}</p>}
         {rep && (
           <div className="table-wrap">

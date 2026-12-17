@@ -52,7 +52,7 @@ export default function GeneralLedgerReport() {
       {gl && (
         <div className="report-sheet">
           <ReportTitle name={`${t("General ledger")}: ${gl.account.code} · ${name}`}
-            period={`${fmtDate(gl.from)} – ${fmtDate(gl.to)}`} sub={t("Amounts in BDT")} />
+            period={`${fmtDate(gl.from)} – ${fmtDate(gl.to)}`} />
           <div className="table-wrap">
             <table className="rpt" style={{ minWidth: 760 }}>
               <colgroup><col style={{ width: 94 }} /><col style={{ width: 130 }} /><col />

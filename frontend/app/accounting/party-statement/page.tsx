@@ -147,7 +147,7 @@ export default function PartyStatementPage() {
       {!partyId && all && (
         <div className="report-sheet mb-6">
           <ReportTitle name={`${t("Party statement")}: ${type === "CUSTOMER" ? t("All Customers") : t("All Suppliers")}`}
-            period={`${fmtDate(all.from)} – ${fmtDate(all.to)}`} sub={t("Amounts in BDT")} />
+            period={`${fmtDate(all.from)} – ${fmtDate(all.to)}`} />
           <p className="muted text-[12px] mb-2 no-print">{t("Click a row to open that party's full statement.")}</p>
           <div className="table-wrap">
             {grouped ? (
@@ -237,7 +237,7 @@ export default function PartyStatementPage() {
       {gl && (
         <div className="report-sheet mb-6">
           <ReportTitle name={`${t("Party statement")}: ${gl.account.code} · ${name}`}
-            period={`${fmtDate(gl.from)} – ${fmtDate(gl.to)}`} sub={t("Amounts in BDT")} />
+            period={`${fmtDate(gl.from)} – ${fmtDate(gl.to)}`} />
           <div className="table-wrap">
             <table className="rpt" style={{ minWidth: 820 }}>
               <colgroup><col style={{ width: 94 }} /><col style={{ width: 110 }} /><col style={{ width: 150 }} /><col />

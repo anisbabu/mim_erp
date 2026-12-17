@@ -323,7 +323,7 @@ export const DICT: Record<string, { en: string; bn: string }> = {
   "Supplier bill / money receipt no.": { en: "Supplier bill / money receipt no.", bn: "সরবরাহকারীর বিল / মানি রসিদ নং" },
   "Unpaid": { en: "Unpaid", bn: "অপরিশোধিত" },
   "Voucher no.": { en: "Voucher no.", bn: "ভাউচার নং" },
-  "Amounts in BDT. Aged bill-wise from each bill's due date; unapplied = advances not yet set against a bill.": { en: "Amounts in BDT. Aged bill-wise from each bill's due date; unapplied = advances not yet set against a bill.", bn: "অঙ্ক বাংলাদেশি টাকায়। প্রতিটি বিলের পরিশোধের শেষ তারিখ থেকে বয়স হিসাব; অসমন্বিত = যে অগ্রিম এখনো কোনো বিলে সমন্বয় হয়নি।" },
+  "Aged bill-wise from each bill's due date; unapplied = advances not yet set against a bill.": { en: "Aged bill-wise from each bill's due date; unapplied = advances not yet set against a bill.", bn: "প্রতিটি বিলের পরিশোধের শেষ তারিখ থেকে বয়স হিসাব; অসমন্বিত = যে অগ্রিম এখনো কোনো বিলে সমন্বয় হয়নি।" },
   // accounting controls, statements and reports
   "IFRS-format statements with last year's comparatives, ledgers, aging and control checks.": { en: "IFRS-format statements with last year's comparatives, ledgers, aging and control checks.", bn: "আইএফআরএস ফরম্যাটে বিবরণী (গত বছরের তুলনামূলক সহ), খতিয়ান, বয়সভিত্তিক বিশ্লেষণ ও নিয়ন্ত্রণ যাচাই।" },
   "Posted entries can't be edited or deleted. To correct one, reverse it and post the right entry.": { en: "Posted entries can't be edited or deleted. To correct one, reverse it and post the right entry.", bn: "পোস্ট করা এন্ট্রি সম্পাদনা বা মোছা যায় না। সংশোধন করতে প্রথমে রিভার্স করুন, তারপর সঠিক এন্ট্রি পোস্ট করুন।" },
@@ -332,8 +332,6 @@ export const DICT: Record<string, { en: string; bn: string }> = {
   "Advance": { en: "Advance", bn: "অগ্রিম" },
   "Agrees to the movement in cash and bank ledgers.": { en: "Agrees to the movement in cash and bank ledgers.", bn: "নগদ ও ব্যাংক খতিয়ানের লেনদেনের সাথে মিলেছে।" },
   "All integrity checks passed.": { en: "All integrity checks passed.", bn: "সব যাচাই সফল হয়েছে।" },
-  "Amounts in BDT": { en: "Amounts in BDT", bn: "অঙ্ক বাংলাদেশি টাকায়" },
-  "Amounts in BDT. Aged from invoice date; payments clear the oldest invoices first.": { en: "Amounts in BDT. Aged from invoice date; payments clear the oldest invoices first.", bn: "অঙ্ক টাকায়। ইনভয়েসের তারিখ থেকে বয়স গণনা; পেমেন্ট প্রথমে পুরোনো ইনভয়েস শোধ করে।" },
   "As at": { en: "As at", bn: "তারিখ অনুযায়ী" },
   "Asset name": { en: "Asset name", bn: "সম্পদের নাম" },
   "Asset register with straight-line depreciation (IAS 16). Cost 1500, accumulated depreciation 1590.": { en: "Asset register with straight-line depreciation (IAS 16). Cost 1500, accumulated depreciation 1590.", bn: "সরলরেখা পদ্ধতিতে অবচয়সহ সম্পদ নিবন্ধন (আইএএস ১৬)। ক্রয়মূল্য ১৫০০, সঞ্চিত অবচয় ১৫৯০।" },

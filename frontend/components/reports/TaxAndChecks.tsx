@@ -45,7 +45,7 @@ export function TaxReport() {
       </Toolbar>
       <TopMessage err={err} />
       <div className="report-sheet">
-        <ReportTitle name={t("VAT and AIT summary")} period={`${fmtDate(from)} – ${fmtDate(to)}`} sub={t("Amounts in BDT")} />
+        <ReportTitle name={t("VAT and AIT summary")} period={`${fmtDate(from)} – ${fmtDate(to)}`} />
         {tax && (
           <table className="stmt">
             <thead><tr><th>{t("Particulars")}</th><th className="n">{t("Amount")}</th></tr></thead>

@@ -56,7 +56,7 @@ export default function Statements({ kind }: { kind: StatementKind }) {
 
         {stmt && (
           <>
-            <ReportTitle name={t(NAMES[kind])} period={dateLine(stmt.to, stmt.from)} sub={t("Amounts in BDT")} />
+            <ReportTitle name={t(NAMES[kind])} period={dateLine(stmt.to, stmt.from)} />
             <div className="table-wrap">
               <table className="stmt">
                 <thead>
@@ -130,7 +130,7 @@ export default function Statements({ kind }: { kind: StatementKind }) {
 
         {eq && (
           <>
-            <ReportTitle name={t(NAMES[kind])} period={dateLine(eq.to, eq.from)} sub={t("Amounts in BDT")} />
+            <ReportTitle name={t(NAMES[kind])} period={dateLine(eq.to, eq.from)} />
             <div className="table-wrap">
               <table className="stmt">
                 <thead>

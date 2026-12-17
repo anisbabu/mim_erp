@@ -87,7 +87,7 @@ export default function SalesRegisterPage() {
         placeholder={t("Search customer, bill no or product…")} /></div>
 
       <div className="report-sheet">
-        <ReportTitle name={t("Sales register")} period={from === to ? fmtDate(from) : `${fmtDate(from)} – ${fmtDate(to)}`} sub={t("Amounts in BDT")} />
+        <ReportTitle name={t("Sales register")} period={from === to ? fmtDate(from) : `${fmtDate(from)} – ${fmtDate(to)}`} />
         {!rep && !err && <p className="muted">{t("Loading…")}</p>}
         {rep && <div className="table-wrap">
           <table className="stmt stmt-wide" style={{ minWidth: 900 }}>

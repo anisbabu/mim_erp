@@ -41,7 +41,7 @@ export default function TrialBalance() {
       <div className="report-sheet">
         {tb && (
           <>
-            <ReportTitle name={t("Trial balance")} period={`${t("For the year ended")} ${fmtDate(tb.to)}`} sub={t("Amounts in BDT")} />
+            <ReportTitle name={t("Trial balance")} period={`${t("For the year ended")} ${fmtDate(tb.to)}`} />
             <div className="table-wrap">
               <table className="rpt rpt-tight" style={{ minWidth: 1050 }}>
                 <colgroup>

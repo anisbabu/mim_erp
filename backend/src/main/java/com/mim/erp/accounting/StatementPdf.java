@@ -104,8 +104,8 @@ final class StatementPdf {
         PdfKit k = x.kit;
         x.doc.add(k.para("MIM ENTERPRISE", true, false, 16, Color.BLACK, Element.ALIGN_CENTER, 0, 2));
         x.doc.add(k.para(name, true, false, 12, Color.BLACK, Element.ALIGN_CENTER, 0, 2));
-        x.doc.add(k.para(period, false, false, 9, Color.BLACK, Element.ALIGN_CENTER, 0, 1));
-        x.doc.add(k.para(sub, false, true, 8, Color.BLACK, Element.ALIGN_CENTER, 0, 6));
+        x.doc.add(k.para(period, false, false, 9, Color.BLACK, Element.ALIGN_CENTER, 0, sub == null ? 6 : 1));
+        if (sub != null) x.doc.add(k.para(sub, false, true, 8, Color.BLACK, Element.ALIGN_CENTER, 0, 6));
     }
 
     /** Statement cell: no side borders; optional top rule and bottom rule (grand totals get a heavy one). */
@@ -138,7 +138,7 @@ final class StatementPdf {
             String period = positionDate
                 ? (bn ? "তারিখ অনুযায়ী " : "As at ") + date(s.get("to"))
                 : (bn ? "সমাপ্ত বছরের জন্য " : "For the year ended ") + date(s.get("to"));
-            header(x, title, period, bn ? "অঙ্ক বাংলাদেশি টাকায়" : "Amounts in BDT");
+            header(x, title, period, null);
 
             boolean cmp = s.get("priorYearName") != null;
             float[] ratio = cmp ? new float[]{5.2f, 0.7f, 1.7f, 1.7f} : new float[]{6.4f, 0.8f, 2f};
@@ -207,7 +207,7 @@ final class StatementPdf {
             Ctx x = new Ctx(com.lowagie.text.PageSize.A4, bn);
             PdfKit k = x.kit;
             header(x, pick(bn, s.get("title"), titleBn(String.valueOf(s.get("title")))),
-                (bn ? "সমাপ্ত বছরের জন্য " : "For the year ended ") + date(s.get("to")), bn ? "অঙ্ক বাংলাদেশি টাকায়" : "Amounts in BDT");
+                (bn ? "সমাপ্ত বছরের জন্য " : "For the year ended ") + date(s.get("to")), null);
             List<String> cols = (List<String>) s.get(bn ? "columnsBn" : "columns");
             float[] ratio = {4.6f, 1.8f, 1.8f, 1.8f};
             float[] w = k.cols(ratio);
@@ -236,7 +236,7 @@ final class StatementPdf {
             Ctx x = new Ctx(com.lowagie.text.PageSize.A4.rotate(), bn);
             PdfKit k = x.kit;
             header(x, bn ? "রেওয়ামিল" : "Trial balance",
-                (bn ? "সমাপ্ত বছরের জন্য " : "For the year ended ") + date(tb.get("to")), bn ? "অঙ্ক বাংলাদেশি টাকায়" : "Amounts in BDT");
+                (bn ? "সমাপ্ত বছরের জন্য " : "For the year ended ") + date(tb.get("to")), null);
             float[] ratio = {1.1f, 4.2f, 1.4f, 1.4f, 1.4f, 1.4f, 1.4f, 1.4f};
             float[] w = k.cols(ratio);
             PdfPTable t = new PdfPTable(ratio);
@@ -275,7 +275,7 @@ final class StatementPdf {
             PdfKit k = x.kit;
             Map<String, Object> a = (Map<String, Object>) gl.get("account");
             header(x, (bn ? "খতিয়ান: " : "General ledger: ") + a.get("code") + " · " + pick(bn, a.get("name"), a.get("name_bn")),
-                date(gl.get("from")) + " – " + date(gl.get("to")), bn ? "অঙ্ক বাংলাদেশি টাকায়" : "Amounts in BDT");
+                date(gl.get("from")) + " – " + date(gl.get("to")), null);
             float[] ratio = {1.3f, 1.8f, 4f, 1.6f, 1.6f, 1.8f};
             float[] w = k.cols(ratio);
             PdfPTable t = new PdfPTable(ratio);
@@ -336,7 +336,7 @@ final class StatementPdf {
             PdfKit k = x.kit;
             header(x, (bn ? "পার্টি স্টেটমেন্ট: " : "Party statement: ")
                     + (cust ? (bn ? "সকল গ্রাহক" : "All Customers") : (bn ? "সকল সরবরাহকারী" : "All Suppliers")),
-                date(rep.get("from")) + " – " + date(rep.get("to")), bn ? "অঙ্ক বাংলাদেশি টাকায়" : "Amounts in BDT");
+                date(rep.get("from")) + " – " + date(rep.get("to")), null);
             float[] ratio = {1.3f, 3.6f, 1.9f, 1.6f, 1.6f, 1.9f};
             float[] w = k.cols(ratio);
             PdfPTable t = new PdfPTable(ratio);
@@ -381,7 +381,7 @@ final class StatementPdf {
             PdfKit k = x.kit;
             int L = Element.ALIGN_LEFT, R = Element.ALIGN_RIGHT;
             header(x, bn ? "পার্টি স্টেটমেন্ট: সেলসপারসন অনুযায়ী গ্রাহক" : "Party statement: Customers by salesperson",
-                date(rep.get("from")) + " – " + date(rep.get("to")), bn ? "অঙ্ক বাংলাদেশি টাকায়" : "Amounts in BDT");
+                date(rep.get("from")) + " – " + date(rep.get("to")), null);
             float[] ratio = {1.2f, 3.5f, 2.6f, 1.6f, 1.9f, 1.7f, 1.7f, 1.9f};
             float[] w = k.cols(ratio);
             PdfPTable t = new PdfPTable(ratio);
@@ -523,8 +523,7 @@ final class StatementPdf {
             PdfKit k = x.kit;
             int L = Element.ALIGN_LEFT, R = Element.ALIGN_RIGHT;
             String from = date(rep.get("from")), to = date(rep.get("to"));
-            header(x, bn ? "বিক্রয় রেজিস্টার" : "Sales Register", from.equals(to) ? from : from + (bn ? " থেকে " : " to ") + to,
-                bn ? "অঙ্ক বাংলাদেশি টাকায়" : "Amounts in BDT");
+            header(x, bn ? "বিক্রয় রেজিস্টার" : "Sales Register", from.equals(to) ? from : from + (bn ? " থেকে " : " to ") + to, null);
             float[] ratio = {1.15f, 1.95f, 3.95f, 1.2f, 0.75f, 1.3f, 1.3f, 1.6f};
             float[] w = k.cols(ratio);
             PdfPTable t = new PdfPTable(ratio);
@@ -623,8 +622,8 @@ final class StatementPdf {
             PdfKit k = x.kit;
             header(x, cust ? (bn ? "প্রাপ্য বয়সভিত্তিক বিশ্লেষণ" : "Receivables aging") : (bn ? "দেনা বয়সভিত্তিক বিশ্লেষণ" : "Payables aging"),
                 (bn ? "তারিখ অনুযায়ী " : "As at ") + date(rep.get("asOf")),
-                bn ? "অঙ্ক বাংলাদেশি টাকায়। চালান তারিখ থেকে হিসাব; পরিশোধ প্রথমে পুরনো চালান মেটায়।"
-                   : "Amounts in BDT. Aged from invoice date; payments clear the oldest invoices first.");
+                bn ? "চালান তারিখ থেকে হিসাব; পরিশোধ প্রথমে পুরনো চালান মেটায়।"
+                   : "Aged from invoice date; payments clear the oldest invoices first.");
             float[] ratio = {1.2f, 4f, 1.5f, 1.5f, 1.5f, 1.5f, 1.5f, 1.7f};
             float[] w = k.cols(ratio);
             PdfPTable t = new PdfPTable(ratio);
@@ -664,7 +663,7 @@ final class StatementPdf {
             Ctx x = new Ctx(com.lowagie.text.PageSize.A4, bn);
             PdfKit k = x.kit;
             header(x, bn ? "ভ্যাট ও এআইটি সারসংক্ষেপ" : "VAT and AIT summary",
-                date(s.get("from")) + " – " + date(s.get("to")), bn ? "অঙ্ক বাংলাদেশি টাকায়" : "Amounts in BDT");
+                date(s.get("from")) + " – " + date(s.get("to")), null);
             float[] ratio = {6f, 2f};
             float[] w = k.cols(ratio);
             PdfPTable t = new PdfPTable(ratio);

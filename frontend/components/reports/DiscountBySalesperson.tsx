@@ -39,7 +39,7 @@ export function DiscountBySalespersonReport() {
       </Toolbar>
       <TopMessage err={err} />
       <div className="report-sheet">
-        <ReportTitle name={t("Discount by salesperson")} period={`${fmtDate(from)} – ${fmtDate(to)}`} sub={t("Amounts in BDT")} />
+        <ReportTitle name={t("Discount by salesperson")} period={`${fmtDate(from)} – ${fmtDate(to)}`} />
         {rep && (
           <table className="stmt">
             <thead><tr>

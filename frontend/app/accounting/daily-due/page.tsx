@@ -62,7 +62,7 @@ export default function DailyDuePage() {
       </Toolbar>
       <TopMessage err={err} />
       <div className="report-sheet">
-        <ReportTitle name={t("New due and collection")} period={date ? fmtDate(date) : ""} sub={t("Amounts in BDT")} />
+        <ReportTitle name={t("New due and collection")} period={date ? fmtDate(date) : ""} />
         {!rep && !err && <p className="muted">{t("Loading…")}</p>}
         {rep && (
           <div className="table-wrap">
