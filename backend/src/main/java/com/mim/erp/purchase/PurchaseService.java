@@ -111,7 +111,7 @@ public class PurchaseService {
             throw new ApiException("Select a warehouse to receive into");
 
         GoodsReceipt grn = new GoodsReceipt();
-        grn.setGrnNo(docNo.next("GRN"));
+        grn.setGrnNo(docNo.nextShort("GRN", 5));
         grn.setPoId(poId);
         grn.setWarehouseId(req.warehouseId());
         LocalDate received = req.receiptDate() == null ? LocalDate.now() : req.receiptDate();

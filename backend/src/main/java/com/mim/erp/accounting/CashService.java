@@ -204,7 +204,7 @@ public class CashService {
         boolean in = "IN".equals(direction);
         Payment p = new Payment();
         p.setPaymentNo(docNo.next("PAY"));
-        p.setVoucherNo(nextVoucherNo(in ? "RV" : "PV", date));
+        p.setVoucherNo(in ? nextVoucherNo("RV", date) : docNo.nextGapless("PV"));
         p.setDirection(direction);
         p.setPartyType(in ? "CUSTOMER" : "SUPPLIER");
         p.setPartyId(partyId);
@@ -242,7 +242,7 @@ public class CashService {
         return saved;
     }
 
-    /** Gapless RV / PV number per calendar year of the voucher date (counter locked until commit). */
+    /** Gapless RV / CV number per calendar year of the voucher date (counter locked until commit). */
     String nextVoucherNo(String prefix, LocalDate date) {
         Long n = jdbc.queryForObject(
             "insert into doc_counter (prefix, yr, last_no) values (?, ?, 1) "

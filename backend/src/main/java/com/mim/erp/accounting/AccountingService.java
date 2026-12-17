@@ -9,7 +9,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.Year;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -33,10 +32,11 @@ public class AccountingService {
     private final JournalEntryRepository journals;
     private final JdbcTemplate jdbc;
     private final BillService bills;
+    private final com.mim.erp.common.DocNumberService docNo;
 
     public AccountingService(AccountRepository accounts, JournalEntryRepository journals, JdbcTemplate jdbc,
-                             BillService bills) {
-        this.accounts = accounts; this.journals = journals; this.jdbc = jdbc; this.bills = bills;
+                             BillService bills, com.mim.erp.common.DocNumberService docNo) {
+        this.accounts = accounts; this.journals = journals; this.jdbc = jdbc; this.bills = bills; this.docNo = docNo;
     }
 
     /** A single debit or credit leg, addressed by account code. */
@@ -59,16 +59,6 @@ public class AccountingService {
         return a != null && a.getPrincipal() instanceof com.mim.erp.auth.AuthPrincipal p ? p.username() : null;
     }
 
-    /** Next gapless entry number. The counter row stays locked until the posting transaction ends. */
-    private String nextEntryNo() {
-        int yr = Year.now().getValue();
-        Long n = jdbc.queryForObject(
-            "insert into doc_counter (prefix, yr, last_no) values ('JE', ?, 1) "
-          + "on conflict (prefix, yr) do update set last_no = doc_counter.last_no + 1 returning last_no",
-            Long.class, yr);
-        return "JE-%d-%06d".formatted(yr, n);
-    }
-
     @Transactional
     public JournalEntry post(LocalDate date, String narration, String sourceType,
                              UUID sourceId, List<Leg> legs) {
@@ -86,7 +76,7 @@ public class AccountingService {
             throw new ApiException("Journal entry has zero value");
 
         JournalEntry je = new JournalEntry();
-        je.setEntryNo(nextEntryNo());
+        je.setEntryNo(docNo.nextGapless("JE"));
         je.setEntryDate(date);
         je.setNarration(narration);
         je.setSourceType(sourceType);
@@ -169,8 +159,8 @@ public class AccountingService {
           + "left join journal_entry r1 on r1.id = je.reversal_of "
           + "left join journal_entry r2 on r2.id = je.reversed_by "
           + "where je.id in (select id from journal_entry where entry_date between ?::date and ?::date "
-          + "                order by entry_date desc, entry_no desc limit ?) "
-          + "order by je.entry_date desc, je.entry_no desc, jl.debit desc, a.code",
+          + "                order by entry_date desc, created_at desc, entry_no desc limit ?) "
+          + "order by je.entry_date desc, je.created_at desc, je.entry_no desc, jl.debit desc, a.code",
             f.toString(), t.toString(), limit);
 
         LinkedHashMap<Object, Map<String, Object>> byEntry = new LinkedHashMap<>();

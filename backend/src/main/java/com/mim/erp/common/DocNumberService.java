@@ -17,9 +17,29 @@ public class DocNumberService {
     public DocNumberService(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
     public synchronized String next(String prefix) {
+        return "%s-%d-%06d".formatted(prefix, Year.now().getValue(), nextValue(prefix));
+    }
+
+    /** Short number without the year, like GRN-00012 (digits = 5). The sequence never restarts, so it stays unique over the years. */
+    public synchronized String nextShort(String prefix, int digits) {
+        return prefix + "-" + ("%0" + digits + "d").formatted(nextValue(prefix));
+    }
+
+    /**
+     * Next gapless number without the year, like JE-000076. One counter for all years (doc_counter, yr = 0);
+     * its row stays locked until the posting transaction ends, so a rolled-back posting leaves no gap.
+     */
+    public String nextGapless(String prefix) {
+        Long n = jdbc.queryForObject(
+            "insert into doc_counter (prefix, yr, last_no) values (?, 0, 1) "
+          + "on conflict (prefix, yr) do update set last_no = doc_counter.last_no + 1 returning last_no",
+            Long.class, prefix);
+        return "%s-%06d".formatted(prefix, n);
+    }
+
+    private long nextValue(String prefix) {
         String seq = "seq_" + prefix.toLowerCase();
         jdbc.execute("CREATE SEQUENCE IF NOT EXISTS " + seq);
-        Long n = jdbc.queryForObject("SELECT nextval('" + seq + "')", Long.class);
-        return "%s-%d-%06d".formatted(prefix, Year.now().getValue(), n);
+        return jdbc.queryForObject("SELECT nextval('" + seq + "')", Long.class);
     }
 }

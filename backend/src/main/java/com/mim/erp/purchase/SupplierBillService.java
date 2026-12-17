@@ -63,7 +63,7 @@ public class SupplierBillService {
             join purchase_order po on po.id = b.po_id
             left join supplier_bill_open o on o.bill_id = b.id
             where (?::uuid is null or b.supplier_id = ?::uuid)
-            order by b.bill_date desc, b.bill_no desc
+            order by b.bill_date desc, b.created_at desc, b.bill_no desc
         """, supplierId, supplierId);
         for (Map<String, Object> r : rows) {
             BigDecimal amount = bd(r.get("amount")), open = bd(r.get("open_amount"));
@@ -143,7 +143,7 @@ public class SupplierBillService {
         LocalDate due = req.dueDate() != null ? req.dueDate() : billDate.plusDays(Math.max(0, days));
         if (due.isBefore(billDate)) throw new ApiException("The due date can't be before the bill date");
         BigDecimal variance = total.subtract(grnValue);
-        String billNo = docNo.next("SB");
+        String billNo = docNo.nextShort("SB", 6);
 
         jdbc.update("""
             insert into supplier_bill (id, bill_no, supplier_id, po_id, supplier_invoice_no, bill_date, due_date,

@@ -102,6 +102,10 @@ class DirectPurchaseTest {
         BigDecimal cashBefore = cashBalance();
         Map<String, Object> r = direct.create(req(warehouse));
         assertThat((String) r.get("poNo")).startsWith("DP-");
+        assertThat((String) r.get("grnNo")).matches("GRN-\\d{5}");
+        assertThat((String) r.get("billNo")).matches("SB-\\d{6}");
+        assertThat(jdbc.queryForList("select entry_no from journal_entry where source_id in (select id from goods_receipt where po_id = ?)",
+            String.class, r.get("poId"))).isNotEmpty().allMatch(n -> n.matches("JE-\\d{6}"));
         assertThat((BigDecimal) r.get("total")).isEqualByComparingTo("1000");
         assertThat(r.get("dueDate")).isEqualTo(TODAY.plusDays(15).toString());   // the supplier's credit days
         assertThat(stock()).isEqualByComparingTo("12");

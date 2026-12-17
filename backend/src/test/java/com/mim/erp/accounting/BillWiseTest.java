@@ -192,7 +192,7 @@ class BillWiseTest {
             List.of(Leg.debit("1200", bd("900")), Leg.credit(ap, bd("900"))));
         Payment p = cash.voucher(new CashService.VoucherRequest("OUT", "SUPPLIER", s, TODAY, bd("880"), bd("20"),
             "CASH", null, null, null, null, null, null, null, null));
-        assertThat(p.getVoucherNo()).startsWith("PV-");
+        assertThat(p.getVoucherNo()).matches("PV-\\d{6}");
         assertThat(itemBalance("SUPPLIER", s)).isEqualByComparingTo("0");
     }
 
