@@ -48,7 +48,18 @@ public class PurchaseDtos {
     /** View model for the side-by-side receive screen. */
     public record PoLineView(UUID poLineId, UUID productId, String productName,
                              BigDecimal qtyOrdered, BigDecimal qtyBalance, BigDecimal unitPrice,
-                             boolean freeProduct) {}
+                             boolean freeProduct, BigDecimal qtyReceived, BigDecimal qtyClosed) {
+        static PoLineView of(PoLine l, String name) {
+            return new PoLineView(l.getId(), l.getProductId(), name, l.getQtyOrdered(), l.getQtyBalance(),
+                l.getUnitPrice(), l.isFreeProduct(), l.received(), l.getQtyClosed());
+        }
+    }
+    /** Edit an open PO. A line with id changes that line (blank id = new line); lines left out are removed. */
+    public record EditPoLine(UUID id, UUID productId, BigDecimal qty, BigDecimal unitPrice, boolean freeProduct) {}
+    public record EditPoRequest(UUID supplierId, String poNo, java.time.LocalDate orderDate, String note,
+                                List<EditPoLine> lines, String reason) {}
+    /** Cancel, or close what is still to come. */
+    public record ReasonRequest(String reason) {}
 
     /** One historical receipt line against a PO. */
     public record ReceiptView(String grnNo, java.time.LocalDate receiptDate,
@@ -61,5 +72,6 @@ public class PurchaseDtos {
                             java.time.LocalDate orderDate, String status, String note,
                             List<PoLineView> lines, BigDecimal totalQty, BigDecimal totalValue,
                             java.util.Map<String, Object> progress,                  // receipt / bill / payment status
-                            List<java.util.Map<String, Object>> receipts) {}          // GRNs with their bill and open amount
+                            List<java.util.Map<String, Object>> receipts,            // GRNs with their bill and open amount
+                            int revision, String changeReason, String supplierCode) {}          // GRNs with their bill and open amount
 }

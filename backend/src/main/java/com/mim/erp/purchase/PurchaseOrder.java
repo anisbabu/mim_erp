@@ -19,11 +19,14 @@ public class PurchaseOrder {
     private LocalDate orderDate;
     private String status = "OPEN";   // OPEN | CLOSED | CANCELLED
     private String note;
+    private int revision;           // times edited
+    private String changeReason;    // why it was last edited, cancelled or closed
 
     @Column(name = "created_at", insertable = false, updatable = false)
     private java.time.OffsetDateTime createdAt;
 
     @JsonIgnore
     @OneToMany(mappedBy = "po", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("lineNo")
     private List<PoLine> lines = new ArrayList<>();
 }

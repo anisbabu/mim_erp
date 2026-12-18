@@ -82,6 +82,27 @@ public class PurchaseController {
         return service.viewDetails(poId);
     }
 
+    /** Edit an open purchase order (what has been received stays as it is). */
+    @PutMapping("/orders/{poId}")
+    public java.util.Map<String, Object> editPo(@PathVariable UUID poId, @RequestBody PurchaseDtos.EditPoRequest req) {
+        PurchaseOrder po = service.editPo(poId, req);
+        return java.util.Map.of("id", po.getId(), "poNo", po.getPoNo(), "revision", po.getRevision());
+    }
+
+    /** Cancel an order nothing has been received on. */
+    @PostMapping("/orders/{poId}/cancel")
+    public java.util.Map<String, Object> cancelPo(@PathVariable UUID poId, @RequestBody PurchaseDtos.ReasonRequest req) {
+        PurchaseOrder po = service.cancelPo(poId, req.reason());
+        return java.util.Map.of("id", po.getId(), "poNo", po.getPoNo(), "status", po.getStatus());
+    }
+
+    /** Close what is still to come on a partly received order. */
+    @PostMapping("/orders/{poId}/close")
+    public java.util.Map<String, Object> closePo(@PathVariable UUID poId, @RequestBody PurchaseDtos.ReasonRequest req) {
+        PurchaseOrder po = service.closeRest(poId, req.reason());
+        return java.util.Map.of("id", po.getId(), "poNo", po.getPoNo(), "status", po.getStatus());
+    }
+
     /** Side-by-side view for the receive screen. */
     @GetMapping("/orders/{poId}/receive-view")
     public PurchaseDtos.PoView receiveView(@PathVariable UUID poId) {

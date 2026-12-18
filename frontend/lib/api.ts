@@ -176,6 +176,7 @@ export type Employee = {
 export type PoLineView = {
   poLineId: string; productId: string; productName: string;
   qtyOrdered: number; qtyBalance: number; unitPrice: number; freeProduct: boolean;
+  qtyReceived: number; qtyClosed: number;   // arrived so far; closed short (will never come)
 };
 export type PoView = { poId: string; poNo: string; supplierId: string; status: string; lines: PoLineView[] };
 export type PoDetails = {
@@ -184,6 +185,7 @@ export type PoDetails = {
   orderDate: string; status: string; note?: string;
   lines: PoLineView[];
   totalQty: number; totalValue: number;
+  revision: number; changeReason?: string; supplierCode?: string;   // times edited; why last edited / cancelled / closed
   progress?: PoProgress;
   receipts?: PoReceiptBill[];
 };
@@ -505,6 +507,9 @@ export const endpoints = {
   poProgress:  () => api.get<PoProgress[]>("/api/purchase/orders/progress"),
   poLastPrices: () => api.get<Record<string, number>>("/api/purchase/orders/last-prices"),
   poDetails:   (poId: string) => api.get<PoDetails>(`/api/purchase/orders/${poId}`),
+  editPo:      (poId: string, b: unknown) => api.put<{ id: string; poNo: string; revision: number }>(`/api/purchase/orders/${poId}`, b),
+  cancelPo:    (poId: string, reason: string) => api.post<{ status: string }>(`/api/purchase/orders/${poId}/cancel`, { reason }),
+  closePo:     (poId: string, reason: string) => api.post<{ status: string }>(`/api/purchase/orders/${poId}/close`, { reason }),
   receiveView: (poId: string) => api.get<PoView>(`/api/purchase/orders/${poId}/receive-view`),
   receive:     (poId: string, b: unknown) => api.post<{ grnNo: string }>(`/api/purchase/orders/${poId}/receive`, b),
   grnList:     (supplierId?: string) => api.get<GrnRow[]>(`/api/purchase/receipts${supplierId ? `?supplierId=${supplierId}` : ""}`),

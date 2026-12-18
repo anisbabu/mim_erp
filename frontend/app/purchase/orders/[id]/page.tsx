@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { endpoints, fmtDate, type PoDetails, type Product } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { ReceiveIcon } from "@/components/Icons";
@@ -17,6 +17,25 @@ export default function PoDetailsPage() {
   const [products, setProducts] = useState<Record<string, Product>>({});
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  // Cancel order / Close the rest: asks for the reason in place, then confirms
+  const [action, setAction] = useState<"cancel" | "close" | null>(null);
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const saved = useSearchParams().get("saved") === "1";
+  const [reload, setReload] = useState(0);
+
+  async function doAction() {
+    if (!id || !action) return;
+    if (!reason.trim()) { setMsg({ kind: "err", text: t("Write the reason for the change.") }); return; }
+    setBusy(true); setMsg(null);
+    try {
+      if (action === "cancel") await endpoints.cancelPo(id, reason.trim());
+      else await endpoints.closePo(id, reason.trim());
+      setMsg({ kind: "ok", text: action === "cancel" ? t("Purchase order cancelled.") : t("The rest of the order is closed.") });
+      setAction(null); setReason(""); setReload((n) => n + 1);
+    } catch (e: any) { setMsg({ kind: "err", text: e.message }); } finally { setBusy(false); }
+  }
 
   useEffect(() => {
     if (!id) return;
@@ -29,7 +48,7 @@ export default function PoDetailsPage() {
       setProducts(Object.fromEntries(ps.map((p) => [p.id, p])));
     }).catch((e) => setErr(e?.message || t("Failed to load purchase order")))
       .finally(() => setLoading(false));
-  }, [id]);
+  }, [id, reload]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (loading) return <div className="muted">{t("Loading…")}</div>;
   if (err) return (
@@ -39,6 +58,9 @@ export default function PoDetailsPage() {
     </div>
   );
   if (!data) return null;
+  const anyReceived = data.lines.some((l) => l.qtyReceived > 0);
+  const allReceived = data.lines.every((l) => l.qtyBalance === 0);
+  const canEdit = data.status === "OPEN" && !(anyReceived && allReceived);
 
   return (
     <div>
@@ -70,6 +92,13 @@ export default function PoDetailsPage() {
             </div>
           )}
           {data.note && <div className="sm:col-span-2"><span className="muted">{t("Narration")}:</span> {data.note}</div>}
+          {data.changeReason && (
+            <div className="sm:col-span-2"><span className="muted">
+              {data.status === "CANCELLED" ? t("Why cancelled") : data.lines.some((l) => l.qtyClosed > 0) ? t("Why closed") : t("Why changed")}:</span>{" "}
+              {data.changeReason}
+              {data.revision > 0 && <span className="muted text-xs ml-2">({t("Edited")} {data.revision}×)</span>}
+            </div>
+          )}
         </div>
       </div>
 
@@ -78,12 +107,13 @@ export default function PoDetailsPage() {
           <thead><tr>
             <th>{t("Product")}</th>
             <th className="text-right">{t("Qty ordered")}</th>
+            <th className="text-right">{t("Received")}</th>
             <th className="text-right">{t("Qty balance")}</th>
             <th className="text-right">{t("Unit price")}</th>
             <th className="text-right">{t("Line total")}</th>
           </tr></thead>
           <tbody>
-            {data.lines.length === 0 && <tr><td colSpan={5} className="muted">{t("No lines.")}</td></tr>}
+            {data.lines.length === 0 && <tr><td colSpan={6} className="muted">{t("No lines.")}</td></tr>}
             {data.lines.map((l) => {
               const p = products[l.productId];
               const name = l.productName || p?.fullName || p?.name || "—";
@@ -101,7 +131,8 @@ export default function PoDetailsPage() {
                     {sku && <div className="text-[11px] muted font-mono">{sku}</div>}
                   </td>
                   <td className="num">{l.qtyOrdered}</td>
-                  <td className="num">{l.qtyBalance}</td>
+                  <td className="num">{l.qtyReceived}</td>
+                  <td className="num">{l.qtyBalance}{l.qtyClosed > 0 && <div className="muted text-[11px]">{t("Closed")} {l.qtyClosed}</div>}</td>
                   <td className="num">{l.freeProduct ? "—" : (l.unitPrice || 0).toFixed(2)}</td>
                   <td className="num">{l.freeProduct ? "—" : lineTotal.toFixed(2)}</td>
                 </tr>
@@ -112,7 +143,7 @@ export default function PoDetailsPage() {
             <tr>
               <td className="text-right font-medium">{t("Total")}</td>
               <td className="num font-medium">{data.totalQty}</td>
-              <td></td><td></td>
+              <td></td><td></td><td></td>
               <td className="num font-medium">{data.totalValue.toFixed(2)}</td>
             </tr>
           </tfoot>
@@ -159,11 +190,31 @@ export default function PoDetailsPage() {
         </div>
       )}
 
-      {data.status === "OPEN" && data.progress?.receiptStatus !== "DONE" && (
-        <Link className="btn inline-flex items-center gap-1.5" href={`/purchase/receive?poId=${id}`}>
-          <ReceiveIcon /> {t("Receive")}
-        </Link>
+      <div className="flex flex-wrap items-center gap-2">
+        {data.status === "OPEN" && data.progress?.receiptStatus !== "DONE" && (
+          <Link className="btn inline-flex items-center gap-1.5" href={`/purchase/receive?poId=${id}`}>
+            <ReceiveIcon /> {t("Receive")}
+          </Link>
+        )}
+        {canEdit && <Link className="btn-ghost" href={`/purchase/orders/new?edit=${id}`}>{t("Edit")}</Link>}
+        {canEdit && !anyReceived && <button className="btn-danger" onClick={() => { setAction("cancel"); setMsg(null); }}>{t("Cancel order")}</button>}
+        {canEdit && anyReceived && <button className="btn-danger" onClick={() => { setAction("close"); setMsg(null); }}>{t("Close the rest")}</button>}
+      </div>
+      {action && (
+        <div className="card p-4 mt-4" style={{ maxWidth: 560 }}>
+          <div className="text-sm mb-3">{action === "cancel"
+            ? t("The order will be cancelled. It stays in the list marked Cancelled, and nothing can be received on it.")
+            : t("What has not arrived yet will never come. What has arrived stays as it is.")}</div>
+          <div className="field mb-3"><label>{t("Reason")} <span className="req">*</span></label>
+            <input className="inp" autoFocus value={reason} maxLength={255} onChange={(e) => setReason(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") doAction(); if (e.key === "Escape") setAction(null); }} /></div>
+          <div className="flex gap-2">
+            <button className="btn-danger" onClick={doAction} disabled={busy}>{busy ? "…" : action === "cancel" ? t("Cancel order") : t("Close the rest")}</button>
+            <button className="btn-ghost" onClick={() => setAction(null)}>{t("Back")}</button>
+          </div>
+        </div>
       )}
+      <TopMessage msg={msg} ok={saved && !msg ? t("Purchase order saved.") : null} />
     </div>
   );
 }

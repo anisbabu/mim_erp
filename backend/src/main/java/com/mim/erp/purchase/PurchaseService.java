@@ -295,8 +295,7 @@ public class PurchaseService {
         var lines = po.getLines().stream().map(l -> {
             String name = products.findById(l.getProductId())
                 .map(p -> p.getFullName() != null ? p.getFullName() : p.getName()).orElse("?");
-            return new PurchaseDtos.PoLineView(l.getId(), l.getProductId(), name,
-                l.getQtyOrdered(), l.getQtyBalance(), l.getUnitPrice(), l.isFreeProduct());
+            return PurchaseDtos.PoLineView.of(l, name);
         }).toList();
         return new PurchaseDtos.PoView(po.getId(), po.getPoNo(), po.getSupplierId(),
             null, po.getStatus(), lines);
@@ -346,13 +345,149 @@ public class PurchaseService {
             if (l.getUnitPrice() != null) {
                 totalValue[0] = totalValue[0].add(l.getQtyOrdered().multiply(l.getUnitPrice()));
             }
-            return new PurchaseDtos.PoLineView(l.getId(), l.getProductId(), name,
-                l.getQtyOrdered(), l.getQtyBalance(), l.getUnitPrice(), l.isFreeProduct());
+            return PurchaseDtos.PoLineView.of(l, name);
         }).toList();
         return new PurchaseDtos.PoDetails(po.getId(), po.getPoNo(), po.getSupplierId(),
             supplierName, po.getOrderDate(), po.getStatus(), po.getNote(),
             lines, totalQty[0], totalValue[0],
-            poStatus.progress(List.of(po.getId())).get(po.getId()), receiptsWithBills(po.getId()));
+            poStatus.progress(List.of(po.getId())).get(po.getId()), receiptsWithBills(po.getId()),
+            po.getRevision(), po.getChangeReason(),
+            po.getSupplierId() == null ? null : suppliers.findById(po.getSupplierId()).map(s -> s.getCode()).orElse(null));
+    }
+
+    private static String reason(String r) {
+        if (r == null || r.isBlank()) throw new ApiException("Write the reason for the change");
+        String s = r.trim();
+        return s.length() > 255 ? s.substring(0, 255) : s;
+    }
+
+    private PurchaseOrder openPo(UUID poId) {
+        PurchaseOrder po = pos.findById(poId).orElseThrow(() -> new ApiException("Purchase order not found"));
+        if (!"OPEN".equals(po.getStatus()))
+            throw new ApiException("Purchase order " + po.getPoNo() + " is " + po.getStatus().toLowerCase() + " and can't be changed");
+        return po;
+    }
+
+    private boolean anyReceived(PurchaseOrder po) {
+        return !grns.findByPoIdOrderByReceiptDateAsc(po.getId()).isEmpty();
+    }
+
+    /**
+     * Edit an open purchase order. Nothing received: everything can change. Partly received: what has
+     * arrived is fixed - supplier and date stay, a received line keeps its product and can't go below what
+     * came; the rest (remaining qty, price for what is still to come, new lines) can change. Fully received:
+     * no edits (use a purchase return or correct the supplier bill). Goods receipts keep their own prices,
+     * so nothing posted changes.
+     */
+    @Transactional
+    public PurchaseOrder editPo(UUID poId, PurchaseDtos.EditPoRequest req) {
+        PurchaseOrder po = openPo(poId);
+        String why = reason(req.reason());
+        boolean received = anyReceived(po);
+        if (received && po.getLines().stream().allMatch(l -> l.getQtyBalance().signum() == 0))
+            throw new ApiException("Everything on " + po.getPoNo() + " has been received - use a purchase return instead");
+        if (req.lines() == null || req.lines().isEmpty())
+            throw new ApiException("A purchase order needs at least one line");
+
+        String no = req.poNo() == null ? "" : req.poNo().trim();
+        if (!no.isEmpty() && !no.equals(po.getPoNo())) {
+            if (pos.existsByPoNo(no)) throw new ApiException("PO number '" + no + "' is already in use");
+            po.setPoNo(no);
+        }
+        if (req.supplierId() != null && !req.supplierId().equals(po.getSupplierId())) {
+            if (received) throw new ApiException("Goods have been received on this order, so the supplier can't change");
+            po.setSupplierId(req.supplierId());
+        }
+        if (req.orderDate() != null && !req.orderDate().equals(po.getOrderDate())) {
+            if (req.orderDate().isAfter(LocalDate.now())) throw new ApiException("The purchase date can't be in the future");
+            if (received) throw new ApiException("Goods have been received on this order, so the purchase date can't change");
+            po.setOrderDate(req.orderDate());
+        }
+        po.setNote(req.note());
+
+        java.util.Map<UUID, PoLine> old = new java.util.HashMap<>();
+        po.getLines().forEach(l -> old.put(l.getId(), l));
+        java.util.Set<UUID> kept = new java.util.HashSet<>();
+        List<PoLine> added = new java.util.ArrayList<>();
+        for (var l : req.lines()) {
+            if (l.productId() == null) throw new ApiException("Select a product on every line");
+            if (l.qty() == null || l.qty().signum() <= 0) throw new ApiException("Enter a quantity above 0 on every line");
+            BigDecimal price = l.freeProduct() ? BigDecimal.ZERO : l.unitPrice() == null ? BigDecimal.ZERO : l.unitPrice();
+            if (price.signum() < 0) throw new ApiException("The price can't be negative");
+            String name = products.findById(l.productId()).map(p -> p.getFullName() != null ? p.getFullName() : p.getName()).orElse("?");
+            if (l.id() == null) {
+                PoLine n = new PoLine();
+                n.setPo(po); n.setProductId(l.productId()); n.setQtyOrdered(l.qty()); n.setQtyBalance(l.qty());
+                n.setFreeProduct(l.freeProduct()); n.setUnitPrice(price);
+                added.add(n);
+                continue;
+            }
+            PoLine line = old.get(l.id());
+            if (line == null) throw new ApiException("PO line not found");
+            if (!kept.add(line.getId())) throw new ApiException("A PO line is listed twice");
+            BigDecimal got = line.received();
+            if (got.signum() > 0 && !line.getProductId().equals(l.productId()))
+                throw new ApiException(name + " has already been received, so its product can't change");
+            BigDecimal ordered = l.qty().subtract(line.getQtyClosed());
+            if (ordered.compareTo(got) < 0)
+                throw new ApiException(name + ": " + got.stripTrailingZeros().toPlainString()
+                    + " have already been received, so the quantity can't be less than that");
+            line.setProductId(l.productId());
+            line.setQtyOrdered(l.qty());
+            line.setQtyBalance(ordered.subtract(got));
+            line.setFreeProduct(l.freeProduct());
+            line.setUnitPrice(price);   // later receipts take the new price; earlier ones keep their own
+        }
+        for (PoLine line : List.copyOf(po.getLines())) {
+            if (kept.contains(line.getId())) continue;
+            if (line.received().signum() > 0) {
+                String name = products.findById(line.getProductId()).map(p -> p.getFullName() != null ? p.getFullName() : p.getName()).orElse("?");
+                throw new ApiException(name + " has already been received, so it can't be removed");
+            }
+            po.getLines().remove(line);
+        }
+        po.getLines().addAll(added);
+        int n = 1;
+        for (PoLine line : po.getLines()) line.setLineNo(n++);
+        po.setRevision(po.getRevision() + 1);
+        po.setChangeReason(why);
+        PurchaseOrder saved = pos.saveAndFlush(po);
+        poStatus.refresh(poId, null);
+        return saved;
+    }
+
+    /** Cancel an order nothing has been received on. It stays in the list as CANCELLED, so no number goes missing. */
+    @Transactional
+    public PurchaseOrder cancelPo(UUID poId, String reason) {
+        PurchaseOrder po = openPo(poId);
+        String why = reason(reason);
+        if (anyReceived(po))
+            throw new ApiException("Goods have been received on " + po.getPoNo() + " - use \"Close the rest\" instead");
+        po.setStatus("CANCELLED");
+        po.setChangeReason(why);
+        return pos.save(po);
+    }
+
+    /**
+     * The rest of a partly received order will never come: what is still to receive is closed. The order then
+     * closes once its receipts are billed and paid.
+     */
+    @Transactional
+    public PurchaseOrder closeRest(UUID poId, String reason) {
+        PurchaseOrder po = openPo(poId);
+        String why = reason(reason);
+        if (!anyReceived(po)) throw new ApiException("Nothing has been received on " + po.getPoNo() + " - cancel it instead");
+        if (po.getLines().stream().allMatch(l -> l.getQtyBalance().signum() == 0))
+            throw new ApiException("Everything on " + po.getPoNo() + " has been received");
+        for (PoLine l : po.getLines()) {
+            l.setQtyClosed(l.getQtyClosed().add(l.getQtyBalance()));
+            l.setQtyBalance(BigDecimal.ZERO);
+        }
+        po.setChangeReason(why);
+        PurchaseOrder saved = pos.saveAndFlush(po);
+        poStatus.refresh(poId, null);   // closes it if every receipt is already billed and paid
+        saved.setStatus(jdbc.queryForObject("select status from purchase_order where id = ?", String.class, poId));
+        return saved;
     }
 
     /** The PO's receipts, each with its supplier bill and what is paid on it. */
