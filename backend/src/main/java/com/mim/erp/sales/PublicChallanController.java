@@ -7,10 +7,12 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.net.URI;
+import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -24,10 +26,12 @@ import java.util.UUID;
 public class PublicChallanController {
     private final DocLinkSigner signer;
     private final SalesService service;
+    private final DeliveryChallanRepository challans;
 
-    public PublicChallanController(DocLinkSigner signer, SalesService service) {
+    public PublicChallanController(DocLinkSigner signer, SalesService service, DeliveryChallanRepository challans) {
         this.signer = signer;
         this.service = service;
+        this.challans = challans;
     }
 
     /** Old and new printed QR codes: hand over to the logged-in gate page. Nothing is shown or changed here. */
@@ -35,6 +39,23 @@ public class PublicChallanController {
     public ResponseEntity<Void> open(@PathVariable String token) {
         verify(token);
         return ResponseEntity.status(HttpStatus.FOUND).location(URI.create("/gate/" + token)).build();
+    }
+
+    /**
+     * Second way in, without the camera: warehouse staff type only the number of the token (1 for TN#000001)
+     * and get the same signed link the QR holds, so the page and the confirm rules are exactly the same.
+     */
+    @GetMapping("/api/gate/find")
+    public Map<String, String> find(@RequestParam String no) {
+        String digits = no.replaceAll("[^0-9]", "").replaceFirst("^0+", "");
+        if (digits.isEmpty()) throw new ApiException("Type the token number");
+        if (digits.length() > 9) throw new ApiException("No token with number " + digits);
+        String tokenNo = "TN#" + String.format("%06d", Long.parseLong(digits));
+        List<String> ids = challans.findIdsByTokenNo(tokenNo);
+        if (ids.isEmpty()) ids = challans.findIdsByTokenDigits(digits);   // the first tokens were SC#…
+        if (ids.isEmpty()) throw new ApiException("No token with number " + tokenNo);
+        if (ids.size() > 1) throw new ApiException("More than one token has number " + digits);
+        return Map.of("token", signer.sign("DC_VERIFY", UUID.fromString(ids.get(0)), List.of(), "en", Duration.ofDays(1)));
     }
 
     @GetMapping("/api/gate/{token}")

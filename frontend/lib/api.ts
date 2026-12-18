@@ -423,7 +423,8 @@ export type ChequeEvent = {
 
 /** A delivery token as the warehouse gate phone sees it after scanning its QR. */
 export interface GatePass {
-  dcNo: string; tokenNo: string | null; challanDate: string; status: string;
+  dcNo: string; tokenNo: string | null; soNo: string | null; salesperson: string | null; salespersonMobile: string | null;
+  challanDate: string; status: string;
   customer: string | null; customerBn: string | null; warehouse: string | null; warehouseBn: string | null;
   items: { product: string; productBn: string | null; unit: string | null; qty: number }[];
   collectedAt: string | null; collectedBy: string | null;
@@ -533,6 +534,7 @@ export const endpoints = {
     api.put(`/api/purchase/receipts/${grnId}/bill`, b),
   supplierBills: (supplierId?: string) =>
     api.get<SupplierBillRow[]>(`/api/accounting/supplier-bills${supplierId ? `?supplierId=${supplierId}` : ""}`),
+  findGatePass: (no: string) => api.get<{ token: string }>(`/api/gate/find?no=${encodeURIComponent(no)}`),
   gatePass:     (token: string) => api.get<GatePass>(`/api/gate/${token}`),
   confirmPickup: (token: string) => api.post<GatePass>(`/api/gate/${token}/collect`, {}),
   unbilledGrns: (supplierId?: string) =>

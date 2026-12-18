@@ -1043,8 +1043,12 @@ public class SalesService {
     public Map<String, Object> gateView(UUID dcId) {
         DeliveryChallan dc = challans.findById(dcId).orElseThrow(() -> new ApiException("Challan not found"));
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("dcNo", dc.getDcNo());
-        m.put("tokenNo", dc.getTokenNo());
+        m.put("dcNo", PdfKit.docNo(dc.getDcNo()));
+        m.put("tokenNo", dc.getTokenNo() == null ? null : PdfKit.docNo(dc.getTokenNo()));
+        m.put("soNo", dc.getSoId() == null ? null : orders.findById(dc.getSoId()).map(so -> PdfKit.docNo(so.getSoNo())).orElse(null));
+        var sp = dc.getSalespersonId() == null ? null : users.findById(dc.getSalespersonId()).orElse(null);
+        m.put("salesperson", sp == null ? null : (sp.getFullName() != null && !sp.getFullName().isBlank() ? sp.getFullName() : sp.getUsername()));
+        m.put("salespersonMobile", sp == null || sp.getMobile() == null || sp.getMobile().isBlank() ? null : sp.getMobile().trim());
         m.put("challanDate", dc.getChallanDate());
         m.put("status", dc.getStatus());
         var c = dc.getCustomerId() == null ? null : customers.findById(dc.getCustomerId()).orElse(null);

@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import PageHeader from "@/components/PageHeader";
 import { endpoints, fmtDate, type GatePass } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -15,13 +16,20 @@ export default function GatePassPage({ params }: { params: { token: string } }) 
   const [g, setG] = useState<GatePass | null>(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [ticked, setTicked] = useState<Set<number>>(new Set());   // products the staff have checked off
 
   useEffect(() => {
     if (!user) return;
     endpoints.gatePass(params.token).then(setG).catch((e) => setErr(e.message));
   }, [user, params.token]);
 
+  const allTicked = !!g && g.items.length > 0 && ticked.size === g.items.length;
+  function tick(i: number) {
+    setTicked((s) => { const n = new Set(s); if (n.has(i)) n.delete(i); else n.add(i); return n; });
+  }
+
   async function confirm() {
+    if (!allTicked) { setErr(t("Tick every product first")); return; }
     setBusy(true); setErr("");
     try { setG(await endpoints.confirmPickup(params.token)); }
     catch (e: any) { setErr(e.message); }
@@ -46,26 +54,34 @@ export default function GatePassPage({ params }: { params: { token: string } }) 
       {g && (
         <div className="card p-5">
           <div className="text-center text-2xl font-bold" style={{ color: colour }}>{head}</div>
-          {taken && (
-            <div className="text-center text-sm mt-1">
-              {new Date(g.collectedAt!).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" })}
-              {g.collectedBy && <> · {g.collectedBy}</>}
-            </div>
-          )}
-
           <div className="mt-4 text-sm grid gap-1">
+            <div><span className="muted">{t("Sales invoice")}:</span> <span className="font-mono font-medium">{g.soNo ?? "—"}</span></div>
             <div><span className="muted">{t("Token")}:</span> <span className="font-mono">{g.tokenNo ?? "—"}</span>
               <span className="muted"> · {g.dcNo}</span></div>
             <div><span className="muted">{t("Date")}:</span> {fmtDate(g.challanDate)}</div>
             <div><span className="muted">{t("Customer")}:</span> {(bn && g.customerBn) || g.customer || "—"}</div>
+            <div><span className="muted">{t("Salesperson")}:</span> {g.salesperson ?? "—"}
+              {g.salespersonMobile && <span className="muted"> · {g.salespersonMobile}</span>}</div>
             <div><span className="muted">{t("Warehouse")}:</span> {(bn && g.warehouseBn) || g.warehouse || "—"}</div>
+            <div><span className="muted">{t("Delivered by")}:</span>{" "}
+              {taken ? <span className="font-medium">{g.collectedBy ?? "—"} · {new Date(g.collectedAt!).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" })}</span>
+                     : <span className="muted">—</span>}</div>
           </div>
 
-          <table className="tbl mt-4">
-            <thead><tr><th style={{ textAlign: "left" }}>{t("Product")}</th><th style={{ textAlign: "right" }}>{t("Qty")}</th></tr></thead>
+          {!taken && !cancelled && staff && <div className="text-[12px] muted mt-4">{t("Tick each product as it is handed over.")}</div>}
+          <table className="tbl mt-2">
+            <thead><tr>
+              <th style={{ width: 40 }} />
+              <th style={{ textAlign: "left" }}>{t("Product")}</th><th style={{ textAlign: "right" }}>{t("Qty")}</th>
+            </tr></thead>
             <tbody>
               {g.items.map((it, i) => (
-                <tr key={i}>
+                <tr key={i} onClick={() => !taken && !cancelled && staff && tick(i)} style={{ cursor: !taken && staff ? "pointer" : undefined }}>
+                  <td>
+                    {taken ? <span title={t("Taken")} style={{ color: "#1a7f37", fontWeight: 700 }}>✓</span>
+                      : staff && !cancelled ? <input type="checkbox" style={{ width: 20, height: 20 }} checked={ticked.has(i)} onChange={() => tick(i)} onClick={(e) => e.stopPropagation()} />
+                      : null}
+                  </td>
                   <td>{(bn && it.productBn) || it.product}</td>
                   <td className="num">{Number(it.qty).toLocaleString()} {it.unit ?? ""}</td>
                 </tr>
@@ -74,12 +90,13 @@ export default function GatePassPage({ params }: { params: { token: string } }) 
           </table>
 
           {!taken && !cancelled && (staff
-            ? <button className="btn w-full mt-5" style={{ padding: "14px", fontSize: 18 }} onClick={confirm} disabled={busy}>
-                {busy ? "…" : t("Confirm pickup")}
+            ? <button className="btn w-full mt-5" style={{ padding: "14px", fontSize: 18 }} onClick={confirm} disabled={busy || !allTicked}>
+                {busy ? "…" : allTicked ? t("Confirm pickup") : `${t("Tick every product first")} (${ticked.size}/${g.items.length})`}
               </button>
             : <div className="note mt-5 text-center">{t("Only warehouse staff can confirm the pickup.")}</div>)}
         </div>
       )}
+      <div className="text-center mt-4"><Link className="text-brand" href="/gate">{t("Check another token")}</Link></div>
     </div>
   );
 }

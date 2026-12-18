@@ -11,6 +11,15 @@ import java.util.UUID;
 
 public interface DeliveryChallanRepository extends JpaRepository<DeliveryChallan, UUID> {
     /** Row lock for the gate pickup: two phones confirming the same token at once can't both stamp it. */
+    /** Gate pass typed by hand: the exact token number (TN#000001). */
+    @Query(value = "SELECT CAST(id AS text) FROM delivery_challan WHERE upper(token_no) = upper(:no)", nativeQuery = true)
+    List<String> findIdsByTokenNo(@Param("no") String no);
+
+    /** Fallback for the first tokens, numbered SC#000001…: match on the digits alone. */
+    @Query(value = "SELECT CAST(id AS text) FROM delivery_challan WHERE ltrim(regexp_replace(token_no, '[^0-9]', '', 'g'), '0') = :digits",
+        nativeQuery = true)
+    List<String> findIdsByTokenDigits(@Param("digits") String digits);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT dc FROM DeliveryChallan dc WHERE dc.id = :id")
     java.util.Optional<DeliveryChallan> findByIdForUpdate(@Param("id") UUID id);

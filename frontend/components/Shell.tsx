@@ -9,7 +9,7 @@ import { useI18n } from "@/lib/i18n";
 import { useEnterNav } from "@/lib/enterNav";
 import { endpoints, type Role, type Shop } from "@/lib/api";
 import {
-  ArrowLeftRight, Banknote, BarChart3, BookOpen, Boxes, Building2, CalendarRange, ChevronDown, Contact, HandCoins,
+  ScanLine, ArrowLeftRight, Banknote, BarChart3, BookOpen, Boxes, Building2, CalendarRange, ChevronDown, Contact, HandCoins,
   ClipboardList, FileText, History, Home, Landmark, LayoutDashboard, LayoutGrid, ListTree, LogOut, Menu, Moon, Package, PackageCheck,
   ReceiptText, Scale, Settings, Sun,
   FilePen, ShoppingCart, Store, Truck, Undo2, UserCog, Users, Wallet, Warehouse, type LucideIcon,
@@ -41,6 +41,7 @@ const groups: Group[] = [
     { href: "/inventory/stock", label: "Stock on hand", roles: ALL, icon: Boxes },
     { href: "/inventory/variance", label: "Price variance", roles: ["MANAGER", "ACCOUNTANT", "INVENTORY", "ADMIN"], icon: Scale },
     { href: "/inventory/adjust", label: "Stock adjustment", roles: ["MANAGER", "INVENTORY", "ADMIN"], icon: ArrowLeftRight },
+    { href: "/gate", label: "Gate pass", roles: ["MANAGER", "INVENTORY", "ADMIN"], icon: ScanLine },
     { heading: "Reports" },
     { href: "/inventory/reports/store-ledger", label: "Store ledger", roles: ["MANAGER", "ACCOUNTANT", "INVENTORY", "ADMIN"], icon: BookOpen },
     { href: "/inventory/reports/item-wise", label: "Item wise stock", roles: ALL, icon: Package },
