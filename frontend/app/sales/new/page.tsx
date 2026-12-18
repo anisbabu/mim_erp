@@ -12,6 +12,7 @@ import QuickCustomer from "@/components/QuickCustomer";
 import SearchSelect, { type Option } from "@/components/SearchSelect";
 import { productKeywords } from "@/lib/productSearch";
 import { useI18n } from "@/lib/i18n";
+import TransportRows, { transportSum } from "@/components/TransportRows";
 import { enterField } from "@/lib/enterNav";
 import { salesCustomers } from "@/lib/salesCustomers";
 import TopMessage from "@/components/TopMessage";
@@ -99,7 +100,7 @@ export default function NewSalePage() {
   const [masters, setMasters] = useState<MasterLine[]>([blankMaster()]);
   const [focusTarget, setFocusTarget] = useState<{ mi: number; di: number } | null>(null);
   const [billDiscount, setBillDiscount] = useState("");   // Taka off the whole bill, on top of any line discount
-  const [transport, setTransport]   = useState("");
+  const [transport, setTransport]   = useState<string[]>([""]);   // one row by default
   const [lifting, setLifting]       = useState("");
   const [msg, setMsg]   = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -357,7 +358,7 @@ export default function NewSalePage() {
   const billOff       = Number(billDiscount) || 0;
   const totalDiscount = lineDiscounts + billOff;
   const totalLifting   = Number(lifting) || 0;
-  const totalTransport = (Number(transport) || 0) + totalLifting;   // both charges
+  const totalTransport = transportSum(transport) + totalLifting;   // both charges
   const netTotal      = grandGross - totalDiscount + totalTransport;
   const anyDiscount   = totalDiscount > 0;
 
@@ -439,7 +440,7 @@ export default function NewSalePage() {
         .then((r) => addToMsg(`${t("Sent to WhatsApp")} ${r.sentTo}`))
         .catch((e: any) => addToMsg(`${t("Invoice not sent to WhatsApp")}: ${e.message}`));
       setMasters([blankMaster()]);
-      setBillDiscount(""); setTransport(""); setLifting(""); setDeliveryAddress(""); setDeliveryMobile("");
+      setBillDiscount(""); setTransport([""]); setLifting(""); setDeliveryAddress(""); setDeliveryMobile("");
       setPanelProductId(""); setStockPanel([]);
       customerRef.current?.querySelector<HTMLElement>("button.inp")?.focus();   // ready for the next order
     } catch (e: any) {
@@ -835,10 +836,8 @@ export default function NewSalePage() {
             <input ref={chargesRef} className={`inp text-right tabular-nums ${check.bad("billDiscount")}`} style={{ width: 120 }}
               type="number" min={0} placeholder="0"
               value={billDiscount} onChange={(e) => setBillDiscount(e.target.value)} />
-            <span className="text-xs muted text-right">{t("Transport charge")}</span>
-            <input className="inp text-right tabular-nums" style={{ width: 120 }}
-              type="number" min={0} placeholder="0"
-              value={transport} onChange={(e) => setTransport(e.target.value)} />
+            <span className="text-xs muted text-right self-start" style={{ paddingTop: 6 }}>{t("Transport charge")}</span>
+            <TransportRows rows={transport} onChange={setTransport} />
             <span className="text-xs muted text-right">{t("Lifting charge")}</span>
             <input className="inp text-right tabular-nums" style={{ width: 120 }}
               type="number" min={0} placeholder="0"

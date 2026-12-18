@@ -815,19 +815,55 @@ public class SalesService {
 
     /** Current collection state of a challan's gate pass — null means not yet picked up. */
     @Transactional(readOnly = true)
-    public OffsetDateTime collectStatus(UUID dcId) {
-        return challans.findById(dcId).orElseThrow(() -> new ApiException("Challan not found")).getCollectedAt();
+    /** What the gate phone shows after a QR scan: the token, its goods, and whether they were already taken. */
+    public Map<String, Object> gateView(UUID dcId) {
+        DeliveryChallan dc = challans.findById(dcId).orElseThrow(() -> new ApiException("Challan not found"));
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("dcNo", dc.getDcNo());
+        m.put("tokenNo", dc.getTokenNo());
+        m.put("challanDate", dc.getChallanDate());
+        m.put("status", dc.getStatus());
+        var c = dc.getCustomerId() == null ? null : customers.findById(dc.getCustomerId()).orElse(null);
+        m.put("customer", c == null ? null : c.getName());
+        m.put("customerBn", c == null ? null : c.getNameBn());
+        var w = dc.getWarehouseId() == null ? null : warehouses.findById(dc.getWarehouseId()).orElse(null);
+        m.put("warehouse", w == null ? null : w.getName());
+        m.put("warehouseBn", w == null ? null : w.getNameBn());
+        Map<UUID, BigDecimal> qty = new LinkedHashMap<>();
+        for (DcLine l : dc.getLines()) qty.merge(l.getProductId(), l.getQty(), BigDecimal::add);
+        Map<UUID, Product> prods = new HashMap<>();
+        products.findAllById(qty.keySet()).forEach(p -> prods.put(p.getId(), p));
+        List<Map<String, Object>> items = new ArrayList<>();
+        qty.forEach((pid, q) -> {
+            Product p = prods.get(pid);
+            Map<String, Object> it = new LinkedHashMap<>();
+            it.put("product", p == null ? "?" : p.getName());
+            it.put("productBn", p == null ? null : p.getNameBn());
+            it.put("unit", p == null ? null : p.getUnit());
+            it.put("qty", q);
+            items.add(it);
+        });
+        m.put("items", items);
+        m.put("collectedAt", dc.getCollectedAt());
+        var by = dc.getCollectedBy() == null ? null : users.findById(dc.getCollectedBy()).orElse(null);
+        m.put("collectedBy", by == null ? null : (by.getFullName() != null ? by.getFullName() : by.getUsername()));
+        return m;
     }
 
-    /** Marks a challan's gate pass as collected on first call; later calls just return the original timestamp. */
+    /**
+     * Warehouse staff confirm the pickup (role checked in SecurityConfig). First call stamps the time and the
+     * user; later calls change nothing, so the same token or a photo of it can't be used to collect goods twice.
+     */
     @Transactional
-    public OffsetDateTime markCollected(UUID dcId) {
-        DeliveryChallan dc = challans.findById(dcId).orElseThrow(() -> new ApiException("Challan not found"));
+    public Map<String, Object> markCollected(UUID dcId) {
+        DeliveryChallan dc = challans.findByIdForUpdate(dcId).orElseThrow(() -> new ApiException("Challan not found"));
+        if ("CANCELLED".equals(dc.getStatus())) throw new ApiException("This token is cancelled — do not hand over the goods");
         if (dc.getCollectedAt() == null) {
             dc.setCollectedAt(OffsetDateTime.now());
+            dc.setCollectedBy(currentUser.principal().userId());
             challans.save(dc);
         }
-        return dc.getCollectedAt();
+        return gateView(dcId);
     }
 
     private byte[] tokenPdf(SalesOrder so, List<DeliveryChallan> dcList, boolean bn, boolean withVerifyQr) {
