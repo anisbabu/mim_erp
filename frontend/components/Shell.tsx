@@ -31,9 +31,9 @@ type Group = { label: string; icon: LucideIcon; color: string; items: Entry[] };
 const groups: Group[] = [
   { label: "", icon: LayoutDashboard, color: "#1d4f91", items: [{ href: "/", label: "Dashboard", roles: ALL, icon: LayoutDashboard }] },
   { label: "Purchase", icon: ShoppingCart, color: "#0f8a7e", items: [
-    { href: "/purchase/orders/new", label: "Purchase Order", roles: ["MANAGER", "ADMIN"], icon: ShoppingCart },
+    { href: "/purchase/orders/new", label: "Purchase Invoice", roles: ["MANAGER", "ADMIN"], icon: ShoppingCart },
     { href: "/purchase/direct", label: "Direct purchase", roles: ["ADMIN"], icon: HandCoins },
-    { href: "/purchase/orders", label: "Purchase Order List", roles: ["MANAGER", "ADMIN"], icon: ClipboardList },
+    { href: "/purchase/orders", label: "Purchase Invoice List", roles: ["MANAGER", "ADMIN"], icon: ClipboardList },
     { href: "/purchase/receive", label: "Receive goods", roles: ["MANAGER", "ADMIN"], icon: PackageCheck },
     { href: "/purchase/returns", label: "Purchase returns", roles: ["MANAGER", "ADMIN"], icon: Undo2 },
   ]},
@@ -49,7 +49,7 @@ const groups: Group[] = [
     { href: "/inventory/reports/category-wise", label: "Category wise stock", roles: ALL, icon: LayoutGrid },
   ]},
   { label: "Sales", icon: ReceiptText, color: "#e46e78", items: [
-    { href: "/sales/new", label: "Sales Order", roles: SALES, icon: ReceiptText },
+    { href: "/sales/new", label: "Sales Invoice", roles: SALES, icon: ReceiptText },
     { href: "/sales/orders", label: "Sales List", roles: SALES, icon: ClipboardList },
     { href: "/sales/challan", label: "Challan", roles: SALES, icon: Truck },
     { href: "/sales/challans", label: "Challan list", roles: SALES, icon: FileText },

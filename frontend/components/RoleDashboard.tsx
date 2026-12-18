@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useAuth } from "@/lib/auth";
@@ -117,7 +117,8 @@ export default function RoleDashboard() {
       case "overrides": return bn ? "দয়া করে দেখুন" : "Please check";
       case "purchasesToday": return bn ? `এ মাসে ${tk(s.month)}` : `This month ${tk(s.month)}`;
       case "profitMonth": return s.margin == null ? "" : (bn ? `লাভের হার ${s.margin}%` : `Margin ${s.margin}%`);
-      case "weOwe": return bn ? `৭ দিনে দিতে হবে ${tk(s.dueWeek)}` : `${tk(s.dueWeek)} due in 7 days`;
+      case "weOwe": return (bn ? `৭ দিনে দিতে হবে ${tk(s.dueWeek)}` : `${tk(s.dueWeek)} due in 7 days`)
+        + (Number(s.advance) > 0 ? (bn ? ` · অগ্রিম দেওয়া ${tk(s.advance)}` : ` · advance paid ${tk(s.advance)}`) : "");
       case "stockValue": return bn ? `${s.low ?? 0}টি পণ্য কমে যাচ্ছে` : `${s.low ?? 0} products running low`;
       case "warnings": return bn ? "আপনার নজর দরকার" : "Need your attention";
       default: return "";
@@ -154,8 +155,7 @@ export default function RoleDashboard() {
             <button key={c.key} type="button" onClick={() => setPick(i)}
               className="card text-left p-4 transition-shadow hover:shadow-md"
               style={{ borderLeft: `7px solid ${TONE[c.tone]}`, outline: i === pick ? "3px solid var(--action)" : undefined, outlineOffset: 0 }}>
-              <div className="font-bold tabular-nums whitespace-nowrap" style={{ color: TONE[c.tone], lineHeight: 1.1,
-                fontSize: text.length > 15 ? 24 : text.length > 11 ? 29 : 38 }}>{text}</div>
+              <FitNumber text={String(text)} color={TONE[c.tone]} />
               <div className="font-semibold mt-1.5" style={{ fontSize: 16 }}>{w(c.key)}</div>
               <div className="text-[13px] muted mt-0.5">{hint(c)}</div>
             </button>
@@ -217,5 +217,30 @@ export default function RoleDashboard() {
         {card.rows.length >= 8 && <div className="px-4 py-2 text-[12px] muted">{w("more")}</div>}
       </div>
     </div>
+  );
+}
+
+/** A box's big number: starts at 38px and shrinks until it fits the box (Bangla fonts are wider, boxes narrower on small screens). */
+function FitNumber({ text, color }: { text: string; color: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState(38);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => {
+      let s = 38;
+      el.style.fontSize = `${s}px`;
+      while (s > 14 && el.scrollWidth > el.clientWidth) { s -= 1; el.style.fontSize = `${s}px`; }
+      setSize(s);
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    document.fonts?.ready.then(fit);
+    return () => ro.disconnect();
+  }, [text]);
+  return (
+    <div ref={ref} className="font-bold tabular-nums whitespace-nowrap overflow-hidden"
+      style={{ color, lineHeight: 1.15, fontSize: size, height: 44, display: "flex", alignItems: "center" }}>{text}</div>
   );
 }
