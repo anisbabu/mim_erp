@@ -60,6 +60,31 @@ public class SalesController {
         return service.fulfillOrder(soId, req);
     }
 
+    /** The order with each line's delivered and still-to-deliver quantity, for the edit screen. */
+    @GetMapping("/orders/{soId}/edit-view")
+    public java.util.Map<String, Object> editView(@PathVariable UUID soId) { return service.editView(soId); }
+
+    /** Edit what has not been delivered yet (Manager / Admin, with a reason). */
+    @PutMapping("/orders/{soId}")
+    public java.util.Map<String, Object> editOrder(@PathVariable UUID soId, @RequestBody SalesDtos.EditOrderRequest req) {
+        SalesOrder so = service.editOrder(soId, req);
+        return java.util.Map.of("id", so.getId(), "soNo", so.getSoNo(), "status", so.getStatus(), "revision", so.getRevision());
+    }
+
+    /** Cancel a sale nothing has been delivered on. */
+    @PostMapping("/orders/{soId}/cancel")
+    public java.util.Map<String, Object> cancelOrder(@PathVariable UUID soId, @RequestBody SalesDtos.ReasonRequest req) {
+        SalesOrder so = service.cancelOrder(soId, req.reason());
+        return java.util.Map.of("id", so.getId(), "soNo", so.getSoNo(), "status", so.getStatus());
+    }
+
+    /** What has not been delivered on a partly delivered sale will never go. */
+    @PostMapping("/orders/{soId}/close")
+    public java.util.Map<String, Object> closeOrder(@PathVariable UUID soId, @RequestBody SalesDtos.ReasonRequest req) {
+        SalesOrder so = service.closeRest(soId, req.reason());
+        return java.util.Map.of("id", so.getId(), "soNo", so.getSoNo(), "status", so.getStatus());
+    }
+
     /** Every pickup (delivery challan) issued under an order — for the pickup-history view. */
     @GetMapping("/orders/{soId}/pickups")
     public java.util.List<SalesDtos.PickupView> orderPickups(@PathVariable UUID soId) {

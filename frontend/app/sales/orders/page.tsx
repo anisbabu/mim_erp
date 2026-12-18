@@ -9,6 +9,9 @@ import PageHeader from "@/components/PageHeader";
 import { Download, Loader2, Printer, Share2 } from "lucide-react";
 import TopMessage, { type Msg } from "@/components/TopMessage";
 import FulfillDrawer from "@/components/FulfillDrawer";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { useAuth } from "@/lib/auth";
 
 const PAGE_SIZE = 5;
 
@@ -21,6 +24,14 @@ export default function SalesOrdersPage() {
   const [page, setPage] = useState(1);
   const [busy, setBusy] = useState<string | null>(null);
   const [topMsg, setTopMsg] = useState<Msg>(null);   // shown in the top message bar
+  const { user } = useAuth();
+  const canEdit = user?.role === "MANAGER" || user?.role === "ADMIN";   // edit / cancel / close a sale
+  const back = useSearchParams();
+  useEffect(() => {
+    if (back.get("saved")) setTopMsg({ kind: "ok", text: t("Sale saved.") });
+    else if (back.get("cancelled")) setTopMsg({ kind: "ok", text: t("Sale cancelled.") });
+    else if (back.get("closed")) setTopMsg({ kind: "ok", text: t("The rest of the sale is closed.") });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   /** soId → challan ids created by the last Fulfill on this order; Token/Challan print just those. */
@@ -111,7 +122,8 @@ export default function SalesOrdersPage() {
   }
 
   const statusChip = (s: string) =>
-    s === "DELIVERED" || s === "CLOSED" || s === "INVOICED" ? "chip chip-posted" : s === "PARTIALLY_DELIVERED" ? "chip chip-hold" : "chip chip-pending";
+    s === "DELIVERED" || s === "CLOSED" || s === "INVOICED" ? "chip chip-posted" : s === "PARTIALLY_DELIVERED" ? "chip chip-hold"
+      : s === "CANCELLED" ? "chip chip-cancelled" : "chip chip-pending";
 
   return (
       <div>
@@ -152,7 +164,7 @@ export default function SalesOrdersPage() {
               const invKey = o.id + "inv";
               const notYetFulfilled = o.status === "PENDING"; // SO_FIRST order with zero challans so far
               const offTitle = t("Nothing delivered yet — fulfill the order first");
-              const canFulfill = o.workflow === "SO_FIRST" && o.status !== "DELIVERED" && o.status !== "CLOSED";
+              const canFulfill = o.workflow === "SO_FIRST" && !["DELIVERED", "CLOSED", "CANCELLED"].includes(o.status);
               const pr = progress[o.id];
               return (
                   <Fragment key={o.id}>
@@ -199,6 +211,9 @@ export default function SalesOrdersPage() {
                             <button className="btn btn-sm" title={t("Deliver the Take now quantities")} onClick={() => setFulfillSoId(o.id)}>
                               {t("Fulfill")}
                             </button>
+                          )}
+                          {canEdit && canFulfill && (
+                            <Link className="btn-ghost btn-sm" href={`/sales/orders/edit?so=${o.id}`}>{t("Edit")}</Link>
                           )}
                         </div>
                       </td>

@@ -23,6 +23,8 @@ public class SalesOrder {
     private String paymentMode;     // CASH | BANK | CREDIT
     @Column(name = "cash_account") private String cashAccount;   // bank ledger code when paymentMode = BANK; null = default deposit bank
     private String status = "DRAFT";
+    private int revision;           // times edited; the invoice then prints "Revised"
+    private String changeReason;    // why it was last edited, cancelled or closed
     private LocalDate orderDate;
     @Column(name = "created_at", insertable = false, updatable = false)
     private java.time.OffsetDateTime createdAt;   // newest first within a day; the number's prefix has changed over time
@@ -35,5 +37,6 @@ public class SalesOrder {
 
     @JsonIgnore
     @OneToMany(mappedBy = "so", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("lineNo")
     private List<SoLine> lines = new ArrayList<>();
 }

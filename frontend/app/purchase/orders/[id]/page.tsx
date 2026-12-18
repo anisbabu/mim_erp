@@ -197,8 +197,8 @@ export default function PoDetailsPage() {
           </Link>
         )}
         {canEdit && <Link className="btn-ghost" href={`/purchase/orders/new?edit=${id}`}>{t("Edit")}</Link>}
-        {canEdit && !anyReceived && <button className="btn-danger" onClick={() => { setAction("cancel"); setMsg(null); }}>{t("Cancel order")}</button>}
-        {canEdit && anyReceived && <button className="btn-danger" onClick={() => { setAction("close"); setMsg(null); }}>{t("Close the rest")}</button>}
+        {canEdit && !anyReceived && <button className="btn btn-danger" onClick={() => { setAction("cancel"); setMsg(null); }}>{t("Cancel order")}</button>}
+        {canEdit && anyReceived && <button className="btn btn-danger" onClick={() => { setAction("close"); setMsg(null); }}>{t("Close the rest")}</button>}
       </div>
       {action && (
         <div className="card p-4 mt-4" style={{ maxWidth: 560 }}>
@@ -209,7 +209,7 @@ export default function PoDetailsPage() {
             <input className="inp" autoFocus value={reason} maxLength={255} onChange={(e) => setReason(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter") doAction(); if (e.key === "Escape") setAction(null); }} /></div>
           <div className="flex gap-2">
-            <button className="btn-danger" onClick={doAction} disabled={busy}>{busy ? "…" : action === "cancel" ? t("Cancel order") : t("Close the rest")}</button>
+            <button className="btn btn-danger" onClick={doAction} disabled={busy}>{busy ? "…" : action === "cancel" ? t("Cancel order") : t("Close the rest")}</button>
             <button className="btn-ghost" onClick={() => setAction(null)}>{t("Back")}</button>
           </div>
         </div>

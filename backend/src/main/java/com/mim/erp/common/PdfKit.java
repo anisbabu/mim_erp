@@ -247,6 +247,7 @@ public final class PdfKit {
         Map.entry("ISSUED", "ইস্যুকৃত"),
         Map.entry("CONSOLIDATED", "একত্রীকৃত"),
         Map.entry("CANCELLED", "বাতিল"),
+        Map.entry("REVISED", "সংশোধিত"),
         Map.entry("Product", "পণ্য"),
         Map.entry("Qty", "পরিমাণ"),
         Map.entry("Unit Price", "রেট"),

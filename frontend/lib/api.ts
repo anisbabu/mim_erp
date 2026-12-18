@@ -243,6 +243,14 @@ export type UnbilledGrn = {
   supplier_id: string; supplier_code: string; supplier_name: string; supplier_name_bn?: string;
 };
 export type PurchaseOrder = { id: string; poNo: string; supplierId: string; status: string; orderDate: string; note?: string; createdAt?: string };
+/** A sale as the edit screen sees it: each line with what has been delivered and what is still to go. */
+export type SoEditView = {
+  soId: string; soNo: string; customerId: string; customerName: string; workflow: string; paymentMode: string; status: string;
+  orderDate: string; transportAndLifting?: number; lifting?: number | null; revision: number; changeReason?: string;
+  editable: boolean; anyDelivered: boolean;
+  lines: { id: string; productId: string; productName: string; service: boolean; qty: number; qtyPending: number; delivered: number;
+           unitPrice: number; discountAmt: number; groupName?: string }[];
+};
 export type SalesOrder = { id: string; soNo: string; customerId: string; shopId: string; workflow: string; status: string; orderDate: string };
 export type DeliveryChallan = { id: string; dcNo: string; tokenNo: string; customerId: string; warehouseId: string; status: string; challanDate: string; collectedAt?: string | null; discountSale?: boolean };
 export type ChallanLineView = { dcLineId: string; dcNo: string; productId: string; productName: string; warehouseId?: string; qty: number; unitPrice: number; unitCost: number; discountAmt: number; priceLower?: number; priceUpper?: number };
@@ -582,6 +590,10 @@ export const endpoints = {
   openChallanLines: (customerId: string) => api.get<ChallanLineView[]>(`/api/sales/challans/open/lines?customerId=${customerId}`),
   salesOrders:  () => api.get<SalesOrder[]>("/api/sales/orders"),
   soProgress:   () => api.get<SoProgress[]>("/api/sales/orders/progress"),
+  soEditView:   (soId: string) => api.get<SoEditView>(`/api/sales/orders/${soId}/edit-view`),
+  editSo:       (soId: string, b: unknown) => api.put<{ id: string; soNo: string; status: string; revision: number }>(`/api/sales/orders/${soId}`, b),
+  cancelSo:     (soId: string, reason: string) => api.post<{ status: string }>(`/api/sales/orders/${soId}/cancel`, { reason }),
+  closeSo:      (soId: string, reason: string) => api.post<{ status: string }>(`/api/sales/orders/${soId}/close`, { reason }),
   customerInvoices: (customerId?: string) =>
     api.get<CustomerInvoiceRow[]>(`/api/accounting/customer-invoices${customerId ? `?customerId=${customerId}` : ""}`),
   customerGroupOutstanding: () => api.get<GroupNode[]>("/api/accounting/customer-invoices/group-outstanding"),
