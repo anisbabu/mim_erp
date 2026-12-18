@@ -461,15 +461,18 @@ public class DashboardService {
         Map<String, Object> dues = customerDues(p, "true", "customersOwe");
         cards.add(dues);
 
+        // what we owe (suppliers with a bill balance) apart from advances paid (suppliers we paid ahead): never netted
         List<List<Object>> owe = rows("""
             select sp.name, sum(case when i.kind = 'BILL' then i.amount else -i.amount end) v
             from party_item i join supplier sp on sp.id = i.party_id where i.party_type = 'SUPPLIER'
             group by sp.name having sum(case when i.kind = 'BILL' then i.amount else -i.amount end) <> 0 order by v desc
         """, p);
-        BigDecimal oweTotal = owe.stream().map(r -> (BigDecimal) r.get(1)).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal oweTotal = owe.stream().map(r -> (BigDecimal) r.get(1)).filter(v -> v.signum() > 0).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal advance = owe.stream().map(r -> (BigDecimal) r.get(1)).filter(v -> v.signum() < 0).reduce(BigDecimal.ZERO, BigDecimal::add).negate();
         Map<String, Object> due7 = supplierDue(p);
         cards.add(card("weOwe", oweTotal, true, tone((BigDecimal) due7.get("value"), "amber"), "/accounting/supplier-bills",
-            sub("dueWeek", due7.get("value")), List.of("Supplier", "$Amount"), owe.stream().limit(ROWS).toList()));
+            sub("dueWeek", due7.get("value"), "advance", advance), List.of("Supplier", "$Amount"),
+            owe.stream().filter(r -> ((BigDecimal) r.get(1)).signum() > 0).limit(ROWS).toList()));
 
         List<List<Object>> stock = rows("""
             select w.name, sum(sl.qty_remaining * sl.unit_cost) v from stock_layer sl join warehouse w on w.id = sl.warehouse_id
