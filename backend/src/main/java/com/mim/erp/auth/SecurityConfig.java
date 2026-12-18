@@ -84,6 +84,9 @@ public class SecurityConfig {
                 .requestMatchers("/api/inventory/reports/store-ledger").hasAnyRole("MANAGER", "ACCOUNTANT", "INVENTORY", "ADMIN")
                 // sales floor
                 .requestMatchers(HttpMethod.POST, "/api/sales/returns").hasAnyRole("MANAGER", "ADMIN")
+                // editing, cancelling or closing a sale
+                .requestMatchers(HttpMethod.PUT, "/api/sales/orders/*").hasAnyRole("MANAGER", "ADMIN")
+                .requestMatchers(HttpMethod.POST, "/api/sales/orders/*/cancel", "/api/sales/orders/*/close").hasAnyRole("MANAGER", "ADMIN")
                 .requestMatchers("/api/sales/**").hasAnyRole("SALESPERSON", "MANAGER", "ADMIN")
                 .requestMatchers(HttpMethod.PUT, "/api/accounting/tax-settings").hasAnyRole("ACCOUNTANT", "ADMIN")
                 .requestMatchers("/api/accounting/bills/rebuild").hasRole("ADMIN")

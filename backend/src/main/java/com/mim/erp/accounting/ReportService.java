@@ -450,7 +450,7 @@ public class ReportService {
                    case when x.group_no is null then sum(x.qty) else max(x.group_qty) end as qty,
                    sum(round(x.qty * x.unit_price, 2)) as amount, sum(x.discount_amt) as discount
             from (select l.so_id as doc, l.id, l.line_no as ord, l.product_id, l.qty, l.unit_price, l.discount_amt, l.group_no, l.group_name, l.group_name_bn, l.group_qty
-                  from so_line l join sales_order o on o.id = l.so_id where o.order_date between ?::date and ?::date
+                  from so_line l join sales_order o on o.id = l.so_id where o.order_date between ?::date and ?::date and o.status <> 'CANCELLED'
                   union all
                   select l.dc_id, l.id, 0, l.product_id, l.qty, l.unit_price, l.discount_amt, l.group_no, l.group_name, l.group_name_bn, l.group_qty
                   from dc_line l join delivery_challan dc on dc.id = l.dc_id where dc.so_id is null and dc.challan_date between ?::date and ?::date) x

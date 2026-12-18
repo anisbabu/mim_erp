@@ -313,6 +313,7 @@ public class SalesService {
 
         SalesOrder so = orders.findById(soId)
             .orElseThrow(() -> new ApiException("Sales order not found"));
+        if ("CANCELLED".equals(so.getStatus())) throw new ApiException(so.getSoNo() + " is cancelled");
         Map<UUID, SoLine> byId = so.getLines().stream()
             .collect(Collectors.toMap(SoLine::getId, sl -> sl));
 
@@ -558,6 +559,227 @@ public class SalesService {
     }
 
     // ===================================================================
+    // EDIT / CANCEL / CLOSE an order (Manager, Admin): only what has not been delivered changes
+    // ===================================================================
+
+    private static BigDecimal delivered(SoLine l) { return l.getQty().subtract(l.getQtyPending()); }
+
+    private static String reason(String r) {
+        if (r == null || r.isBlank()) throw new ApiException("Write the reason for the change");
+        String s = r.trim();
+        return s.length() > 255 ? s.substring(0, 255) : s;
+    }
+
+    private String productName(UUID id) {
+        return products.findById(id).map(p -> p.getFullName() != null ? p.getFullName() : p.getName()).orElse("?");
+    }
+
+    /** An order first sale with something still to deliver. */
+    private SalesOrder editableOrder(UUID soId) {
+        SalesOrder so = orders.findById(soId).orElseThrow(() -> new ApiException("Sales order not found"));
+        if ("CANCELLED".equals(so.getStatus())) throw new ApiException(so.getSoNo() + " is cancelled");
+        if (!"SO_FIRST".equals(so.getWorkflow()))
+            throw new ApiException(so.getSoNo() + " is a day-end sale: everything on it is delivered - use a sales return instead");
+        if (so.getLines().stream().noneMatch(l -> l.getQtyPending().signum() > 0))
+            throw new ApiException("Everything on " + so.getSoNo() + " has been delivered - use a sales return instead");
+        return so;
+    }
+
+    /** What the edit screen needs: the order with each line's delivered and still-to-deliver quantity. */
+    @Transactional(readOnly = true)
+    public Map<String, Object> editView(UUID soId) {
+        SalesOrder so = orders.findById(soId).orElseThrow(() -> new ApiException("Sales order not found"));
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("soId", so.getId()); m.put("soNo", so.getSoNo()); m.put("customerId", so.getCustomerId());
+        m.put("customerName", customers.findById(so.getCustomerId()).map(Customer::getName).orElse("?"));
+        m.put("workflow", so.getWorkflow()); m.put("paymentMode", so.getPaymentMode()); m.put("status", so.getStatus());
+        m.put("orderDate", so.getOrderDate());
+        m.put("transportAndLifting", so.getTransportAndLifting()); m.put("lifting", so.getLifting());
+        m.put("revision", so.getRevision()); m.put("changeReason", so.getChangeReason());
+        List<Map<String, Object>> lines = new ArrayList<>();
+        for (SoLine l : so.getLines()) {
+            Map<String, Object> x = new LinkedHashMap<>();
+            Product p = products.findById(l.getProductId()).orElse(null);
+            x.put("id", l.getId()); x.put("productId", l.getProductId());
+            x.put("productName", p == null ? "?" : p.getFullName() != null ? p.getFullName() : p.getName());
+            x.put("service", p != null && p.isService());
+            x.put("qty", l.getQty()); x.put("qtyPending", l.getQtyPending()); x.put("delivered", delivered(l));
+            x.put("unitPrice", l.getUnitPrice()); x.put("discountAmt", l.getDiscountAmt());
+            x.put("groupName", l.getGroupName());
+            lines.add(x);
+        }
+        m.put("lines", lines);
+        boolean open = !"CANCELLED".equals(so.getStatus()) && "SO_FIRST".equals(so.getWorkflow())
+            && so.getLines().stream().anyMatch(l -> l.getQtyPending().signum() > 0);
+        m.put("editable", open);
+        m.put("anyDelivered", so.getLines().stream().anyMatch(l -> delivered(l).signum() > 0));
+        return m;
+    }
+
+    /**
+     * Edit what has not been delivered. Nothing delivered: customer, products, quantities, prices, discount and
+     * transport can change. Partly delivered: a delivered line keeps its product and price and can't go below
+     * what went out; the rest can change and lines can be added. Money already taken is not changed: on a cash
+     * sale a lower total leaves the difference on the customer's account (to refund or use later), a higher
+     * total leaves it to be received. A new customer takes over everything this order put on the old one's
+     * account (reversed and posted again); a transport change is booked on the customer's account.
+     */
+    @Transactional
+    public SalesOrder editOrder(UUID soId, SalesDtos.EditOrderRequest req) {
+        SalesOrder so = editableOrder(soId);
+        String why = reason(req.reason());
+        boolean anyDelivered = so.getLines().stream().anyMatch(l -> delivered(l).signum() > 0);
+        if (req.lines() == null || req.lines().isEmpty()) throw new ApiException("A sale needs at least one product");
+        BigDecimal before = orderTotal(so);
+        BigDecimal oldTransport = so.getTransportAndLifting() == null ? BigDecimal.ZERO : so.getTransportAndLifting();
+        UUID oldCustomer = so.getCustomerId();
+        boolean newCustomer = req.customerId() != null && !req.customerId().equals(oldCustomer);
+        if (newCustomer) {
+            if (anyDelivered) throw new ApiException("Goods have been delivered on this sale, so the customer can't change");
+            checkNotGroup(req.customerId());
+            customers.findById(req.customerId()).orElseThrow(() -> new ApiException("Customer not found"));
+        }
+
+        Map<UUID, SoLine> old = new HashMap<>();
+        so.getLines().forEach(l -> old.put(l.getId(), l));
+        Set<UUID> kept = new HashSet<>();
+        List<SoLine> added = new ArrayList<>();
+        for (var e : req.lines()) {
+            if (e.productId() == null) throw new ApiException("Select a product on every line");
+            String name = productName(e.productId());
+            if (e.qty() == null || e.qty().signum() <= 0) throw new ApiException(name + ": enter a quantity above 0");
+            BigDecimal price = e.unitPrice() == null ? BigDecimal.ZERO : e.unitPrice();
+            BigDecimal disc = e.discountAmt() == null ? BigDecimal.ZERO : e.discountAmt();
+            if (price.signum() < 0 || disc.signum() < 0) throw new ApiException(name + ": price and discount can't be negative");
+            SoLine line = e.id() == null ? null : old.get(e.id());
+            if (e.id() != null && line == null) throw new ApiException("Sale line not found");
+            BigDecimal got = line == null ? BigDecimal.ZERO : delivered(line);
+            if (got.signum() > 0) {
+                if (!kept.add(line.getId())) throw new ApiException("A sale line is listed twice");
+                if (!line.getProductId().equals(e.productId()))
+                    throw new ApiException(name + " has already been delivered, so its product can't change");
+                if (price.compareTo(line.getUnitPrice()) != 0)
+                    throw new ApiException(name + " has already been delivered, so its price can't change");
+                if (e.qty().compareTo(got) < 0)
+                    throw new ApiException(name + ": " + got.stripTrailingZeros().toPlainString()
+                        + " have already been delivered, so the quantity can't be less than that");
+                if (e.qty().compareTo(line.getQty()) != 0)   // the flat discount follows the quantity
+                    line.setDiscountAmt(line.getDiscountAmt().multiply(e.qty()).divide(line.getQty(), 2, RoundingMode.HALF_UP));
+                line.setQty(e.qty());
+                line.setQtyPending(e.qty().subtract(got));
+                continue;
+            }
+            Product p = products.findById(e.productId()).orElseThrow(() -> new ApiException("Product not found"));
+            boolean changed = line == null || !line.getProductId().equals(e.productId()) || line.getUnitPrice().compareTo(price) != 0;
+            if (changed) {
+                if (p.isService() && (line == null || !line.getProductId().equals(e.productId())))
+                    throw new ApiException(name + " is a service - add it on a new sale");
+                validatePrice(e.productId(), null, price, req.priceOverrideBy());
+            }
+            if (disc.compareTo(lineNet(e.qty(), price, BigDecimal.ZERO)) > 0)
+                throw new ApiException(name + ": the discount can't be more than the line total");
+            if (line == null) {
+                line = new SoLine();
+                line.setSo(so);
+                added.add(line);
+            } else if (!kept.add(line.getId())) throw new ApiException("A sale line is listed twice");
+            if (!e.productId().equals(line.getProductId())) line.setVatRate(vat.rateFor(e.productId()));
+            line.setProductId(e.productId());
+            line.setQty(e.qty());
+            line.setQtyPending(e.qty());
+            line.setUnitPrice(price);
+            line.setDiscountAmt(disc);
+            if (changed) line.setPriceOverrideBy(overrideFor(e.productId(), null, price, req.priceOverrideBy()));
+        }
+        for (SoLine line : List.copyOf(so.getLines())) {
+            if (kept.contains(line.getId())) continue;
+            if (delivered(line).signum() > 0)
+                throw new ApiException(productName(line.getProductId()) + " has already been delivered, so it can't be removed");
+            so.getLines().remove(line);
+        }
+        so.getLines().addAll(added);
+        int n = 1;
+        for (SoLine line : so.getLines()) line.setLineNo(n++);
+
+        BigDecimal transport = req.transportAndLifting() == null ? oldTransport : req.transportAndLifting();
+        if (transport.signum() < 0) throw new ApiException("Transport and lifting cannot be negative");
+        so.setTransportAndLifting(transport);
+        so.setLifting(req.transportAndLifting() == null ? so.getLifting() : liftingPart(req.lifting(), transport));
+
+        if (newCustomer) so.setCustomerId(req.customerId());
+        BigDecimal after = orderTotal(so);
+        if ("CREDIT".equals(so.getPaymentMode()) && (newCustomer || after.compareTo(before) > 0))
+            checkCredit(so.getCustomerId(), newCustomer ? after : after.subtract(before), req.creditOverrideBy());
+        if (newCustomer) so.setCreditOverrideBy(req.creditOverrideBy());
+
+        boolean anyPending = so.getLines().stream().anyMatch(l -> l.getQtyPending().signum() > 0);
+        so.setStatus(!anyPending ? "DELIVERED" : anyDelivered ? "PARTIALLY_DELIVERED" : "PENDING");
+        so.setRevision(so.getRevision() + 1);
+        so.setChangeReason(why);
+        orders.saveAndFlush(so);
+
+        LocalDate today = LocalDate.now();
+        if (newCustomer) {   // what the order put on the old customer's account moves to the new one
+            String from = ledgers.customerLedger(oldCustomer).getCode(), to = ledgers.customerLedger(so.getCustomerId()).getCode();
+            for (UUID je : ledgers.standingEntries("SALES_DELIVERY", so.getId())) {
+                List<Leg> legs = accounting.legsOf(je).stream()
+                    .map(l -> l.accountCode().equals(from) ? new Leg(to, l.debit(), l.credit()) : l).toList();
+                accounting.reverse(je, "customer changed on " + so.getSoNo() + " - " + why, today);
+                accounting.post(today, "Sale " + so.getSoNo() + " (customer changed)", "SALES_DELIVERY", so.getId(), legs);
+            }
+        }
+        BigDecimal diff = transport.subtract(oldTransport);
+        if (diff.signum() != 0) {
+            List<Leg> legs = new ArrayList<>();
+            String customerLedger = ledgers.customerLedger(so.getCustomerId()).getCode();
+            if (diff.signum() > 0) legs.add(Leg.debit(customerLedger, diff)); else legs.add(Leg.credit(customerLedger, diff.negate()));
+            addSale(legs, diff, BigDecimal.ZERO, BigDecimal.ZERO, diff);
+            accounting.post(today, "Transport changed on " + so.getSoNo() + " - " + why, "SALES_DELIVERY", so.getId(), legs);
+        }
+        return closeIfPaid(so);
+    }
+
+    /** Cancel a sale nothing has been delivered on: everything it posted is reversed (cash taken goes back). */
+    @Transactional
+    public SalesOrder cancelOrder(UUID soId, String reason) {
+        SalesOrder so = editableOrder(soId);
+        String why = reason(reason);
+        if (so.getLines().stream().anyMatch(l -> delivered(l).signum() > 0))
+            throw new ApiException("Goods have been delivered on " + so.getSoNo() + " - use \"Close the rest\" instead");
+        for (UUID je : ledgers.standingEntries("SALES_DELIVERY", so.getId()))
+            accounting.reverse(je, "sale " + so.getSoNo() + " cancelled - " + why, LocalDate.now());
+        so.setStatus("CANCELLED");
+        so.setChangeReason(why);
+        return orders.saveAndFlush(so);
+    }
+
+    /**
+     * What has not been delivered will never go: undelivered lines are removed and part-delivered lines come
+     * down to what went out. On a cash sale the money taken for the rest stays on the customer's account.
+     */
+    @Transactional
+    public SalesOrder closeRest(UUID soId, String reason) {
+        SalesOrder so = editableOrder(soId);
+        String why = reason(reason);
+        if (so.getLines().stream().noneMatch(l -> delivered(l).signum() > 0))
+            throw new ApiException("Nothing has been delivered on " + so.getSoNo() + " - cancel it instead");
+        for (SoLine line : List.copyOf(so.getLines())) {
+            BigDecimal got = delivered(line);
+            if (got.signum() == 0) { so.getLines().remove(line); continue; }
+            if (line.getQtyPending().signum() > 0) {
+                line.setDiscountAmt(line.getDiscountAmt().multiply(got).divide(line.getQty(), 2, RoundingMode.HALF_UP));
+                line.setQty(got);
+                line.setQtyPending(BigDecimal.ZERO);
+            }
+        }
+        int n = 1;
+        for (SoLine line : so.getLines()) line.setLineNo(n++);
+        so.setStatus("DELIVERED");
+        so.setChangeReason(why);
+        return closeIfPaid(so);
+    }
+
+    // ===================================================================
     // invoice PDF
     // ===================================================================
     @Transactional(readOnly = true)
@@ -571,7 +793,9 @@ public class SalesService {
         try {
             return renderSlips(bn, List.of(new SlipPage((doc, writer, kit) -> {
 
-            doc.add(kit.title(kit.l("SALES INVOICE"), 13, Color.BLACK, Element.ALIGN_CENTER, 0, 6));
+            String mark = "CANCELLED".equals(so.getStatus()) ? " - " + kit.l("CANCELLED")
+                : so.getRevision() > 0 ? " - " + kit.l("REVISED") : "";
+            doc.add(kit.title(kit.l("SALES INVOICE") + mark, 13, Color.BLACK, Element.ALIGN_CENTER, 0, 6));
 
             // meta: invoice details, customer and salesperson in one compact grid
             // payment mode and "discount by" are not printed (the balance box already says cash or credit)

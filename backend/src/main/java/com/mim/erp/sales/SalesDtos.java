@@ -91,6 +91,12 @@ public class SalesDtos {
     /** Fulfil part or all of one backordered line, from one warehouse. */
     public record FulfillLine(UUID soLineId, UUID warehouseId, BigDecimal qty) {}
     public record FulfillRequest(List<FulfillLine> lines) {}
+    /** Edit an order: a line with id changes that line (blank id = new line); lines left out are removed.
+     *  discountAmt: the line's flat discount (ignored on a line already partly delivered). */
+    public record EditLine(UUID id, UUID productId, BigDecimal qty, BigDecimal unitPrice, BigDecimal discountAmt) {}
+    public record EditOrderRequest(UUID customerId, List<EditLine> lines, BigDecimal transportAndLifting, BigDecimal lifting,
+                                   String reason, String priceOverrideBy, String creditOverrideBy) {}
+    public record ReasonRequest(String reason) {}
 
     /** One sales-order line surfaced for the orders list / fulfillment screen. `service` = a Service
      *  product (e.g. Pasting): no stock to check, Fulfill just needs any warehouse picked to deliver it. */

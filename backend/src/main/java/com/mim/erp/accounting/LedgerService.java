@@ -172,8 +172,17 @@ public class LedgerService {
         return jdbc.queryForObject(
             "select coalesce(sum(jl.credit - jl.debit), 0) from journal_line jl "
           + "join journal_entry je on je.id = jl.journal_id join account a on a.id = jl.account_id "
-          + "where a.code in (" + codes + ") and je.source_type = ? and je.source_id in (" + marks + ")",
+          + "where a.code in (" + codes + ") and je.source_type = ? and je.source_id in (" + marks + ")"
+          + " and je.reversed_by is null",   // a reversed entry and its reversal cancel out
             java.math.BigDecimal.class, args.toArray());
+    }
+
+    /** Entries posted for a document that are still standing (neither reversed nor a reversal), oldest first. */
+    public List<UUID> standingEntries(String sourceType, UUID sourceId) {
+        return jdbc.queryForList("""
+            select id from journal_entry where source_type = ? and source_id = ? and reversed_by is null and reversal_of is null
+            order by created_at, entry_no
+        """, UUID.class, sourceType, sourceId);
     }
 
     /** Combined receivable across a whole Group/Sister Concern/Site chain — same balance as
@@ -209,6 +218,7 @@ public class LedgerService {
                        from journal_line jl join journal_entry je on je.id = jl.journal_id
                        join account a on a.id = jl.account_id
                        where a.code in ('4000', '4010', '4400', '2100') and je.source_type = 'SALES_DELIVERY'
+                         and je.reversed_by is null
                        group by je.source_id) b on b.source_id = o.id
         """, java.math.BigDecimal.class, customerId);
     }

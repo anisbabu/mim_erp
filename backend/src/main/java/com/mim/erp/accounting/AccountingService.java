@@ -145,6 +145,15 @@ public class AccountingService {
         return rev;
     }
 
+    /** The debits and credits of a posted entry, by ledger code. */
+    public List<Leg> legsOf(UUID id) {
+        JournalEntry je = journals.findById(id).orElseThrow(() -> new ApiException("Journal entry not found"));
+        List<Leg> legs = new ArrayList<>();
+        for (JournalLine l : je.getLines())
+            legs.add(new Leg(accounts.findById(l.getAccountId()).orElseThrow().getCode(), l.getDebit(), l.getCredit()));
+        return legs;
+    }
+
     /** Journal register / day book: entries with their lines, optionally within a date range. */
     public List<Map<String, Object>> journalRegister(int limit, LocalDate from, LocalDate to) {
         LocalDate f = from == null ? LocalDate.of(1900, 1, 1) : from;
