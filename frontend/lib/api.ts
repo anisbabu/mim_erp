@@ -287,7 +287,7 @@ export type PurchaseReturnable = {
            qty_returned: number; qty_in_stock: number; qty_available: number; unit_price: number; unit_cost: number }[];
 };
 export type PickupLine = { productId: string; productName: string; qty: number };
-export type PickupView = { dcId: string; dcNo: string; date: string; warehouseName: string; lines: PickupLine[] };
+export type PickupView = { dcId: string; dcNo: string; date: string; warehouseName: string; lines: PickupLine[]; tokenNo: string | null };
 
 export type WarehouseStock = { warehouseId: string; qty: number; unitCost?: number | null };
 export type StockRow = { productId: string; warehouseId: string; qty: number; value: number };
@@ -507,6 +507,9 @@ export const endpoints = {
   supplierGroups: () => api.get<SupplierGroup[]>("/api/master/supplier-groups"),
   shops:      () => api.get<Shop[]>("/api/master/shops"),
   customers:  () => api.get<Customer[]>("/api/master/customers"),
+  customerOverview: (id: string) => api.get<CustomerOverview>(`/api/sales/customers/${id}/overview`),
+  customerRanking:  (quietDays = 30) => api.get<CustomerRanking>(`/api/sales/customers/ranking?quietDays=${quietDays}`),
+  customerLink:     (id: string, lang: "en" | "bn") => api.post<{ url: string; sentTo: string | null; waUrl: string | null }>(`/api/sales/customers/${id}/link?lang=${lang}`, {}),
   saveProduct:   (b: Partial<Product>)   => dropProducts(api.post<Product>("/api/master/products", b)),
   saveSupplier:  (b: Partial<Supplier>)  => api.post<Supplier>("/api/master/suppliers", b),
   createSupplierGroup: (b: Partial<SupplierGroup>) => api.post<SupplierGroup>("/api/master/supplier-groups", b),
@@ -699,13 +702,13 @@ export const endpoints = {
   },
   // "Share" on challan/token/invoice — sends the PDF straight to the customer's WhatsApp (Meta Cloud API), no OS share sheet.
   shareOrderTokenWhatsApp: (soId: string, lang: "en" | "bn", dcIds?: string[]) =>
-    api.post<{ sentTo: string }>(`/api/sales/orders/${soId}/whatsapp/token?lang=${lang}${dcIds?.length ? "&dc=" + dcIds.join(",") : ""}`, {}),
+    api.post<{ sentTo: string; waUrl?: string | null }>(`/api/sales/orders/${soId}/whatsapp/token?lang=${lang}${dcIds?.length ? "&dc=" + dcIds.join(",") : ""}`, {}),
   shareOrderChallanWhatsApp: (soId: string, lang: "en" | "bn", dcIds?: string[]) =>
-    api.post<{ sentTo: string }>(`/api/sales/orders/${soId}/whatsapp/challan?lang=${lang}${dcIds?.length ? "&dc=" + dcIds.join(",") : ""}`, {}),
+    api.post<{ sentTo: string; waUrl?: string | null }>(`/api/sales/orders/${soId}/whatsapp/challan?lang=${lang}${dcIds?.length ? "&dc=" + dcIds.join(",") : ""}`, {}),
   shareOrderInvoiceWhatsApp: (soId: string, lang: "en" | "bn") =>
-    api.post<{ sentTo: string }>(`/api/sales/orders/${soId}/whatsapp/invoice?lang=${lang}`, {}),
+    api.post<{ sentTo: string; waUrl?: string | null }>(`/api/sales/orders/${soId}/whatsapp/invoice?lang=${lang}`, {}),
   shareChallanWhatsApp: (dcId: string, lang: "en" | "bn") =>
-    api.post<{ sentTo: string }>(`/api/sales/challans/${dcId}/whatsapp?lang=${lang}`, {}),
+    api.post<{ sentTo: string; waUrl?: string | null }>(`/api/sales/challans/${dcId}/whatsapp?lang=${lang}`, {}),
 
   // accounting
   accounts:     () => api.get<Account[]>("/api/accounting/accounts"),
@@ -890,3 +893,22 @@ export type JournalEntryView = {
   lines: JournalLineView[];
 };
 export type ReceiptView = { grnNo: string; receiptDate: string; productName: string; warehouseId?: string; qtyReceived: number };
+
+/** Customer page: everything about one customer (GET /api/sales/customers/{id}/overview). */
+export type CustomerOverview = {
+  id: string; code: string; name: string; name_bn?: string | null; type?: string; mobile?: string | null; address?: string | null;
+  credit_limit: number; credit_days?: number | null; salesperson?: string | null; salesperson_bn?: string | null; salesperson_mobile?: string | null;
+  bought: { month: number; year: number; last_year_same: number; last12: number; last_bill: string | null };
+  owes: number; advance: number; overdueSince: string | null;
+  aging: { d0_30: number; d31_60: number; d61_90: number; over90: number };
+  waiting: { so_id: string; so_no: string; order_date: string; product: string; qty: number; qty_pending: number }[];
+  cheques: { cheque_no: string; bank_name: string; amount: number; maturity_date: string; status: string }[];
+  usual: { product: string; sku: string; qty: number; times: number; last_date: string; last_price: number }[];
+  recent: { id: string; so_no: string; order_date: string; status: string; payment_mode: string }[];
+};
+export type RankedCustomer = {
+  id: string; code: string; name: string; name_bn?: string | null; mobile?: string | null; salesperson?: string | null;
+  bought: number; bills: number; last_bill: string; last90: number; owes: number; late60: number;
+  rank: number; tier: "GOLD" | "SILVER" | "REGULAR"; paysWell: boolean; daysSince: number;
+};
+export type CustomerRanking = { customers: RankedCustomer[]; quiet: RankedCustomer[]; quietDays: number };

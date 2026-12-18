@@ -5,6 +5,7 @@ import { endpoints, fmtDate, type DeliveryChallan, type Customer } from "@/lib/a
 import { beep } from "@/lib/beep";
 import { useI18n } from "@/lib/i18n";
 import TopMessage, { type Msg } from "@/components/TopMessage";
+import { shareOnWhatsApp } from "@/lib/whatsapp";
 
 const PAGE_SIZE = 20;
 
@@ -95,9 +96,9 @@ export default function ChallanListPage() {
     setBusy(dcId);
     setTopMsg(null);
     try {
-      const r = await endpoints.shareChallanWhatsApp(dcId, lang);
+      const { sentTo, how } = await shareOnWhatsApp(() => endpoints.shareChallanWhatsApp(dcId, lang));
       beep();
-      setTopMsg({ kind: "ok", text: `${t("Sent to WhatsApp")} ${r.sentTo}` });
+      setTopMsg({ kind: "ok", text: how === "sent" ? `${t("Sent to WhatsApp")} ${sentTo}` : `${t("WhatsApp opened for")} ${sentTo}. ${t("Press Send there.")}` });
     } catch (e: any) {
       setTopMsg({ kind: "err", text: e.message });
     } finally {

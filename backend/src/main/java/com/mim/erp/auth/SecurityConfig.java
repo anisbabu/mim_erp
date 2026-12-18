@@ -38,6 +38,8 @@ public class SecurityConfig {
                 .requestMatchers("/error").permitAll()
                 // fetched by Meta's WhatsApp servers (no login session); the signed token is the access control
                 .requestMatchers("/public/wa/**").permitAll()
+                // the customer's own page, from the 30-day link sent on WhatsApp
+                .requestMatchers(HttpMethod.GET, "/public/c/*").permitAll()
                 // warehouse gate-pass QR: the public address only redirects to the logged-in /gate page
                 .requestMatchers(HttpMethod.GET, "/public/dc/*").permitAll()
                 // confirming a pickup at the gate is for warehouse staff only; seeing the token needs any login
@@ -92,6 +94,8 @@ public class SecurityConfig {
                 // editing, cancelling or closing a sale
                 .requestMatchers(HttpMethod.PUT, "/api/sales/orders/*").hasAnyRole("MANAGER", "ADMIN")
                 .requestMatchers(HttpMethod.POST, "/api/sales/orders/*/cancel", "/api/sales/orders/*/close").hasAnyRole("MANAGER", "ADMIN")
+                // customer page and top / quiet customers: accounts follow dues too
+                .requestMatchers("/api/sales/customers/**").hasAnyRole("SALESPERSON", "MANAGER", "ACCOUNTANT", "ADMIN")
                 .requestMatchers("/api/sales/**").hasAnyRole("SALESPERSON", "MANAGER", "ADMIN")
                 .requestMatchers(HttpMethod.PUT, "/api/accounting/tax-settings").hasAnyRole("ACCOUNTANT", "ADMIN")
                 .requestMatchers("/api/accounting/bills/rebuild").hasRole("ADMIN")

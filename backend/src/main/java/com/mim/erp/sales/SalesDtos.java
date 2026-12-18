@@ -108,5 +108,5 @@ public class SalesDtos {
     /** One pickup (delivery challan) under an order, for the pickup-history view. */
     public record PickupLine(UUID productId, String productName, BigDecimal qty) {}
     public record PickupView(UUID dcId, String dcNo, java.time.LocalDate date,
-        String warehouseName, List<PickupLine> lines) {}
+        String warehouseName, List<PickupLine> lines, String tokenNo) {}
 }

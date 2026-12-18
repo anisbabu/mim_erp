@@ -94,7 +94,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // gate: bounce unauthenticated users to /login (except the login page itself)
   useEffect(() => {
     if (!ready) return;
-    if (!user && pathname !== "/login") {
+    // /c/… is the customer's own page from a WhatsApp link: no login
+    if (!user && pathname !== "/login" && !pathname.startsWith("/c/")) {
       // a page opened while signed out (e.g. a scanned gate-pass QR): come back to it after signing in
       if (pathname !== "/") sessionStorage.setItem(AFTER_LOGIN_KEY, pathname);
       router.replace("/login");

@@ -288,7 +288,8 @@ public class SalesService {
         warehouses.findAllById(wids).forEach(w -> warehouseNames.put(w.getId(), w.getName()));
 
         return dcs.stream()
-            .sorted(Comparator.comparing(DeliveryChallan::getChallanDate).thenComparing(DeliveryChallan::getTokenNo))
+            .sorted(Comparator.comparing(DeliveryChallan::getChallanDate)
+                .thenComparing(DeliveryChallan::getDcNo, Comparator.nullsLast(Comparator.naturalOrder())))
             .map(dc -> {
                 Map<UUID, BigDecimal> qtyByProduct = new LinkedHashMap<>();
                 for (DcLine l : dc.getLines())
@@ -297,7 +298,7 @@ public class SalesService {
                     .map(e -> new SalesDtos.PickupLine(e.getKey(), productNames.getOrDefault(e.getKey(), "—"), e.getValue()))
                     .toList();
                 String whName = dc.getWarehouseId() != null ? warehouseNames.getOrDefault(dc.getWarehouseId(), "—") : "—";
-                return new SalesDtos.PickupView(dc.getId(), dc.getDcNo(), dc.getChallanDate(), whName, lines);
+                return new SalesDtos.PickupView(dc.getId(), dc.getDcNo(), dc.getChallanDate(), whName, lines, dc.getTokenNo());
             })
             .toList();
     }

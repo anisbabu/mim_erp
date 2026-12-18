@@ -41,6 +41,10 @@ export default function PartyStatementPage() {
   useEffect(() => {
     endpoints.customers().then(setCustomers).catch(() => {});
     endpoints.suppliers().then(setSuppliers).catch(() => {});
+    // opened from another page with ?type=CUSTOMER&id=… (e.g. the customer page): show that party at once
+    const q = new URLSearchParams(window.location.search);
+    if (q.get("type") === "SUPPLIER") setType("SUPPLIER");
+    if (q.get("id")) setPartyId(q.get("id")!);
     endpoints.currentYear().then((y) => setFrom(y.startDate)).catch(() => setFrom(today().slice(0, 4) + "-01-01"));
   }, []);
 
