@@ -131,7 +131,7 @@ export default function ReceivePage() {
 
       <div className="form-grid cols-3 mb-6">
         <div className="field"><label>{t("Purchase orders")}</label>
-          <SearchSelect autoOpen={!poId} required
+          <SearchSelect autoFocus={!poId} required
             options={allPosList.map((p) => {
               const sup = supplierById[p.supplierId];
               return { value: p.id, label: sup ? `${p.poNo} · ${dn(sup)}` : p.poNo, sublabel: p.status, keywords: dnBoth(sup) };
