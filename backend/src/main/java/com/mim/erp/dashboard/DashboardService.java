@@ -101,6 +101,30 @@ public class DashboardService {
         return out;
     }
 
+    /**
+     * The lists behind a box's rows: the query's first column names the row it belongs to (same text as that
+     * row's first cell), the rest are the list's columns. Clicking the row on the home screen shows its list.
+     */
+    private Map<String, Object> drill(String sql, MapSqlParameterSource p, List<String> cols, String href) {
+        Map<String, List<List<Object>>> by = new LinkedHashMap<>();
+        for (List<Object> r : rows(sql, p)) {
+            List<List<Object>> l = by.computeIfAbsent(String.valueOf(r.get(0)), k -> new ArrayList<>());
+            if (l.size() < DRILL_ROWS) l.add(new ArrayList<>(r.subList(1, r.size())));
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        by.forEach((k, l) -> out.put(k, card(k, l.size(), false, "blue", href, null, cols, l)));
+        return out;
+    }
+
+    private static final int DRILL_ROWS = 30;
+
+    /** Names in a box's first column, for a drill query's IN list. */
+    private static List<String> firstCol(Map<String, Object> card) {
+        @SuppressWarnings("unchecked") List<List<Object>> r = (List<List<Object>>) card.get("rows");
+        List<String> l = r.stream().map(x -> String.valueOf(x.get(0))).toList();
+        return l.isEmpty() ? List.of("") : l;
+    }
+
     private BigDecimal num(String sql, MapSqlParameterSource p) {
         BigDecimal v = db.queryForObject(sql, p, BigDecimal.class);
         return v == null ? BigDecimal.ZERO : v;
@@ -302,8 +326,15 @@ public class DashboardService {
         """.formatted(customerFilter), p);
         BigDecimal due = r.stream().map(x -> (BigDecimal) x.get(1)).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal overdue = r.stream().map(x -> x.get(2) == null ? BigDecimal.ZERO : (BigDecimal) x.get(2)).reduce(BigDecimal.ZERO, BigDecimal::add);
-        return card(key, due, true, tone(overdue, "red"), "/accounting/customer-invoices", sub("overdue", overdue, "customers", r.size()),
+        Map<String, Object> c = card(key, due, true, tone(overdue, "red"), "/accounting/customer-invoices", sub("overdue", overdue, "customers", r.size()),
             List.of("Customer", "$Due", "$Overdue", "Overdue since"), r.stream().limit(ROWS).toList());
+        c.put("drill", drill("""
+            select c.name, coalesce(ci.so_no, ci.doc_no), ci.doc_date, ci.due_date, ci.open_amount
+            from customer_invoice ci join customer c on c.id = ci.customer_id
+            where ci.open_amount > 0 and c.name in (:names) order by c.name, ci.due_date, ci.doc_date
+        """, new MapSqlParameterSource(p.getValues()).addValue("names", firstCol(c)),
+            List.of("Bill no.", "Bill date", "Due date", "$Due"), "/accounting/customer-invoices"));
+        return c;
     }
 
     // ------------------------------------------------------------------ accountant
@@ -445,8 +476,22 @@ public class DashboardService {
         """.formatted(ORDER_VALUE, DC_VALUE), p);
         BigDecimal today = byShop.stream().map(r -> r.get(1) == null ? BigDecimal.ZERO : (BigDecimal) r.get(1)).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal month = byShop.stream().map(r -> (BigDecimal) r.get(2)).reduce(BigDecimal.ZERO, BigDecimal::add);
-        cards.add(card("salesToday", today, true, "green", "/sales/orders", sub("month", month),
-            List.of("Shop", "$Today", "$This month"), byShop.stream().limit(ROWS).toList()));
+        Map<String, Object> salesCard = card("salesToday", today, true, "green", "/sales/orders", sub("month", month),
+            List.of("Shop", "$Today", "$This month"), byShop.stream().limit(ROWS).toList());
+        salesCard.put("drill", drill("""
+            select * from (
+              select sh.name shop, s.so_no no, coalesce(c.name, '-') cust, coalesce(u.full_name, u.username, '-') who, %s v, s.payment_mode pay
+              from sales_order s left join shop sh on sh.id = s.shop_id left join customer c on c.id = s.customer_id
+              left join app_user u on u.id = s.salesperson_id
+              where s.status <> 'CANCELLED' and s.order_date = :today
+              union all
+              select sh.name, d.dc_no, coalesce(c.name, '-'), coalesce(u.full_name, u.username, '-'), %s, 'CREDIT'
+              from delivery_challan d left join shop sh on sh.id = d.shop_id left join customer c on c.id = d.customer_id
+              left join app_user u on u.id = d.salesperson_id
+              where d.so_id is null and d.status <> 'CANCELLED' and d.challan_date = :today) x
+            order by shop, no
+        """.formatted(ORDER_VALUE, DC_VALUE), p, List.of("Sales invoice", "Customer", "Salesperson", "$Amount", "Payment"), "/sales/orders"));
+        cards.add(salesCard);
 
         List<List<Object>> purchases = rows("""
             select sp.name, sum(g.goods_value) filter (where g.receipt_date = :today), sum(g.goods_value) v
@@ -455,8 +500,14 @@ public class DashboardService {
         """, p);
         BigDecimal pToday = purchases.stream().map(r -> r.get(1) == null ? BigDecimal.ZERO : (BigDecimal) r.get(1)).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal pMonth = purchases.stream().map(r -> (BigDecimal) r.get(2)).reduce(BigDecimal.ZERO, BigDecimal::add);
-        cards.add(card("purchasesToday", pToday, true, "blue", "/purchase/orders", sub("month", pMonth),
-            List.of("Supplier", "$Today", "$This month"), purchases.stream().limit(ROWS).toList()));
+        Map<String, Object> buyCard = card("purchasesToday", pToday, true, "blue", "/purchase/orders", sub("month", pMonth),
+            List.of("Supplier", "$Today", "$This month"), purchases.stream().limit(ROWS).toList());
+        buyCard.put("drill", drill("""
+            select sp.name, g.grn_no, g.receipt_date, po.po_no, g.goods_value
+            from goods_receipt g join purchase_order po on po.id = g.po_id join supplier sp on sp.id = po.supplier_id
+            where g.receipt_date >= :monthStart order by sp.name, g.receipt_date desc
+        """, p, List.of("Goods receipt", "Received", "Purchase order", "$Value"), "/purchase/receive"));
+        cards.add(buyCard);
 
         Map<String, Object> in = money(p, "in", "collectedToday", ":today", "green");
         BigDecimal inMonth = num("""
@@ -464,6 +515,14 @@ public class DashboardService {
             where jl.account_id in %s and je.entry_date between :monthStart and :today and %s
         """.formatted(CASH_BANK, MONEY_ENTRY), p);
         ((Map<String, Object>) in.get("sub")).put("month", inMonth);
+        String inToday = """
+            from journal_line jl join journal_entry je on je.id = jl.journal_id join account a on a.id = jl.account_id
+            where jl.account_id in %s and je.entry_date = :today and jl.debit > 0 and %s
+        """.formatted(CASH_BANK, MONEY_ENTRY);
+        in.put("cols", List.of("Ledger", "$Amount", "#Entries"));
+        in.put("rows", rows("select a.name, sum(jl.debit), count(*) " + inToday + " group by a.name order by 2 desc", p));
+        in.put("drill", drill("select a.name, je.entry_no, left(je.narration, 70), jl.debit " + inToday + " order by a.name, je.created_at desc",
+            p, List.of("Entry", "Details", "$Amount"), "/accounting/receipts"));
         cards.add(in);
 
         BigDecimal income = num("""
@@ -478,6 +537,26 @@ public class DashboardService {
         cards.add(card("profitMonth", gross, true, gross.signum() < 0 ? "red" : "green", "/accounting/pnl",
             sub("margin", income.signum() == 0 ? null : gross.multiply(BigDecimal.valueOf(100)).divide(income, 1, RoundingMode.HALF_UP)),
             List.of("", "$Amount"), List.of(List.of("Sales", income), List.of("Cost of goods sold", cost), List.of("Gross profit", gross))));
+        Map<String, Object> profitCard = cards.get(cards.size() - 1);
+        Map<String, Object> pd = new LinkedHashMap<>();
+        pd.putAll(drill("""
+            select 'Sales', a.name, sum(jl.credit - jl.debit) from journal_line jl join journal_entry je on je.id = jl.journal_id
+            join account a on a.id = jl.account_id where a.type = 'INCOME' and je.entry_date between :monthStart and :today
+            group by a.name having sum(jl.credit - jl.debit) <> 0
+            union all
+            select 'Cost of goods sold', a.name, sum(jl.debit - jl.credit) from journal_line jl join journal_entry je on je.id = jl.journal_id
+            join account a on a.id = jl.account_id where a.code in ('5000', '5050') and je.entry_date between :monthStart and :today
+            group by a.name having sum(jl.debit - jl.credit) <> 0
+        """, p, List.of("Ledger", "$Amount"), "/accounting/pnl"));
+        pd.putAll(drill("""
+            select 'Gross profit', coalesce(pr.full_name, pr.name), sum(round(l.qty * l.unit_price, 2) - coalesce(l.discount_amt, 0)) s,
+                   sum(round(l.qty * coalesce(l.unit_cost, 0), 2)) c,
+                   sum(round(l.qty * l.unit_price, 2) - coalesce(l.discount_amt, 0) - round(l.qty * coalesce(l.unit_cost, 0), 2)) g
+            from dc_line l join delivery_challan d on d.id = l.dc_id join product pr on pr.id = l.product_id
+            where d.status <> 'CANCELLED' and d.challan_date between :monthStart and :today
+            group by 2 order by g desc
+        """, p, List.of("Product", "$Sales", "$Cost", "$Profit"), "/accounting/pnl"));
+        profitCard.put("drill", pd);
 
         Map<String, Object> dues = customerDues(p, "true", "customersOwe");
         cards.add(dues);
@@ -494,6 +573,16 @@ public class DashboardService {
         cards.add(card("weOwe", oweTotal, true, tone((BigDecimal) due7.get("value"), "amber"), "/accounting/supplier-bills",
             sub("dueWeek", due7.get("value"), "advance", advance), List.of("Supplier", "$Amount"),
             owe.stream().filter(r -> ((BigDecimal) r.get(1)).signum() > 0).limit(ROWS).toList()));
+        Map<String, Object> oweCard = cards.get(cards.size() - 1);
+        oweCard.put("drill", drill("""
+            select sp.name, coalesce(i.doc_no, '-'), i.doc_date, i.due_date,
+                   i.amount - coalesce((select sum(x.amount) from bill_allocation x where x.bill_id = i.id), 0) open
+            from party_item i join supplier sp on sp.id = i.party_id
+            where i.party_type = 'SUPPLIER' and i.kind = 'BILL' and sp.name in (:names)
+              and i.amount > coalesce((select sum(x.amount) from bill_allocation x where x.bill_id = i.id), 0)
+            order by sp.name, i.due_date nulls last, i.doc_date
+        """, new MapSqlParameterSource(p.getValues()).addValue("names", firstCol(oweCard)),
+            List.of("Bill no.", "Bill date", "Due date", "$Due"), "/accounting/supplier-bills"));
 
         List<List<Object>> stock = rows("""
             select w.name, sum(sl.qty_remaining * sl.unit_cost) v from stock_layer sl join warehouse w on w.id = sl.warehouse_id
@@ -503,6 +592,11 @@ public class DashboardService {
         Map<String, Object> low = runningLow(p, false, 200);
         cards.add(card("stockValue", stockValue, true, "blue", "/inventory/stock", sub("low", low.get("value")),
             List.of("Warehouse", "$Value"), stock.stream().limit(ROWS).toList()));
+        cards.get(cards.size() - 1).put("drill", drill("""
+            select w.name, coalesce(pr.full_name, pr.name), sum(sl.qty_remaining), sum(sl.qty_remaining * sl.unit_cost) v
+            from stock_layer sl join warehouse w on w.id = sl.warehouse_id join product pr on pr.id = sl.product_id
+            where sl.qty_remaining > 0 group by w.name, 2 order by w.name, v desc
+        """, p, List.of("Product", "#In stock", "$Value"), "/inventory/stock"));
 
         List<List<Object>> warn = new ArrayList<>();
         BigDecimal openingDiff = num("""
