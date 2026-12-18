@@ -38,8 +38,11 @@ public class SecurityConfig {
                 .requestMatchers("/error").permitAll()
                 // fetched by Meta's WhatsApp servers (no login session); the signed token is the access control
                 .requestMatchers("/public/wa/**").permitAll()
-                // warehouse gate-pass QR scan (no login session on the gate guard's phone); signed token is the access control
-                .requestMatchers("/public/dc/**").permitAll()
+                // warehouse gate-pass QR: the public address only redirects to the logged-in /gate page
+                .requestMatchers(HttpMethod.GET, "/public/dc/*").permitAll()
+                // confirming a pickup at the gate is for warehouse staff only; seeing the token needs any login
+                .requestMatchers(HttpMethod.POST, "/api/gate/*/collect").hasRole("INVENTORY")
+                .requestMatchers(HttpMethod.GET, "/api/gate/*").authenticated()
                 // activity log — admin only, and read only (the controller has no write endpoint)
                 .requestMatchers("/api/audit-log/**").hasRole("ADMIN")
                 // user administration — reads open to any authenticated role (e.g. authoriser

@@ -25,7 +25,8 @@ public class DeliveryChallan {
     private String status = "ISSUED";   // ISSUED | CONSOLIDATED | CANCELLED
     private String discountBy;          // audit: who authorised the discount
     @Column(name = "discount_sale") private boolean discountSale = false;   // any line had a discount — came from the Discount Sale form
-    private java.time.OffsetDateTime collectedAt;   // set once, by the gate-pass QR scan (/public/dc) — null = not yet picked up
+    private java.time.OffsetDateTime collectedAt;   // set once, when warehouse staff confirm the gate-pass QR scan — null = not yet picked up
+    @Column(name = "collected_by") private UUID collectedBy;   // app_user who confirmed the pickup
 
     @JsonIgnore
     @OneToMany(mappedBy = "dc", cascade = CascadeType.ALL, orphanRemoval = true)

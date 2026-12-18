@@ -1,6 +1,8 @@
 package com.mim.erp.sales;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import java.time.LocalDate;
@@ -8,6 +10,11 @@ import java.util.List;
 import java.util.UUID;
 
 public interface DeliveryChallanRepository extends JpaRepository<DeliveryChallan, UUID> {
+    /** Row lock for the gate pickup: two phones confirming the same token at once can't both stamp it. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT dc FROM DeliveryChallan dc WHERE dc.id = :id")
+    java.util.Optional<DeliveryChallan> findByIdForUpdate(@Param("id") UUID id);
+
     List<DeliveryChallan> findByCustomerIdAndChallanDateAndStatus(
         UUID customerId, LocalDate challanDate, String status);
 

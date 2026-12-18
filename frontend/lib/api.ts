@@ -413,6 +413,14 @@ export type ChequeEvent = {
   userName?: string; createdAt: string;
 };
 
+/** A delivery token as the warehouse gate phone sees it after scanning its QR. */
+export interface GatePass {
+  dcNo: string; tokenNo: string | null; challanDate: string; status: string;
+  customer: string | null; customerBn: string | null; warehouse: string | null; warehouseBn: string | null;
+  items: { product: string; productBn: string | null; unit: string | null; qty: number }[];
+  collectedAt: string | null; collectedBy: string | null;
+}
+
 export type Role = "SALESPERSON" | "MANAGER" | "ACCOUNTANT" | "ADMIN" | "INVENTORY";
 export type Me = { token?: string; username: string; fullName?: string; role: Role; shopIds: string[]; superAdmin?: boolean };
 export type DemoInvoiceRow = { id: string; code: string; demo_date: string; customer_name?: string; customer_mobile?: string; salesperson?: string; total: number; so_id?: string | null; so_no?: string | null; created_at: string; doc_type?: "DEMO" | "QUOTATION" };
@@ -517,6 +525,8 @@ export const endpoints = {
     api.put(`/api/purchase/receipts/${grnId}/bill`, b),
   supplierBills: (supplierId?: string) =>
     api.get<SupplierBillRow[]>(`/api/accounting/supplier-bills${supplierId ? `?supplierId=${supplierId}` : ""}`),
+  gatePass:     (token: string) => api.get<GatePass>(`/api/gate/${token}`),
+  confirmPickup: (token: string) => api.post<GatePass>(`/api/gate/${token}/collect`, {}),
   unbilledGrns: (supplierId?: string) =>
     api.get<UnbilledGrn[]>(`/api/accounting/supplier-bills/unbilled${supplierId ? `?supplierId=${supplierId}` : ""}`),
   createSupplierBill: (b: { supplierInvoiceNo: string; billDate?: string | null; dueDate?: string | null; note?: string | null;

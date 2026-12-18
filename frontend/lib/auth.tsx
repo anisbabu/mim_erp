@@ -22,6 +22,8 @@ export function useAuth() {
   return v;
 }
 
+const AFTER_LOGIN_KEY = "mim.afterLogin";
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<Me | null>(null);
   const [ready, setReady] = useState(false);
@@ -60,7 +62,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // gate: bounce unauthenticated users to /login (except the login page itself)
   useEffect(() => {
     if (!ready) return;
-    if (!user && pathname !== "/login") router.replace("/login");
+    if (!user && pathname !== "/login") {
+      // a gate-pass QR scanned on a logged-out phone: come back to that token after signing in
+      if (pathname.startsWith("/gate/")) sessionStorage.setItem(AFTER_LOGIN_KEY, pathname);
+      router.replace("/login");
+    }
     if (user && pathname === "/login") router.replace("/");
   }, [ready, user, pathname, router]);
 
@@ -68,7 +74,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const m = await endpoints.login(username, password);
     if (m.token) setToken(m.token);
     applyUser(m);
-    router.replace("/");
+    const back = sessionStorage.getItem(AFTER_LOGIN_KEY);
+    sessionStorage.removeItem(AFTER_LOGIN_KEY);
+    router.replace(back && back.startsWith("/gate/") ? back : "/");
   }
 
   function logout() {

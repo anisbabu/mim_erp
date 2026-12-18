@@ -22,6 +22,7 @@ export default function NewSupplierBillPage() {
   const router = useRouter();
   const [grns, setGrns] = useState<UnbilledGrn[]>([]);
   const [supplierId, setSupplierId] = useState("");
+  const [onlyPo, setOnlyPo] = useState("");   // opened from a PO: show that PO's receipts only
   const [picked, setPicked] = useState<Record<string, string>>({});   // grnId -> billed amount
   const [invoice, setInvoice] = useState("");
   const [billDate, setBillDate] = useState(today());
@@ -36,6 +37,7 @@ export default function NewSupplierBillPage() {
       const g = want ? rows.find((r) => r.grn_id === want) : undefined;
       if (g) {
         setSupplierId(g.supplier_id);
+        setOnlyPo(g.po_id);
         setPicked({ [g.grn_id]: String(g.to_bill) });
         if (g.bill_no) setInvoice(g.bill_no);
         if (g.bill_date) setBillDate(g.bill_date);
@@ -52,7 +54,7 @@ export default function NewSupplierBillPage() {
     return Array.from(seen.values());
   }, [grns, lang]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  const mine = grns.filter((g) => g.supplier_id === supplierId);
+  const mine = grns.filter((g) => g.supplier_id === supplierId && (!onlyPo || g.po_id === onlyPo));
   const byPo = useMemo(() => {
     const m = new Map<string, UnbilledGrn[]>();
     for (const g of mine) m.set(g.po_no, [...(m.get(g.po_no) ?? []), g]);
@@ -109,7 +111,7 @@ export default function NewSupplierBillPage() {
       <form className="card p-5 mb-4" onSubmit={(e) => { e.preventDefault(); save(); }}>
         <div className="form-grid">
           <div className={`field ${check.bad("supplier")}`} style={{ gridColumn: "span 2" }}><label>{t("Supplier")} <span className="req">*</span></label>
-            <SearchSelect autoOpen required options={supplierOpts} value={supplierId} onChange={(v) => { setSupplierId(v); setPicked({}); setErr(""); }}
+            <SearchSelect autoOpen required options={supplierOpts} value={supplierId} onChange={(v) => { setSupplierId(v); setOnlyPo(""); setPicked({}); setErr(""); }}
               placeholder={t("Suppliers with goods not billed…")} />
             <div className="h-4 leading-4 text-[11px] muted">{supplierId ? `${mine.length} ${t("receipts not billed")}` : ""}</div></div>
           <div className="field"><label>{t("Supplier bill no.")} <span className="req">*</span></label>
