@@ -118,6 +118,15 @@ public class DashboardService {
 
     private static final int DRILL_ROWS = 30;
 
+    /** The products on each token (challan) matching a filter on challan d. */
+    private Map<String, Object> tokenProducts(MapSqlParameterSource p, String filter) {
+        return drill("""
+            select coalesce(d.token_no, d.dc_no), coalesce(pr.full_name, pr.name), l.qty
+            from dc_line l join delivery_challan d on d.id = l.dc_id join product pr on pr.id = l.product_id
+            where d.status <> 'CANCELLED' and %s order by d.created_at, pr.name
+        """.formatted(filter), p, List.of("Product", "#Qty"), "/gate");
+    }
+
     /** Names in a box's first column, for a drill query's IN list. */
     private static List<String> firstCol(Map<String, Object> card) {
         @SuppressWarnings("unchecked") List<List<Object>> r = (List<List<Object>>) card.get("rows");
@@ -189,8 +198,10 @@ public class DashboardService {
             where d.status <> 'CANCELLED' and d.collected_at is null and d.challan_date >= :today::date - 30 and %s
             order by d.created_at
         """.formatted(CUSTOMER_NAME, inWh), p);
-        cards.add(card("toLoad", toLoad.size(), false, toLoad.isEmpty() ? "green" : "red", "/gate", null,
-            List.of("Token", "Sales invoice", "Customer", "#Items", "~Waiting"), toLoad.stream().limit(ROWS).toList()));
+        Map<String, Object> loadCard = card("toLoad", toLoad.size(), false, toLoad.isEmpty() ? "green" : "red", "/gate", null,
+            List.of("Token", "Sales invoice", "Customer", "#Items", "~Waiting"), toLoad.stream().limit(ROWS).toList());
+        loadCard.put("drill", tokenProducts(p, "d.collected_at is null and d.challan_date >= :today::date - 30 and " + inWh));
+        cards.add(loadCard);
 
         List<List<Object>> loaded = rows("""
             select coalesce(d.token_no, d.dc_no), %s, to_char(d.collected_at at time zone 'Asia/Dhaka', 'HH24:MI'), coalesce(u.full_name, u.username, '-')
@@ -198,8 +209,10 @@ public class DashboardService {
             where d.status <> 'CANCELLED' and (d.collected_at at time zone 'Asia/Dhaka')::date = :today and %s
             order by d.collected_at desc
         """.formatted(CUSTOMER_NAME, inWh), p);
-        cards.add(card("loadedToday", loaded.size(), false, "green", "/sales/challans", null,
-            List.of("Token", "Customer", "Loaded at", "By"), loaded.stream().limit(ROWS).toList()));
+        Map<String, Object> loadedCard = card("loadedToday", loaded.size(), false, "green", "/sales/challans", null,
+            List.of("Token", "Customer", "Loaded at", "By"), loaded.stream().limit(ROWS).toList());
+        loadedCard.put("drill", tokenProducts(p, "(d.collected_at at time zone 'Asia/Dhaka')::date = :today and " + inWh));
+        cards.add(loadedCard);
 
         cards.add(waitingForStock(p));
         cards.add(goodsComingIn(p));
@@ -213,15 +226,23 @@ public class DashboardService {
 
     /** Sold but not yet delivered (backorders), optionally only some orders. */
     private Map<String, Object> waitingForStock(MapSqlParameterSource p, String filter) {
+        String pending = "l.qty_pending > 0 and s.status not in ('CANCELLED', 'DRAFT') and " + filter;
         List<List<Object>> r = rows("""
-            select s.so_no, %s, coalesce(pr.full_name, pr.name), l.qty_pending
-            from so_line l join sales_order s on s.id = l.so_id join product pr on pr.id = l.product_id left join customer c on c.id = s.customer_id
-            where l.qty_pending > 0 and s.status not in ('CANCELLED', 'DRAFT') and %s
-            order by s.order_date, s.so_no
-        """.formatted(CUSTOMER_NAME, filter), p);
-        long orders = r.stream().map(x -> x.get(0)).distinct().count();
-        return card("waitingStock", orders, false, orders > 0 ? "amber" : "green", "/sales/orders", sub("lines", r.size()),
-            List.of("Sales invoice", "Customer", "Product", "#Still to deliver"), r.stream().limit(ROWS).toList());
+            select s.so_no, %s, s.order_date, count(*), sum(l.qty_pending)
+            from so_line l join sales_order s on s.id = l.so_id left join customer c on c.id = s.customer_id
+            where %s group by s.id, s.so_no, c.name, s.order_date order by s.order_date, s.so_no
+        """.formatted(CUSTOMER_NAME, pending), p);
+        long lines = r.stream().mapToLong(x -> ((Number) x.get(3)).longValue()).sum();
+        Map<String, Object> c = card("waitingStock", r.size(), false, r.isEmpty() ? "green" : "amber", "/sales/orders", sub("lines", lines),
+            List.of("Sales invoice", "Customer", "Ordered on", "#Products", "#Still to deliver"), r.stream().limit(ROWS).toList());
+        c.put("drill", drill("""
+            select s.so_no, coalesce(pr.full_name, pr.name), l.qty, l.qty - l.qty_pending, l.qty_pending,
+                   coalesce((select sum(sl.qty_remaining) from stock_layer sl where sl.product_id = l.product_id), 0)
+            from so_line l join sales_order s on s.id = l.so_id join product pr on pr.id = l.product_id
+            where s.id in (select s.id from so_line l join sales_order s on s.id = l.so_id where %s)
+            order by s.so_no, l.line_no
+        """.formatted(pending), p, List.of("Product", "#Ordered", "#Delivered", "#Still to deliver", "#In stock"), "/sales/orders"));
+        return c;
     }
 
     private Map<String, Object> goodsComingIn(MapSqlParameterSource p) {
@@ -231,8 +252,14 @@ public class DashboardService {
             where po.status = 'OPEN' and l.qty_balance > 0
             group by po.id, po.po_no, sp.name, po.order_date order by po.order_date
         """, p);
-        return card("comingIn", r.size(), false, "blue", "/purchase/receive", null,
+        Map<String, Object> c = card("comingIn", r.size(), false, "blue", "/purchase/receive", null,
             List.of("Purchase order", "Supplier", "#Still to receive", "Ordered on"), r.stream().limit(ROWS).toList());
+        c.put("drill", drill("""
+            select po.po_no, coalesce(pr.full_name, pr.name), l.qty_ordered, l.qty_ordered - l.qty_balance - coalesce(l.qty_closed, 0), l.qty_balance
+            from po_line l join purchase_order po on po.id = l.po_id join product pr on pr.id = l.product_id
+            where po.status = 'OPEN' and l.qty_balance > 0 order by po.po_no, l.line_no
+        """, p, List.of("Product", "#Ordered", "#Received", "#Still to receive"), "/purchase/receive"));
+        return c;
     }
 
     /** Products sold in the last 30 days with less than about a week's sales left in stock. */
@@ -269,8 +296,19 @@ public class DashboardService {
             where not pr.is_service and coalesce(st.q, 0) < s.q / 4
             order by coalesce(st.q, 0) / nullif(s.q, 0), s.q desc
         """.formatted(wd, ws), p);
-        return card("runningLow", r.size(), false, r.isEmpty() ? "green" : "red", "/inventory/stock", null,
+        Map<String, Object> c = card("runningLow", r.size(), false, r.isEmpty() ? "green" : "red", "/inventory/stock", null,
             List.of("Product", "#In stock", "#Sold in 30 days"), r.stream().limit(limit).toList());
+        c.put("drill", drill("""
+            select * from (
+              select coalesce(pr.full_name, pr.name) product, w.name wh,
+                     coalesce((select sum(sl.qty_remaining) from stock_layer sl where sl.product_id = pr.id and sl.warehouse_id = w.id), 0) st,
+                     coalesce((select sum(l.qty) from dc_line l join delivery_challan d on d.id = l.dc_id where l.product_id = pr.id
+                               and d.warehouse_id = w.id and d.status <> 'CANCELLED' and d.challan_date >= :today::date - 30), 0) sold
+              from product pr cross join warehouse w where coalesce(pr.full_name, pr.name) in (:names)) x
+            where st <> 0 or sold <> 0 order by product, st desc, wh
+        """, new MapSqlParameterSource(p.getValues()).addValue("names", firstCol(c)),
+            List.of("Warehouse", "#In stock", "#Sold in 30 days"), "/inventory/stock"));
+        return c;
     }
 
     // ------------------------------------------------------------------ salesperson
@@ -430,8 +468,14 @@ public class DashboardService {
         """.formatted(ORDER_VALUE, ORDER_VALUE, shop), p);
         BigDecimal today = bySeller.stream().map(r -> r.get(1) == null ? BigDecimal.ZERO : (BigDecimal) r.get(1)).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal yesterday = bySeller.stream().map(r -> r.get(2) == null ? BigDecimal.ZERO : (BigDecimal) r.get(2)).reduce(BigDecimal.ZERO, BigDecimal::add);
-        cards.add(card("salesToday", today, true, "green", "/sales/orders", sub("yesterday", yesterday, "change", change(today, yesterday)),
-            List.of("Salesperson", "$Today", "$Yesterday", "#Sales"), bySeller.stream().filter(r -> r.get(1) != null).limit(ROWS).toList()));
+        Map<String, Object> sellerCard = card("salesToday", today, true, "green", "/sales/orders", sub("yesterday", yesterday, "change", change(today, yesterday)),
+            List.of("Salesperson", "$Today", "$Yesterday", "#Sales"), bySeller.stream().filter(r -> r.get(1) != null).limit(ROWS).toList());
+        sellerCard.put("drill", drill("""
+            select coalesce(u.full_name, u.username, '-'), s.so_no, %s, %s, s.payment_mode
+            from sales_order s left join app_user u on u.id = s.salesperson_id left join customer c on c.id = s.customer_id
+            where s.status <> 'CANCELLED' and s.order_date = :today and %s order by 1, s.so_no
+        """.formatted(CUSTOMER_NAME, ORDER_VALUE, shop), p, List.of("Sales invoice", "Customer", "$Amount", "Payment"), "/sales/orders"));
+        cards.add(sellerCard);
 
         cards.add(waitingForStock(p, shop));
         cards.add(customerDues(p, "true", "customerDues"));
@@ -446,21 +490,30 @@ public class DashboardService {
 
     /** Today's price and credit-limit overrides, edits and cancellations: things a manager should look at. */
     private Map<String, Object> overrides(MapSqlParameterSource p, String shop) {
-        List<List<Object>> r = rows("""
-            select * from (
-              select 'Price outside band' what, s.so_no, l.price_override_by who, coalesce(pr.full_name, pr.name) why
+        String flagged = """
+              select s.so_no, 'Price outside band' what, l.price_override_by who, coalesce(pr.full_name, pr.name) why
               from so_line l join sales_order s on s.id = l.so_id join product pr on pr.id = l.product_id
               where l.price_override_by is not null and s.order_date = :today and %s
               union all
-              select 'Credit limit passed', s.so_no, s.credit_override_by, null from sales_order s
+              select s.so_no, 'Credit limit passed', s.credit_override_by, null from sales_order s
               where s.credit_override_by is not null and s.order_date = :today and %s
               union all
-              select case when s.status = 'CANCELLED' then 'Sale cancelled' else 'Sale edited' end, s.so_no, null, s.change_reason
-              from sales_order s where s.change_reason is not null and (s.updated_at at time zone 'Asia/Dhaka')::date = :today and %s) x
-            order by 2
-        """.formatted(shop, shop, shop), p);
-        return card("overrides", r.size(), false, r.isEmpty() ? "green" : "amber", "/sales/orders", null,
-            List.of("What", "Sales invoice", "By", "Why"), r.stream().limit(ROWS).toList());
+              select s.so_no, case when s.status = 'CANCELLED' then 'Sale cancelled' else 'Sale edited' end, null, s.change_reason
+              from sales_order s where s.change_reason is not null and (s.updated_at at time zone 'Asia/Dhaka')::date = :today and %s
+        """.formatted(shop, shop, shop);
+        List<List<Object>> r = rows("select * from (" + flagged + ") x order by 1", p);
+        Map<String, Object> c = card("overrides", r.size(), false, r.isEmpty() ? "green" : "amber", "/sales/orders", null,
+            List.of("Sales invoice", "What", "By", "Why"), r.stream().limit(ROWS).toList());
+        c.put("drill", drill("""
+            select s.so_no, coalesce(pr.full_name, pr.name), l.qty, l.unit_price,
+                   case when pr.price_lower is null and pr.price_upper is null then '-'
+                        else coalesce(pr.price_lower::text, '') || ' - ' || coalesce(pr.price_upper::text, '') end,
+                   coalesce(l.price_override_by, '')
+            from so_line l join sales_order s on s.id = l.so_id join product pr on pr.id = l.product_id
+            where s.so_no in (select so_no from (%s) f) order by s.so_no, l.line_no
+        """.formatted(flagged), p,
+            List.of("Product", "#Qty", "$Price", "Price band", "Approved by"), "/sales/orders"));
+        return c;
     }
 
     // ------------------------------------------------------------------ admin
