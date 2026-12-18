@@ -5,6 +5,7 @@ import PageHeader from "@/components/PageHeader";
 import { endpoints, fmtDate, type GatePass } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
+import ChangeProducts from "./ChangeProducts";
 
 /**
  * Opened by scanning the QR on a delivery token (/public/dc/<token> redirects here). Any login can see the
@@ -17,11 +18,10 @@ export default function GatePassPage({ params }: { params: { token: string } }) 
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [ticked, setTicked] = useState<Set<number>>(new Set());   // products the staff have checked off
+  const [changing, setChanging] = useState(false);   // the salesperson's Change product form is open
 
-  useEffect(() => {
-    if (!user) return;
-    endpoints.gatePass(params.token).then(setG).catch((e) => setErr(e.message));
-  }, [user, params.token]);
+  function load() { endpoints.gatePass(params.token).then(setG).catch((e) => setErr(e.message)); }
+  useEffect(() => { if (user) load(); }, [user, params.token]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const allTicked = !!g && g.items.length > 0 && ticked.size === g.items.length;
   function tick(i: number) {
@@ -94,8 +94,12 @@ export default function GatePassPage({ params }: { params: { token: string } }) 
                 {busy ? "…" : allTicked ? t("Confirm pickup") : `${t("Tick every product first")} (${ticked.size}/${g.items.length})`}
               </button>
             : <div className="note mt-5 text-center">{t("Only warehouse staff can confirm the pickup.")}</div>)}
+          {g.canChange && !changing && (
+            <button className="btn btn-share w-full mt-3" onClick={() => setChanging(true)}>{t("Change product")}</button>
+          )}
         </div>
       )}
+      {g && changing && <ChangeProducts token={params.token} g={g} onDone={() => { setChanging(false); load(); }} />}
       <div className="text-center mt-4"><Link className="text-brand" href="/gate">{t("Check another token")}</Link></div>
     </div>
   );

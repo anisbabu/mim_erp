@@ -23,6 +23,11 @@ export function useAuth() {
 }
 
 const AFTER_LOGIN_KEY = "mim.afterLogin";
+/** Locked after this long with no mouse, key, touch or scroll in any tab: signed out, and the next sign-in returns to the page. */
+const IDLE_MS = 10 * 60 * 1000;
+const LAST_ACTIVE_KEY = "mim.lastActive";   // shared by every tab, so working in one keeps the others open
+export const IDLE_LOCK_KEY = "mim.idleLocked";   // read by the login page to say why
+const idleTooLong = () => Date.now() - Number(localStorage.getItem(LAST_ACTIVE_KEY) || Date.now()) > IDLE_MS;
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<Me | null>(null);
@@ -53,30 +58,61 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const t = loadToken();
     if (!t) { setReady(true); return; }
+    if (idleTooLong()) {   // the app was left open (or closed) longer than the lock time: sign in again
+      sessionStorage.setItem(IDLE_LOCK_KEY, "1");
+      setToken(null); setReady(true); return;
+    }
+    localStorage.setItem(LAST_ACTIVE_KEY, String(Date.now()));
     endpoints.me()
       .then((m) => applyUser(m))
       .catch(() => setToken(null))
       .finally(() => setReady(true));
   }, []);
 
+  // lock after IDLE_MS without use: any activity in any tab counts
+  useEffect(() => {
+    if (!user) return;
+    let last = 0;
+    const touch = () => {
+      const now = Date.now();
+      if (now - last < 5000) return;   // write at most every few seconds
+      last = now;
+      localStorage.setItem(LAST_ACTIVE_KEY, String(now));
+    };
+    touch();
+    const events = ["mousemove", "mousedown", "keydown", "touchstart", "scroll", "wheel"] as const;
+    events.forEach((e) => window.addEventListener(e, touch, { passive: true }));
+    const timer = window.setInterval(() => {
+      if (!idleTooLong()) return;
+      sessionStorage.setItem(IDLE_LOCK_KEY, "1");
+      if (window.location.pathname !== "/login") sessionStorage.setItem(AFTER_LOGIN_KEY, window.location.pathname);
+      logout();
+    }, 15000);
+    return () => { events.forEach((e) => window.removeEventListener(e, touch)); window.clearInterval(timer); };
+  }, [user]);   // eslint-disable-line react-hooks/exhaustive-deps
+
   // gate: bounce unauthenticated users to /login (except the login page itself)
   useEffect(() => {
     if (!ready) return;
     if (!user && pathname !== "/login") {
-      // a gate-pass QR scanned on a logged-out phone: come back to that token after signing in
-      if (pathname.startsWith("/gate/")) sessionStorage.setItem(AFTER_LOGIN_KEY, pathname);
+      // a page opened while signed out (e.g. a scanned gate-pass QR): come back to it after signing in
+      if (pathname !== "/") sessionStorage.setItem(AFTER_LOGIN_KEY, pathname);
       router.replace("/login");
     }
-    if (user && pathname === "/login") router.replace("/");
+    if (user && pathname === "/login") {
+      // back to the page that was open: a scanned gate pass, or the page the idle lock closed
+      const back = sessionStorage.getItem(AFTER_LOGIN_KEY);
+      sessionStorage.removeItem(AFTER_LOGIN_KEY);
+      router.replace(back && back.startsWith("/") && !back.startsWith("//") && back !== "/login" ? back : "/");
+    }
   }, [ready, user, pathname, router]);
 
   async function login(username: string, password: string) {
     const m = await endpoints.login(username, password);
     if (m.token) setToken(m.token);
-    applyUser(m);
-    const back = sessionStorage.getItem(AFTER_LOGIN_KEY);
-    sessionStorage.removeItem(AFTER_LOGIN_KEY);
-    router.replace(back && back.startsWith("/gate/") ? back : "/");
+    localStorage.setItem(LAST_ACTIVE_KEY, String(Date.now()));
+    sessionStorage.removeItem(IDLE_LOCK_KEY);
+    applyUser(m);   // the gate effect above then leaves /login for the page to return to
   }
 
   function logout() {

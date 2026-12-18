@@ -1,6 +1,6 @@
 "use client";
-import { useState } from "react";
-import { useAuth } from "@/lib/auth";
+import { useEffect, useState } from "react";
+import { IDLE_LOCK_KEY, useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 
 export default function LoginPage() {
@@ -10,6 +10,8 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [locked, setLocked] = useState(false);   // signed out by the 10-minute idle lock
+  useEffect(() => { setLocked(sessionStorage.getItem(IDLE_LOCK_KEY) === "1"); }, []);
 
   async function submit() {
     setErr(null); setBusy(true);
@@ -27,6 +29,7 @@ export default function LoginPage() {
         </div>
         <div className="card p-6">
           <h1 className="text-lg font-medium mb-4">{t("Sign in")}</h1>
+          {locked && <div className="note mb-3 text-sm">{t("Locked after 10 minutes without use. Sign in again to continue.")}</div>}
           <div className="space-y-3">
             <div className="field"><label>{t("Username")}</label>
               <input className="inp" value={username} autoFocus

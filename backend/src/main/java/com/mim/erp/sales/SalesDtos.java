@@ -97,6 +97,8 @@ public class SalesDtos {
     public record EditOrderRequest(UUID customerId, List<EditLine> lines, BigDecimal transportAndLifting, BigDecimal lifting,
                                    String reason, String priceOverrideBy, String creditOverrideBy) {}
     public record ReasonRequest(String reason) {}
+    /** Change product on a token not yet picked up: the full new list for that token, from the same warehouse. */
+    public record ChangeTokenRequest(List<EditLine> lines, String reason) {}
 
     /** One sales-order line surfaced for the orders list / fulfillment screen. `service` = a Service
      *  product (e.g. Pasting): no stock to check, Fulfill just needs any warehouse picked to deliver it. */

@@ -63,6 +63,7 @@ const groups: Group[] = [
   { label: "Accounting", icon: Landmark, color: "#5b8dd9", items: [
     { heading: "Setup" },
     { href: "/accounting/coa", label: "Chart of accounts", roles: BOOKS, icon: ListTree },
+    { href: "/accounting/banks", label: "Bank accounts", roles: BOOKS, icon: Landmark },
     { href: "/accounting/financial-year", label: "Financial year", roles: BOOKS, icon: CalendarRange },
     { href: "/accounting/tax-settings", label: "VAT settings", roles: BOOKS, icon: Settings },
     { href: "/accounting/fixed-assets", label: "Fixed assets", roles: BOOKS, icon: Package },

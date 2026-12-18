@@ -43,6 +43,8 @@ public class SecurityConfig {
                 // confirming a pickup at the gate is for warehouse staff only; seeing the token needs any login
                 .requestMatchers(HttpMethod.POST, "/api/gate/*/collect").hasRole("INVENTORY")
                 .requestMatchers(HttpMethod.GET, "/api/gate/*").authenticated()
+                // change product before pickup: checked in the service — only the salesperson who made the sale
+                .requestMatchers(HttpMethod.POST, "/api/gate/*/change").authenticated()
                 // activity log — admin only, and read only (the controller has no write endpoint)
                 .requestMatchers("/api/audit-log/**").hasRole("ADMIN")
                 // user administration — reads open to any authenticated role (e.g. authoriser
@@ -58,6 +60,9 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/accounting/financial-year", "/api/accounting/financial-year/current")
                     .hasAnyRole("MANAGER", "ACCOUNTANT", "ADMIN")
                 .requestMatchers("/api/accounting/financial-year/*/reopen").hasRole("ADMIN")
+                // bank accounts: every module picks from the list; only Accountant / Admin add or change them
+                .requestMatchers(HttpMethod.GET, "/api/accounting/banks").authenticated()
+                .requestMatchers("/api/accounting/banks", "/api/accounting/banks/**").hasAnyRole("ACCOUNTANT", "ADMIN")
                 .requestMatchers("/api/accounting/coa/**", "/api/accounting/financial-year/**",
                                  "/api/accounting/journal/**", "/api/accounting/fixed-assets/**", "/api/accounting/bank-recon/**")
                     .hasAnyRole("ADMIN", "ACCOUNTANT")

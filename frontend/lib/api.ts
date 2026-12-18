@@ -426,9 +426,22 @@ export interface GatePass {
   dcNo: string; tokenNo: string | null; soNo: string | null; salesperson: string | null; salespersonMobile: string | null;
   challanDate: string; status: string;
   customer: string | null; customerBn: string | null; warehouse: string | null; warehouseBn: string | null;
-  items: { product: string; productBn: string | null; unit: string | null; qty: number }[];
+  items: { productId: string; product: string; productBn: string | null; unit: string | null; qty: number; unitPrice: number; discountAmt: number }[];
   collectedAt: string | null; collectedBy: string | null;
+  dcId: string; warehouseId: string; canChange: boolean;   // canChange: this user made the sale and the goods are not taken
 }
+
+/** A bank account or overdraft with its ledger and current-year balance (on an OD, the amount owed). */
+export type BankAccountRec = {
+  id: string; account_id: string; code: string; ledger_name: string; bank_name: string; branch: string | null;
+  account_name: string | null; account_no: string | null; kind: "CURRENT" | "SAVINGS" | "OD" | "FDR";
+  routing_no: string | null; od_limit: number | null; note: string | null; active: boolean; default_deposit: boolean;
+  opening_balance: number; balance: number;
+};
+export type BankAccountSave = {
+  bankName: string; branch?: string; accountName?: string; accountNo?: string; kind: string; routingNo?: string;
+  odLimit?: number | null; note?: string; active?: boolean; defaultDeposit?: boolean; openingBalance?: number | null;
+};
 
 export type Role = "SALESPERSON" | "MANAGER" | "ACCOUNTANT" | "ADMIN" | "INVENTORY";
 export type Me = { token?: string; username: string; fullName?: string; role: Role; shopIds: string[]; superAdmin?: boolean };
@@ -535,7 +548,12 @@ export const endpoints = {
   supplierBills: (supplierId?: string) =>
     api.get<SupplierBillRow[]>(`/api/accounting/supplier-bills${supplierId ? `?supplierId=${supplierId}` : ""}`),
   findGatePass: (no: string) => api.get<{ token: string }>(`/api/gate/find?no=${encodeURIComponent(no)}`),
+  bankAccountList: (activeOnly = false) => api.get<BankAccountRec[]>(`/api/accounting/banks?activeOnly=${activeOnly}`),
+  createBankAccount: (b: BankAccountSave) => api.post<BankAccountRec>("/api/accounting/banks", b),
+  updateBankAccount: (id: string, b: BankAccountSave) => api.put<BankAccountRec>(`/api/accounting/banks/${id}`, b),
   gatePass:     (token: string) => api.get<GatePass>(`/api/gate/${token}`),
+  changeTokenProducts: (token: string, b: { reason: string; lines: { productId: string; qty: number; unitPrice: number; discountAmt: number }[] }) =>
+    api.post<{ dcId: string; tokenNo: string | null; gateToken: string }>(`/api/gate/${token}/change`, b),
   confirmPickup: (token: string) => api.post<GatePass>(`/api/gate/${token}/collect`, {}),
   unbilledGrns: (supplierId?: string) =>
     api.get<UnbilledGrn[]>(`/api/accounting/supplier-bills/unbilled${supplierId ? `?supplierId=${supplierId}` : ""}`),
