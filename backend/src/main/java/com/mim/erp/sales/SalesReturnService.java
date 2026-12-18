@@ -112,7 +112,7 @@ public class SalesReturnService {
         if ("CASH_REFUND".equals(settlement) && req.refundAccount() != null && !req.refundAccount().isBlank()) {
             List<String> ok = jdbc.queryForList("""
                 select a.code from account a left join account_group g on g.id = a.group_id
-                where a.code = ? and a.active and (a.code = '1000' or g.code = 'A-BK')
+                where a.code = ? and a.active and (a.code = '1000' or g.code = 'A-BK' or exists (select 1 from bank_account ba where ba.account_id = a.id))
             """, String.class, req.refundAccount().trim());
             if (ok.isEmpty()) throw new ApiException("Pick a cash or bank ledger to refund from");
             refundFrom = ok.get(0);

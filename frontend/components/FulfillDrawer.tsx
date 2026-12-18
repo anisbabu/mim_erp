@@ -144,10 +144,10 @@ export default function FulfillDrawer({ open, soId, soNo, customerName, warehous
   }
 
   return (
-    <Drawer open={open} title={`${t("Fulfill order")} — ${soNo}`} subtitle={customerName} onClose={onClose}
+    <Drawer open={open} title={`${t("New pickup")} — ${soNo}`} subtitle={customerName} onClose={onClose}
       footer={<>
         <button className="btn-ghost" onClick={onClose}>{t("Cancel")}</button>
-        <button className="btn" onClick={submit} disabled={busy || !lines}>{busy ? t("Fulfilling…") : t("Confirm fulfillment")}</button>
+        <button className="btn" onClick={submit} disabled={busy || !lines}>{busy ? t("Saving…") : t("Confirm pickup")}</button>
       </>}>
       <div>
         {loadErr && <div className="text-[13px]" style={{ color: "#9a2b22" }}>{loadErr}</div>}

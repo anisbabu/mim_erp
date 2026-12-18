@@ -2,16 +2,17 @@
 import { Fragment, useEffect, useState, useMemo } from "react";
 import { StatusChip } from "@/components/PoProgressChips";
 import { docNoSearch, fmtMoney } from "@/lib/fmt";
-import { endpoints, fmtDate, type SalesOrder, type SoProgress, type Customer, type Warehouse } from "@/lib/api";
+import { endpoints, fmtDate, type SalesOrder, type SoProgress, type Customer, type Warehouse, type PickupView } from "@/lib/api";
 import { beep } from "@/lib/beep";
 import { useI18n } from "@/lib/i18n";
 import PageHeader from "@/components/PageHeader";
-import { Download, Loader2, Printer, Share2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Download, Loader2, Printer, Share2 } from "lucide-react";
 import TopMessage, { type Msg } from "@/components/TopMessage";
 import FulfillDrawer from "@/components/FulfillDrawer";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/auth";
+import { shareOnWhatsApp, type WaResult } from "@/lib/whatsapp";
 
 const PAGE_SIZE = 5;
 
@@ -34,8 +35,11 @@ export default function SalesOrdersPage() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
-  /** soId → challan ids created by the last Fulfill on this order; Token/Challan print just those. */
+  /** soId → challan ids made by the last New pickup on this order: those rows are highlighted. */
   const [lastTake, setLastTake] = useState<Record<string, string[]>>({});
+  /** soId → its pickups (one challan + token each), loaded for the orders on screen. */
+  const [pickups, setPickups] = useState<Record<string, PickupView[]>>({});
+  const [openPk, setOpenPk] = useState<Record<string, boolean>>({});
   const [fulfillSoId, setFulfillSoId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -52,6 +56,13 @@ export default function SalesOrdersPage() {
   /** After the drawer delivers part/all of an order: remember its new challans for Token/Challan print, refresh the list. */
   async function handleDelivered(soId: string, newDcIds: string[]) {
     setLastTake((m) => ({ ...m, [soId]: newDcIds }));
+    setOpenPk((m) => ({ ...m, [soId]: true }));
+    endpoints.orderPickups(soId).then((ps) => {
+      setPickups((m) => ({ ...m, [soId]: ps }));
+      const made = ps.filter((p) => newDcIds.includes(p.dcId))
+        .map((p) => (p.tokenNo ? `${p.dcNo} (${t("Token")} ${p.tokenNo})` : p.dcNo));
+      if (made.length) setTopMsg({ kind: "ok", text: `${t("Pickup saved")}: ${made.join(", ")}. ${t("Print or share it from its row.")}` });
+    }).catch(() => {});
     endpoints.salesOrders().then(setOrders).catch(() => {});
     endpoints.soProgress().then((p) => setProgress(Object.fromEntries(p.map((x) => [x.soId, x])))).catch(() => {});
   }
@@ -74,6 +85,13 @@ export default function SalesOrdersPage() {
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const pageItems = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const pageIds = pageItems.map((o) => o.id).join(",");
+  useEffect(() => {   // each order on screen shows how many pickups it has
+    for (const o of pageItems) {
+      if (pickups[o.id] || o.status === "PENDING") continue;
+      endpoints.orderPickups(o.id).then((ps) => setPickups((m) => ({ ...m, [o.id]: ps }))).catch(() => {});
+    }
+  }, [pageIds]); // eslint-disable-line react-hooks/exhaustive-deps
 
   type BusyKey = string; // soId + "inv" | soId + "dc" | soId + "wt"
   async function fetchBlob(fetcher: () => Promise<File>, key: BusyKey): Promise<{ blob: File; url: string } | null> {
@@ -107,13 +125,13 @@ export default function SalesOrdersPage() {
   }
 
   /** One click: sends the PDF straight to the customer's WhatsApp (Meta Cloud API) — no OS share sheet. */
-  async function shareViaWhatsApp(sender: () => Promise<{ sentTo: string }>, key: BusyKey) {
+  async function shareViaWhatsApp(sender: () => Promise<WaResult>, key: BusyKey) {
     setBusy(key);
     setTopMsg(null);
     try {
-      const r = await sender();
+      const { sentTo, how } = await shareOnWhatsApp(sender);
       beep();
-      setTopMsg({ kind: "ok", text: `${t("Sent to WhatsApp")} ${r.sentTo}` });
+      setTopMsg({ kind: "ok", text: how === "sent" ? `${t("Sent to WhatsApp")} ${sentTo}` : `${t("WhatsApp opened for")} ${sentTo}. ${t("Press Send there.")}` });
     } catch (e: any) {
       setTopMsg({ kind: "err", text: e.message });
     } finally {
@@ -159,11 +177,9 @@ export default function SalesOrdersPage() {
             )}
             {pageItems.map((o) => {
               const cust = customers[o.customerId];
-              const wtKey  = o.id + "wt";
-              const dcKey  = o.id + "dc";
               const invKey = o.id + "inv";
-              const notYetFulfilled = o.status === "PENDING"; // SO_FIRST order with zero challans so far
-              const offTitle = t("Nothing delivered yet — fulfill the order first");
+              const pks = o.status === "PENDING" ? [] : pickups[o.id];   // PENDING = nothing taken yet
+              const isOpen = !!openPk[o.id] && !!pks?.length;
               const canFulfill = o.workflow === "SO_FIRST" && !["DELIVERED", "CLOSED", "CANCELLED"].includes(o.status);
               const pr = progress[o.id];
               return (
@@ -188,16 +204,13 @@ export default function SalesOrdersPage() {
                       </td>
                       <td>
                         <div className="flex flex-col items-start gap-1">
-                          <DocGroup label={t("Token")} busy={busy === wtKey} offTitle={notYetFulfilled ? offTitle : undefined}
-                                    titles={[t("Print dispatch token"), t("Download dispatch token"), t("Share dispatch token")]}
-                                    onOpen={() => openDoc(() => endpoints.warehouseTokenBlob(o.id, lang, lastTake[o.id]), wtKey)}
-                                    onDownload={() => downloadDoc(() => endpoints.warehouseTokenBlob(o.id, lang, lastTake[o.id]), wtKey)}
-                                    onShare={() => shareViaWhatsApp(() => endpoints.shareOrderTokenWhatsApp(o.id, lang, lastTake[o.id]), wtKey)} />
-                          <DocGroup label={t("Challan")} busy={busy === dcKey} offTitle={notYetFulfilled ? offTitle : undefined}
-                                    titles={[t("Print challan"), t("Download challan"), t("Share challan")]}
-                                    onOpen={() => openDoc(() => endpoints.orderChallanBlob(o.id, lang, lastTake[o.id]), dcKey)}
-                                    onDownload={() => downloadDoc(() => endpoints.orderChallanBlob(o.id, lang, lastTake[o.id]), dcKey)}
-                                    onShare={() => shareViaWhatsApp(() => endpoints.shareOrderChallanWhatsApp(o.id, lang, lastTake[o.id]), dcKey)} />
+                          <button type="button" className="inline-flex items-center gap-1 text-xs text-brand hover:underline disabled:no-underline disabled:cursor-default disabled:opacity-60"
+                                  disabled={!pks?.length} aria-expanded={isOpen}
+                                  title={pks?.length ? t("Token and challan for each pickup") : t("Nothing taken yet")}
+                                  onClick={() => setOpenPk((m) => ({ ...m, [o.id]: !m[o.id] }))}>
+                            {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                            {t("Pickups")} ({pks ? pks.length : "…"})
+                          </button>
                           <DocGroup label={t("Invoice")} busy={busy === invKey}
                                     titles={[t("Print invoice"), t("Download invoice"), t("Share invoice")]}
                                     onOpen={() => openDoc(() => endpoints.invoiceBlob(o.id, lang), invKey)}
@@ -206,10 +219,10 @@ export default function SalesOrdersPage() {
                         </div>
                       </td>
                       <td>
-                        <div className="flex items-center gap-2 whitespace-nowrap">
+                        <div className="flex flex-col items-stretch gap-1 whitespace-nowrap">
                           {canFulfill && (
-                            <button className="btn btn-sm" title={t("Deliver the Take now quantities")} onClick={() => setFulfillSoId(o.id)}>
-                              {t("Fulfill")}
+                            <button className="btn btn-sm" title={t("The customer takes some or all of what is left")} onClick={() => setFulfillSoId(o.id)}>
+                              + {t("Pickup")}
                             </button>
                           )}
                           {canEdit && canFulfill && (
@@ -218,6 +231,40 @@ export default function SalesOrdersPage() {
                         </div>
                       </td>
                     </tr>
+                    {isOpen && pks!.map((p, i) => {
+                      const fresh = lastTake[o.id]?.includes(p.dcId);
+                      const tk = p.dcId + "wt", ch = p.dcId + "dc";
+                      return (
+                        <tr key={p.dcId} style={{ background: fresh ? "var(--tbl-tr-hover)" : undefined }}>
+                          <td colSpan={7} style={{ paddingLeft: 32 }}>
+                            <div className="text-sm">
+                              <span className="font-semibold">{t("Pickup")} {i + 1}</span>
+                              <span className="font-mono text-[13px]"> · {p.dcNo}</span>
+                              {p.tokenNo && <span className="font-mono text-[13px]"> · {t("Token")} {p.tokenNo}</span>}
+                              <span className="muted"> · {fmtDate(p.date)} · {p.warehouseName}</span>
+                              {fresh && <span className="chip chip-posted ml-2">{t("New")}</span>}
+                            </div>
+                            <div className="text-[13px] muted">
+                              {p.lines.map((l) => `${Number(l.qty)} × ${l.productName}`).join("  ·  ")}
+                            </div>
+                          </td>
+                          <td colSpan={2}>
+                            <div className="flex flex-col items-start gap-1">
+                              <DocGroup label={t("Token")} busy={busy === tk}
+                                        titles={[t("Print dispatch token"), t("Download dispatch token"), t("Share dispatch token")]}
+                                        onOpen={() => openDoc(() => endpoints.warehouseTokenBlob(o.id, lang, [p.dcId]), tk)}
+                                        onDownload={() => downloadDoc(() => endpoints.warehouseTokenBlob(o.id, lang, [p.dcId]), tk)}
+                                        onShare={() => shareViaWhatsApp(() => endpoints.shareOrderTokenWhatsApp(o.id, lang, [p.dcId]), tk)} />
+                              <DocGroup label={t("Challan")} busy={busy === ch}
+                                        titles={[t("Print challan"), t("Download challan"), t("Share challan")]}
+                                        onOpen={() => openDoc(() => endpoints.orderChallanBlob(o.id, lang, [p.dcId]), ch)}
+                                        onDownload={() => downloadDoc(() => endpoints.orderChallanBlob(o.id, lang, [p.dcId]), ch)}
+                                        onShare={() => shareViaWhatsApp(() => endpoints.shareOrderChallanWhatsApp(o.id, lang, [p.dcId]), ch)} />
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </Fragment>
               );
             })}

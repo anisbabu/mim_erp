@@ -7,7 +7,8 @@ import Link from "next/link";
 import { useI18n } from "@/lib/i18n";
 import PageHeader from "@/components/PageHeader";
 import SearchSelect, { type Option } from "@/components/SearchSelect";
-import { endpoints, fmtDate, type Supplier, type Customer, type PaymentRow, type PartyOpenItems, type Account } from "@/lib/api";
+import BankSelect from "@/components/BankSelect";
+import { endpoints, fmtDate, type Supplier, type Customer, type PaymentRow, type PartyOpenItems } from "@/lib/api";
 import TopMessage from "@/components/TopMessage";
 import { FilePlus2, ListChecks, History, Printer, ScrollText, Hand, ArrowDownNarrowWide, Eraser } from "lucide-react";
 import { useStepCheck, type Problem } from "@/lib/useStepCheck";
@@ -21,7 +22,6 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
   const { t, dn, lang } = useI18n();
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
-  const [banks, setBanks] = useState<Account[]>([]);
   const [rows, setRows] = useState<PaymentRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [q, setQ] = useState("");
@@ -33,8 +33,6 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
   const [bankLedger, setBankLedger] = useState("");
   const [reference, setReference] = useState("");
   const [note, setNote] = useState("");
-  const [bankAcc, setBankAcc] = useState("");
-  const [bankBranch, setBankBranch] = useState("");
   const [items, setItems] = useState<PartyOpenItems | null>(null);
   const [alloc, setAlloc] = useState<Record<string, string>>({});   // billId -> amount; used only when picking by hand
   const [handPick, setHandPick] = useState(false);                   // off = the server settles oldest bill first
@@ -56,7 +54,6 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
   useEffect(() => {
     endpoints.suppliers().then(setSuppliers).catch(() => {});
     endpoints.customers().then(setCustomers).catch(() => {});
-    endpoints.chequeBankAccounts().then((b) => { setBanks(b); if (b[0]) setBankLedger(b[0].code); }).catch(() => {});
   }, []);
 
   function loadList(d: Dir) {
@@ -146,7 +143,7 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
   const problem: Problem =
     !partyId ? { key: "party", text: isPay ? t("Select a supplier.") : t("Select a customer.") }
     : !(Number(amount) > 0) ? { key: "amount", text: t("Enter the amount.") }
-    : method === "BANK" && !bankAcc.trim() ? { key: "bankAcc", text: t("Enter the bank account number.") }
+    : method === "BANK" && !bankLedger ? { key: "bankAcc", text: t("Pick a bank account") }
     : allocErr ? { key: "alloc", text: allocErr }
     : null;
   const check = useStepCheck(problem);
@@ -165,13 +162,11 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
         discount: 0, ait: 0, vds: 0,
         method, note, reference: reference.trim() || undefined,
         cashAccount: method === "BANK" ? bankLedger || undefined : undefined,
-        bankAccountNo: method === "BANK" ? bankAcc.trim() : undefined,
-        bankBranch: method === "BANK" ? bankBranch.trim() : undefined,
         allocations,
       });
       if (p.pending) setMsg({ kind: "ok", text: `${t("Above the approval limit — sent for approval as")} ${p.requestNo}.` });
       else setMsg({ kind: "ok", text: `${isPay ? t("Payment") : t("Receipt")} ${p.voucherNo ?? p.paymentNo} ${t("recorded.")}${done ? ` ${done}.` : ""}`, id: p.id });
-      setAmount(""); setNote(""); setReference(""); setBankAcc(""); setBankBranch("");
+      setAmount(""); setNote(""); setReference("");
       loadItems(partyId);
       loadList(dir);
     } catch (e: any) { setMsg({ kind: "err", text: e.message }); } finally { setBusy(false); }
@@ -210,14 +205,9 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
             <input className="inp" placeholder={isPay ? t("Supplier bill / money receipt no.") : t("Money receipt no.")}
               value={reference} onChange={(e) => setReference(e.target.value)} /></div>
           {method === "BANK" && (<>
-            <div className="field"><label>{t("Bank ledger")}</label>
-              <Select className="inp" value={bankLedger} onChange={(e) => setBankLedger(e.target.value)}>
-                {banks.map((b) => <option key={b.id} value={b.code}>{dn(b as any)} ({b.code})</option>)}
-              </Select></div>
-            <div className="field"><label>{t("Bank account number")} <span className="req">*</span></label>
-              <input className={`inp ${check.bad("bankAcc")}`} value={bankAcc} onChange={(e) => setBankAcc(e.target.value)} /></div>
-            <div className="field" style={{ gridColumn: "span 2" }}><label>{t("Bank branch")}</label>
-              <input className="inp" value={bankBranch} onChange={(e) => setBankBranch(e.target.value)} /></div>
+            <div className="field" style={{ gridColumn: "span 2" }}><label>{t("Bank account")} <span className="req">*</span></label>
+              <div className={check.bad("bankAcc")}><BankSelect value={bankLedger} onChange={(code) => setBankLedger(code)} /></div>
+              <div className="h-4 leading-4" /></div>
           </>)}
         </div>
 

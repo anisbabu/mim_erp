@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import { useAuth } from "@/lib/auth";
 import { appsFor } from "@/components/Shell";
+import RoleDashboard from "@/components/RoleDashboard";
 import { endpoints, fmtDate, type Cheque, type Customer } from "@/lib/api";
 import ChequeMaturityBoard, {
   type MaturityPick, isOpenCheque, isoDay, daysUntil, urgency, STATUS_CHIP, STATUS_LABEL,
@@ -17,6 +18,7 @@ export default function Dashboard() {
   const apps = user ? appsFor(user.role, !!user.superAdmin).filter((a) => a.href !== "/") : [];
   return (
     <div>
+      <div className="mt-4"><RoleDashboard /></div>
       <div className="o-home mt-4 mb-8">
         {apps.map((a) => (
           <Link key={a.label} href={a.href} className="o-app">

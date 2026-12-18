@@ -154,32 +154,38 @@ public class SalesController {
             .body(pdf);
     }
 
-    public record WhatsAppSendResult(String sentTo) {}
+    public record WhatsAppSendResult(String sentTo, String waUrl) {
+        static WhatsAppSendResult of(WhatsAppShareService.ShareResult r) { return new WhatsAppSendResult(r.sentTo(), r.waUrl()); }
+    }
+
+    /** auto = the Meta Cloud API is set up and sends by itself; otherwise Share opens WhatsApp with the message typed in. */
+    @GetMapping("/whatsapp/status")
+    public java.util.Map<String, Object> whatsappStatus() { return java.util.Map.of("auto", whatsappShare.auto()); }
 
     /** Share button — sends the dispatch token straight to the customer's WhatsApp (no OS share sheet). */
     @PostMapping("/orders/{soId}/whatsapp/token")
     public WhatsAppSendResult shareToken(@PathVariable UUID soId, @RequestParam(defaultValue = "en") String lang,
                                          @RequestParam(required = false) java.util.List<UUID> dc,
                                          @RequestParam(required = false) String to) {
-        return new WhatsAppSendResult(whatsappShare.shareOrderDoc(soId, WhatsAppShareService.DocKind.TOKEN, dc, lang, to));
+        return WhatsAppSendResult.of(whatsappShare.shareOrderDoc(soId, WhatsAppShareService.DocKind.TOKEN, dc, lang, to));
     }
 
     @PostMapping("/orders/{soId}/whatsapp/challan")
     public WhatsAppSendResult shareOrderChallanWhatsApp(@PathVariable UUID soId, @RequestParam(defaultValue = "en") String lang,
                                                         @RequestParam(required = false) java.util.List<UUID> dc,
                                                         @RequestParam(required = false) String to) {
-        return new WhatsAppSendResult(whatsappShare.shareOrderDoc(soId, WhatsAppShareService.DocKind.CHALLAN, dc, lang, to));
+        return WhatsAppSendResult.of(whatsappShare.shareOrderDoc(soId, WhatsAppShareService.DocKind.CHALLAN, dc, lang, to));
     }
 
     @PostMapping("/orders/{soId}/whatsapp/invoice")
     public WhatsAppSendResult shareInvoiceWhatsApp(@PathVariable UUID soId, @RequestParam(defaultValue = "en") String lang,
                                                    @RequestParam(required = false) String to) {
-        return new WhatsAppSendResult(whatsappShare.shareOrderDoc(soId, WhatsAppShareService.DocKind.INVOICE, null, lang, to));
+        return WhatsAppSendResult.of(whatsappShare.shareOrderDoc(soId, WhatsAppShareService.DocKind.INVOICE, null, lang, to));
     }
 
     @PostMapping("/challans/{dcId}/whatsapp")
     public WhatsAppSendResult shareChallanWhatsApp(@PathVariable UUID dcId, @RequestParam(defaultValue = "en") String lang,
                                                    @RequestParam(required = false) String to) {
-        return new WhatsAppSendResult(whatsappShare.shareChallanDoc(dcId, lang, to));
+        return WhatsAppSendResult.of(whatsappShare.shareChallanDoc(dcId, lang, to));
     }
 }

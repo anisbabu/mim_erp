@@ -1,4 +1,5 @@
 "use client";
+import { useBanks, bankLabel } from "@/components/BankSelect";
 import DateInput from "@/components/DateInput";
 import Select from "@/components/Select";
 import { useEffect, useMemo, useState } from "react";
@@ -8,7 +9,7 @@ import SearchSelect, { type Option } from "@/components/SearchSelect";
 import { savePdf } from "@/components/reports/ReportKit";
 import { today } from "@/lib/fmt";
 import {
-  endpoints, fmtDate, type Account, type Customer, type Returnable, type SalesOrder, type SalesReturnRow,
+  endpoints, fmtDate, type Customer, type Returnable, type SalesOrder, type SalesReturnRow,
 } from "@/lib/api";
 import TopMessage from "@/components/TopMessage";
 import { nextField } from "@/lib/enterNav";
@@ -33,7 +34,7 @@ export default function SalesReturnsPage() {
   const [settlement, setSettlement] = useState<"CREDIT_NOTE" | "CASH_REFUND">("CREDIT_NOTE");
   const [returnDate, setReturnDate] = useState(today());
   const [refundFrom, setRefundFrom] = useState("1000");
-  const [banks, setBanks] = useState<Account[]>([]);
+  const bankList = useBanks();
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string; id?: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -42,7 +43,6 @@ export default function SalesReturnsPage() {
     loadList();
     endpoints.salesOrders().then(setOrders).catch(() => {});
     endpoints.customers().then((c) => setCustomers(Object.fromEntries(c.map((x) => [x.id, x])))).catch(() => {});
-    endpoints.chequeBankAccounts().then(setBanks).catch(() => {});
   }, []);
 
   const orderOpts: Option[] = useMemo(
@@ -202,7 +202,7 @@ export default function SalesReturnsPage() {
                     <label>{t("Refund from")}</label>
                     <Select className="inp" value={refundFrom} onChange={(e) => setRefundFrom(e.target.value)}>
                       <option value="1000">{t("Cash")} (1000)</option>
-                      {banks.map((b) => <option key={b.code} value={b.code}>{(lang === "bn" && b.nameBn) || b.name} ({b.code})</option>)}
+                      {(bankList ?? []).map((b) => <option key={b.code} value={b.code}>{bankLabel(b)}</option>)}
                     </Select>
                   </div>
                 )}

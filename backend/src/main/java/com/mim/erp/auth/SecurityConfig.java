@@ -38,11 +38,15 @@ public class SecurityConfig {
                 .requestMatchers("/error").permitAll()
                 // fetched by Meta's WhatsApp servers (no login session); the signed token is the access control
                 .requestMatchers("/public/wa/**").permitAll()
+                // the customer's own page, from the 30-day link sent on WhatsApp
+                .requestMatchers(HttpMethod.GET, "/public/c/*").permitAll()
                 // warehouse gate-pass QR: the public address only redirects to the logged-in /gate page
                 .requestMatchers(HttpMethod.GET, "/public/dc/*").permitAll()
                 // confirming a pickup at the gate is for warehouse staff only; seeing the token needs any login
                 .requestMatchers(HttpMethod.POST, "/api/gate/*/collect").hasRole("INVENTORY")
                 .requestMatchers(HttpMethod.GET, "/api/gate/*").authenticated()
+                // change product before pickup: checked in the service — only the salesperson who made the sale
+                .requestMatchers(HttpMethod.POST, "/api/gate/*/change").authenticated()
                 // activity log — admin only, and read only (the controller has no write endpoint)
                 .requestMatchers("/api/audit-log/**").hasRole("ADMIN")
                 // user administration — reads open to any authenticated role (e.g. authoriser
@@ -58,6 +62,9 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/accounting/financial-year", "/api/accounting/financial-year/current")
                     .hasAnyRole("MANAGER", "ACCOUNTANT", "ADMIN")
                 .requestMatchers("/api/accounting/financial-year/*/reopen").hasRole("ADMIN")
+                // bank accounts: every module picks from the list; only Accountant / Admin add or change them
+                .requestMatchers(HttpMethod.GET, "/api/accounting/banks").authenticated()
+                .requestMatchers("/api/accounting/banks", "/api/accounting/banks/**").hasAnyRole("ACCOUNTANT", "ADMIN")
                 .requestMatchers("/api/accounting/coa/**", "/api/accounting/financial-year/**",
                                  "/api/accounting/journal/**", "/api/accounting/fixed-assets/**", "/api/accounting/bank-recon/**")
                     .hasAnyRole("ADMIN", "ACCOUNTANT")
@@ -87,6 +94,8 @@ public class SecurityConfig {
                 // editing, cancelling or closing a sale
                 .requestMatchers(HttpMethod.PUT, "/api/sales/orders/*").hasAnyRole("MANAGER", "ADMIN")
                 .requestMatchers(HttpMethod.POST, "/api/sales/orders/*/cancel", "/api/sales/orders/*/close").hasAnyRole("MANAGER", "ADMIN")
+                // customer page and top / quiet customers: accounts follow dues too
+                .requestMatchers("/api/sales/customers/**").hasAnyRole("SALESPERSON", "MANAGER", "ACCOUNTANT", "ADMIN")
                 .requestMatchers("/api/sales/**").hasAnyRole("SALESPERSON", "MANAGER", "ADMIN")
                 .requestMatchers(HttpMethod.PUT, "/api/accounting/tax-settings").hasAnyRole("ACCOUNTANT", "ADMIN")
                 .requestMatchers("/api/accounting/bills/rebuild").hasRole("ADMIN")

@@ -274,7 +274,8 @@ public class SalesService {
     /** Every pickup (delivery challan) issued under an order, chronologically — for the pickup-history view. */
     @Transactional(readOnly = true)
     public List<SalesDtos.PickupView> orderPickups(UUID soId) {
-        List<DeliveryChallan> dcs = challans.findBySoIdWithLines(soId);
+        List<DeliveryChallan> dcs = challans.findBySoIdWithLines(soId).stream()
+            .filter(dc -> !"CANCELLED".equals(dc.getStatus())).toList();
 
         Set<UUID> pids = dcs.stream().flatMap(dc -> dc.getLines().stream().map(DcLine::getProductId))
             .collect(Collectors.toSet());
@@ -287,7 +288,8 @@ public class SalesService {
         warehouses.findAllById(wids).forEach(w -> warehouseNames.put(w.getId(), w.getName()));
 
         return dcs.stream()
-            .sorted(Comparator.comparing(DeliveryChallan::getChallanDate).thenComparing(DeliveryChallan::getTokenNo))
+            .sorted(Comparator.comparing(DeliveryChallan::getChallanDate)
+                .thenComparing(DeliveryChallan::getDcNo, Comparator.nullsLast(Comparator.naturalOrder())))
             .map(dc -> {
                 Map<UUID, BigDecimal> qtyByProduct = new LinkedHashMap<>();
                 for (DcLine l : dc.getLines())
@@ -296,7 +298,7 @@ public class SalesService {
                     .map(e -> new SalesDtos.PickupLine(e.getKey(), productNames.getOrDefault(e.getKey(), "—"), e.getValue()))
                     .toList();
                 String whName = dc.getWarehouseId() != null ? warehouseNames.getOrDefault(dc.getWarehouseId(), "—") : "—";
-                return new SalesDtos.PickupView(dc.getId(), dc.getDcNo(), dc.getChallanDate(), whName, lines);
+                return new SalesDtos.PickupView(dc.getId(), dc.getDcNo(), dc.getChallanDate(), whName, lines, dc.getTokenNo());
             })
             .toList();
     }
@@ -1022,8 +1024,8 @@ public class SalesService {
 
     /** dcIds = only these challans of the order (the pickup just made from "Take Now"); null/empty = all. */
     private static List<DeliveryChallan> onlyChallans(List<DeliveryChallan> all, List<UUID> dcIds) {
-        if (dcIds == null || dcIds.isEmpty()) return all;
-        return all.stream().filter(dc -> dcIds.contains(dc.getId())).toList();
+        if (dcIds != null && !dcIds.isEmpty()) return all.stream().filter(dc -> dcIds.contains(dc.getId())).toList();
+        return all.stream().filter(dc -> !"CANCELLED".equals(dc.getStatus())).toList();   // a changed token is not printed again
     }
 
     /** Dispatch token for one pickup only — a customer who collects an order in parts gets a token per pickup. */
@@ -1043,8 +1045,12 @@ public class SalesService {
     public Map<String, Object> gateView(UUID dcId) {
         DeliveryChallan dc = challans.findById(dcId).orElseThrow(() -> new ApiException("Challan not found"));
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("dcNo", dc.getDcNo());
-        m.put("tokenNo", dc.getTokenNo());
+        m.put("dcNo", PdfKit.docNo(dc.getDcNo()));
+        m.put("tokenNo", dc.getTokenNo() == null ? null : PdfKit.docNo(dc.getTokenNo()));
+        m.put("soNo", dc.getSoId() == null ? null : orders.findById(dc.getSoId()).map(so -> PdfKit.docNo(so.getSoNo())).orElse(null));
+        var sp = dc.getSalespersonId() == null ? null : users.findById(dc.getSalespersonId()).orElse(null);
+        m.put("salesperson", sp == null ? null : (sp.getFullName() != null && !sp.getFullName().isBlank() ? sp.getFullName() : sp.getUsername()));
+        m.put("salespersonMobile", sp == null || sp.getMobile() == null || sp.getMobile().isBlank() ? null : sp.getMobile().trim());
         m.put("challanDate", dc.getChallanDate());
         m.put("status", dc.getStatus());
         var c = dc.getCustomerId() == null ? null : customers.findById(dc.getCustomerId()).orElse(null);
@@ -1053,14 +1059,21 @@ public class SalesService {
         var w = dc.getWarehouseId() == null ? null : warehouses.findById(dc.getWarehouseId()).orElse(null);
         m.put("warehouse", w == null ? null : w.getName());
         m.put("warehouseBn", w == null ? null : w.getNameBn());
-        Map<UUID, BigDecimal> qty = new LinkedHashMap<>();
-        for (DcLine l : dc.getLines()) qty.merge(l.getProductId(), l.getQty(), BigDecimal::add);
+        Map<UUID, BigDecimal> qty = new LinkedHashMap<>(), disc = new HashMap<>(), price = new HashMap<>();
+        for (DcLine l : dc.getLines()) {
+            qty.merge(l.getProductId(), l.getQty(), BigDecimal::add);
+            disc.merge(l.getProductId(), l.getDiscountAmt() == null ? BigDecimal.ZERO : l.getDiscountAmt(), BigDecimal::add);
+            price.putIfAbsent(l.getProductId(), l.getUnitPrice());
+        }
         Map<UUID, Product> prods = new HashMap<>();
         products.findAllById(qty.keySet()).forEach(p -> prods.put(p.getId(), p));
         List<Map<String, Object>> items = new ArrayList<>();
         qty.forEach((pid, q) -> {
             Product p = prods.get(pid);
             Map<String, Object> it = new LinkedHashMap<>();
+            it.put("productId", pid);
+            it.put("unitPrice", price.get(pid));
+            it.put("discountAmt", disc.get(pid));
             it.put("product", p == null ? "?" : p.getName());
             it.put("productBn", p == null ? null : p.getNameBn());
             it.put("unit", p == null ? null : p.getUnit());
@@ -1069,6 +1082,12 @@ public class SalesService {
         });
         m.put("items", items);
         m.put("collectedAt", dc.getCollectedAt());
+        m.put("dcId", dc.getId());
+        UUID me = null;
+        try { me = currentUser.principal().userId(); } catch (ApiException ignored) { }
+        m.put("canChange", me != null && me.equals(dc.getSalespersonId()) && dc.getCollectedAt() == null
+            && !"CANCELLED".equals(dc.getStatus()) && dc.getSoId() != null);
+        m.put("warehouseId", dc.getWarehouseId());
         var by = dc.getCollectedBy() == null ? null : users.findById(dc.getCollectedBy()).orElse(null);
         m.put("collectedBy", by == null ? null : (by.getFullName() != null ? by.getFullName() : by.getUsername()));
         return m;
@@ -1088,6 +1107,94 @@ public class SalesService {
             challans.save(dc);
         }
         return gateView(dcId);
+    }
+
+    /**
+     * The customer at the warehouse wants different goods before picking up. Only the salesperson who made the
+     * sale may do it, and only while the token is not picked up. In one go: the old token is cancelled (its goods
+     * go back into the stock layers they came from and what it booked is taken back), its products come off the
+     * sale, the new products go on (same price and credit checks as Edit sale), and a new token is issued from
+     * the same warehouse. Money already taken is not changed, as in Edit sale.
+     */
+    @Transactional
+    public Map<String, Object> changeTokenProducts(UUID dcId, SalesDtos.ChangeTokenRequest req) {
+        DeliveryChallan dc = challans.findByIdForUpdate(dcId).orElseThrow(() -> new ApiException("Token not found"));
+        UUID me = currentUser.principal().userId();
+        if (dc.getSalespersonId() == null || !dc.getSalespersonId().equals(me))
+            throw new ApiException("Only the salesperson who made this sale can change its products");
+        if ("CANCELLED".equals(dc.getStatus())) throw new ApiException("This token is already cancelled");
+        if (dc.getCollectedAt() != null) throw new ApiException("The goods on this token have been taken - use a sales return instead");
+        if (dc.getSoId() == null) throw new ApiException("This is a day-end challan - change it with a sales return");
+        SalesOrder so = orders.findById(dc.getSoId()).orElseThrow(() -> new ApiException("Sales order not found"));
+        if (!"SO_FIRST".equals(so.getWorkflow()))
+            throw new ApiException(so.getSoNo() + " is a day-end sale - use a sales return instead");
+        if ("CANCELLED".equals(so.getStatus())) throw new ApiException(so.getSoNo() + " is cancelled");
+        String why = reason(req.reason());
+        if (req.lines() == null || req.lines().isEmpty()) throw new ApiException("Add at least one product for the new token");
+        String tokenNo = dc.getTokenNo() == null ? dc.getDcNo() : PdfKit.docNo(dc.getTokenNo());
+        LocalDate today = LocalDate.now();
+
+        // 1. undo the token: stock back to its layers, and take back what it booked (sale and cost)
+        for (DcLine l : dc.getLines())
+            if (l.getStockLayerId() != null) inventory.returnToLayer(l.getStockLayerId(), l.getQty(), dc.getId());
+        BigDecimal value = challanValue(dc);
+        List<Leg> booked = new ArrayList<>();
+        if (value.signum() > 0) {
+            booked.add(Leg.debit(ledgers.customerLedger(so.getCustomerId()).getCode(), value));
+            addSale(booked, value, challanVat(dc), challanDiscount(dc), BigDecimal.ZERO);
+        }
+        booked.addAll(costLegs(dc.getLines()));
+        if (!booked.isEmpty())
+            accounting.post(today, "Token " + tokenNo + " cancelled on " + PdfKit.docNo(so.getSoNo()) + " (product changed) - " + why,
+                "SALES_DELIVERY", so.getId(), booked.stream().map(x -> new Leg(x.accountCode(), x.credit(), x.debit())).toList());
+        dc.setStatus("CANCELLED");
+        challans.save(dc);
+
+        // the token's quantities go back to "to deliver" on the sale lines they came from
+        Map<UUID, BigDecimal> back = new LinkedHashMap<>();
+        for (DcLine l : dc.getLines()) back.merge(l.getProductId(), l.getQty(), BigDecimal::add);
+        Map<UUID, BigDecimal> remove = new HashMap<>(back);   // per sale line: how much comes off it
+        Map<UUID, BigDecimal> offLine = new HashMap<>();
+        for (SoLine sl : so.getLines()) {
+            BigDecimal want = remove.getOrDefault(sl.getProductId(), BigDecimal.ZERO);
+            BigDecimal take = want.min(delivered(sl));
+            if (take.signum() <= 0) continue;
+            sl.setQtyPending(sl.getQtyPending().add(take));
+            offLine.put(sl.getId(), take);
+            remove.put(sl.getProductId(), want.subtract(take));
+        }
+        if (remove.values().stream().anyMatch(v -> v.signum() > 0))
+            throw new ApiException("This token does not match its sale - ask the manager");
+        orders.saveAndFlush(so);
+
+        // 2. the sale: the old token's products come off, the new ones go on (Edit sale rules and checks)
+        List<SalesDtos.EditLine> lines = new ArrayList<>();
+        for (SoLine sl : so.getLines()) {
+            BigDecimal qty = sl.getQty().subtract(offLine.getOrDefault(sl.getId(), BigDecimal.ZERO));
+            if (qty.signum() <= 0) continue;
+            BigDecimal disc = sl.getQty().signum() == 0 ? BigDecimal.ZERO
+                : sl.getDiscountAmt().multiply(qty).divide(sl.getQty(), 2, RoundingMode.HALF_UP);
+            lines.add(new SalesDtos.EditLine(sl.getId(), sl.getProductId(), qty, sl.getUnitPrice(), disc));
+        }
+        Set<UUID> before = so.getLines().stream().map(SoLine::getId).collect(Collectors.toSet());
+        for (var n : req.lines()) lines.add(new SalesDtos.EditLine(null, n.productId(), n.qty(), n.unitPrice(), n.discountAmt()));
+        editOrder(so.getId(), new SalesDtos.EditOrderRequest(null, lines, null, null,
+            "Token " + tokenNo + " changed - " + why, null, null));
+
+        // 3. a new token for the new products, from the same warehouse
+        SalesOrder edited = orders.findById(so.getId()).orElseThrow();
+        List<SalesDtos.FulfillLine> take = edited.getLines().stream().filter(sl -> !before.contains(sl.getId()))
+            .map(sl -> new SalesDtos.FulfillLine(sl.getId(), dc.getWarehouseId(), sl.getQty())).toList();
+        fulfillOrder(so.getId(), new SalesDtos.FulfillRequest(take));
+        DeliveryChallan fresh = challans.findBySoIdWithLines(so.getId()).stream()
+            .filter(x -> !"CANCELLED".equals(x.getStatus()) && !x.getId().equals(dc.getId()))
+            .max(Comparator.comparing(x -> x.getTokenNo() == null ? "" : x.getTokenNo()))
+            .orElseThrow(() -> new ApiException("The new token was not made"));
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("dcId", fresh.getId());
+        m.put("tokenNo", fresh.getTokenNo() == null ? null : PdfKit.docNo(fresh.getTokenNo()));
+        m.put("gateToken", linkSigner.sign("DC_VERIFY", fresh.getId(), List.of(), "en", Duration.ofDays(3650)));
+        return m;
     }
 
     private byte[] tokenPdf(SalesOrder so, List<DeliveryChallan> dcList, boolean bn, boolean withVerifyQr) {

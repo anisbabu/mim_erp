@@ -10,9 +10,11 @@ import { TrashIcon } from "@/components/Icons";
 import { Store } from "lucide-react";
 import QuickCustomer from "@/components/QuickCustomer";
 import SearchSelect, { type Option } from "@/components/SearchSelect";
+import BankSelect from "@/components/BankSelect";
 import { productKeywords } from "@/lib/productSearch";
 import { useI18n } from "@/lib/i18n";
 import TransportRows, { transportSum } from "@/components/TransportRows";
+import { shareOnWhatsApp, whatsappAuto } from "@/lib/whatsapp";
 import { enterField } from "@/lib/enterNav";
 import { salesCustomers } from "@/lib/salesCustomers";
 import TopMessage from "@/components/TopMessage";
@@ -95,13 +97,13 @@ export default function NewSalePage() {
   const [localShopId, setLocalShopId]   = useState("");
   const [mode, setMode] = useState<"normal" | "discount">("normal");
   const [paymentMode, setPaymentMode]   = useState<"CASH" | "BANK" | "CREDIT">("CASH");
-  const [banks, setBanks]               = useState<Account[]>([]);
   const [bankLedger, setBankLedger]     = useState("");
   const [masters, setMasters] = useState<MasterLine[]>([blankMaster()]);
   const [focusTarget, setFocusTarget] = useState<{ mi: number; di: number } | null>(null);
   const [billDiscount, setBillDiscount] = useState("");   // Taka off the whole bill, on top of any line discount
   const [transport, setTransport]   = useState<string[]>([""]);   // one row by default
   const [lifting, setLifting]       = useState("");
+  const [waSo, setWaSo] = useState<{ id: string; no: string } | null>(null);   // sale whose invoice waits for a WhatsApp click
   const [msg, setMsg]   = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [demo, setDemo] = useState<{ id: string; code: string; skipped: string[] } | null>(null);
@@ -132,7 +134,6 @@ export default function NewSalePage() {
     endpoints.customers().then(setCustomers).catch(() => {});
     endpoints.cashCustomerIds().then((ids) => setCashIds(new Set(ids))).catch(() => {});
     endpoints.suppliers().then(setSuppliers).catch(() => {});
-    endpoints.chequeBankAccounts().then((b) => { setBanks(b); if (b[0]) setBankLedger(b[0].code); }).catch(() => {});
     endpoints.users()
       .then((u) => {
         // admins and managers sell too; only accountants are left out
@@ -431,14 +432,19 @@ export default function NewSalePage() {
         cashAccount:         paymentMode === "BANK" ? (bankLedger || null) : null,
       });
       if (demo) { endpoints.linkDemoInvoice(demo.id, res.soId).catch(() => {}); setDemo(null); }
-      const saved = { kind: "ok" as const, text: `${t("Sale")} ${res.soNo} ${t("created")} — ${t("fulfill it from Sales orders to deliver")}` };
+      const saved = { kind: "ok" as const, text: `${t("Sale")} ${res.soNo} ${t("created")} — ${t("use + New pickup on Sales orders when the customer takes goods")}` };
       setMsg(saved);
       // the invoice PDF goes to the customer's WhatsApp by itself. Not awaited: the order is already saved, so a
       // failed send never blocks the next one. The result is added to the message only while it is still this order's.
       const addToMsg = (note: string) => setMsg((m) => (m === saved ? { ...saved, text: `${saved.text} · ${note}` } : m));
-      endpoints.shareOrderInvoiceWhatsApp(res.soId, lang)
-        .then((r) => addToMsg(`${t("Sent to WhatsApp")} ${r.sentTo}`))
-        .catch((e: any) => addToMsg(`${t("Invoice not sent to WhatsApp")}: ${e.message}`));
+      // Without the Meta Cloud API the invoice cannot leave by itself: a button in the message opens WhatsApp instead.
+      setWaSo(null);
+      whatsappAuto().then((auto) => {
+        if (!auto) { setWaSo({ id: res.soId, no: res.soNo }); return; }
+        endpoints.shareOrderInvoiceWhatsApp(res.soId, lang)
+          .then((r) => addToMsg(`${t("Sent to WhatsApp")} ${r.sentTo}`))
+          .catch((e: any) => addToMsg(`${t("Invoice not sent to WhatsApp")}: ${e.message}`));
+      });
       setMasters([blankMaster()]);
       setBillDiscount(""); setTransport([""]); setLifting(""); setDeliveryAddress(""); setDeliveryMobile("");
       setPanelProductId(""); setStockPanel([]);
@@ -532,10 +538,9 @@ export default function NewSalePage() {
         </div>
         {paymentMode === "BANK" && (
           <div className="field">
-            <label>{t("Bank ledger")}</label>
-            <Select className="inp" value={bankLedger} onChange={(e) => setBankLedger(e.target.value)}>
-              {banks.map((b) => <option key={b.id} value={b.code}>{dn(b as any)} ({b.code})</option>)}
-            </Select>
+            <label>{t("Bank account")}</label>
+            <BankSelect value={bankLedger} onChange={(code) => setBankLedger(code)} />
+            <div className="h-4 leading-4" />
           </div>
         )}
         {needsSalesperson && (
@@ -854,7 +859,17 @@ export default function NewSalePage() {
         <button ref={saveRef} className="btn w-full sm:w-auto shrink-0" onClick={submit} disabled={busy}>
           {busy ? t("Creating…") : t("Save order")}
         </button>
-        <TopMessage msg={check.msg ?? msg} />
+        <TopMessage msg={check.msg ?? msg}>
+          {waSo && !check.msg && msg?.kind === "ok" && (
+            <button type="button" className="btn btn-share btn-sm" onClick={() => {
+              const so = waSo;
+              shareOnWhatsApp(() => endpoints.shareOrderInvoiceWhatsApp(so.id, lang))
+                .then(({ sentTo, how }) => { setWaSo(null); setMsg({ kind: "ok", text: how === "sent"
+                  ? `${t("Sent to WhatsApp")} ${sentTo}` : `${so.no}: ${t("WhatsApp opened for")} ${sentTo}. ${t("Press Send there.")}` }); })
+                .catch((e: any) => setMsg({ kind: "err", text: `${t("Invoice not sent to WhatsApp")}: ${e.message}` }));
+            }}>{t("Send invoice on WhatsApp")}</button>
+          )}
+        </TopMessage>
       </div>
     </div>
   );

@@ -154,7 +154,7 @@ public class PurchaseReturnService {
             String code = req.refundAccount() == null || req.refundAccount().isBlank() ? "1000" : req.refundAccount().trim();
             List<String> ok = jdbc.queryForList("""
                 select a.code from account a left join account_group g on g.id = a.group_id
-                where a.code = ? and a.active and (a.code = '1000' or g.code = 'A-BK')
+                where a.code = ? and a.active and (a.code = '1000' or g.code = 'A-BK' or exists (select 1 from bank_account ba where ba.account_id = a.id))
             """, String.class, code);
             if (ok.isEmpty()) throw new ApiException("Pick a cash or bank ledger the refund is received into");
             refundTo = ok.get(0);

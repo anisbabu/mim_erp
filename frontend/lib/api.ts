@@ -287,7 +287,7 @@ export type PurchaseReturnable = {
            qty_returned: number; qty_in_stock: number; qty_available: number; unit_price: number; unit_cost: number }[];
 };
 export type PickupLine = { productId: string; productName: string; qty: number };
-export type PickupView = { dcId: string; dcNo: string; date: string; warehouseName: string; lines: PickupLine[] };
+export type PickupView = { dcId: string; dcNo: string; date: string; warehouseName: string; lines: PickupLine[]; tokenNo: string | null };
 
 export type WarehouseStock = { warehouseId: string; qty: number; unitCost?: number | null };
 export type StockRow = { productId: string; warehouseId: string; qty: number; value: number };
@@ -423,11 +423,25 @@ export type ChequeEvent = {
 
 /** A delivery token as the warehouse gate phone sees it after scanning its QR. */
 export interface GatePass {
-  dcNo: string; tokenNo: string | null; challanDate: string; status: string;
+  dcNo: string; tokenNo: string | null; soNo: string | null; salesperson: string | null; salespersonMobile: string | null;
+  challanDate: string; status: string;
   customer: string | null; customerBn: string | null; warehouse: string | null; warehouseBn: string | null;
-  items: { product: string; productBn: string | null; unit: string | null; qty: number }[];
+  items: { productId: string; product: string; productBn: string | null; unit: string | null; qty: number; unitPrice: number; discountAmt: number }[];
   collectedAt: string | null; collectedBy: string | null;
+  dcId: string; warehouseId: string; canChange: boolean;   // canChange: this user made the sale and the goods are not taken
 }
+
+/** A bank account or overdraft with its ledger and current-year balance (on an OD, the amount owed). */
+export type BankAccountRec = {
+  id: string; account_id: string; code: string; ledger_name: string; bank_name: string; branch: string | null;
+  account_name: string | null; account_no: string | null; kind: "CURRENT" | "SAVINGS" | "OD" | "FDR";
+  routing_no: string | null; od_limit: number | null; note: string | null; active: boolean; default_deposit: boolean;
+  opening_balance: number; balance: number;
+};
+export type BankAccountSave = {
+  bankName: string; branch?: string; accountName?: string; accountNo?: string; kind: string; routingNo?: string;
+  odLimit?: number | null; note?: string; active?: boolean; defaultDeposit?: boolean; openingBalance?: number | null;
+};
 
 export type Role = "SALESPERSON" | "MANAGER" | "ACCOUNTANT" | "ADMIN" | "INVENTORY";
 export type Me = { token?: string; username: string; fullName?: string; role: Role; shopIds: string[]; superAdmin?: boolean };
@@ -493,6 +507,9 @@ export const endpoints = {
   supplierGroups: () => api.get<SupplierGroup[]>("/api/master/supplier-groups"),
   shops:      () => api.get<Shop[]>("/api/master/shops"),
   customers:  () => api.get<Customer[]>("/api/master/customers"),
+  customerOverview: (id: string) => api.get<CustomerOverview>(`/api/sales/customers/${id}/overview`),
+  customerRanking:  (quietDays = 30) => api.get<CustomerRanking>(`/api/sales/customers/ranking?quietDays=${quietDays}`),
+  customerLink:     (id: string, lang: "en" | "bn") => api.post<{ url: string; sentTo: string | null; waUrl: string | null }>(`/api/sales/customers/${id}/link?lang=${lang}`, {}),
   saveProduct:   (b: Partial<Product>)   => dropProducts(api.post<Product>("/api/master/products", b)),
   saveSupplier:  (b: Partial<Supplier>)  => api.post<Supplier>("/api/master/suppliers", b),
   createSupplierGroup: (b: Partial<SupplierGroup>) => api.post<SupplierGroup>("/api/master/supplier-groups", b),
@@ -533,7 +550,13 @@ export const endpoints = {
     api.put(`/api/purchase/receipts/${grnId}/bill`, b),
   supplierBills: (supplierId?: string) =>
     api.get<SupplierBillRow[]>(`/api/accounting/supplier-bills${supplierId ? `?supplierId=${supplierId}` : ""}`),
+  findGatePass: (no: string) => api.get<{ token: string }>(`/api/gate/find?no=${encodeURIComponent(no)}`),
+  bankAccountList: (activeOnly = false) => api.get<BankAccountRec[]>(`/api/accounting/banks?activeOnly=${activeOnly}`),
+  createBankAccount: (b: BankAccountSave) => api.post<BankAccountRec>("/api/accounting/banks", b),
+  updateBankAccount: (id: string, b: BankAccountSave) => api.put<BankAccountRec>(`/api/accounting/banks/${id}`, b),
   gatePass:     (token: string) => api.get<GatePass>(`/api/gate/${token}`),
+  changeTokenProducts: (token: string, b: { reason: string; lines: { productId: string; qty: number; unitPrice: number; discountAmt: number }[] }) =>
+    api.post<{ dcId: string; tokenNo: string | null; gateToken: string }>(`/api/gate/${token}/change`, b),
   confirmPickup: (token: string) => api.post<GatePass>(`/api/gate/${token}/collect`, {}),
   unbilledGrns: (supplierId?: string) =>
     api.get<UnbilledGrn[]>(`/api/accounting/supplier-bills/unbilled${supplierId ? `?supplierId=${supplierId}` : ""}`),
@@ -679,13 +702,13 @@ export const endpoints = {
   },
   // "Share" on challan/token/invoice — sends the PDF straight to the customer's WhatsApp (Meta Cloud API), no OS share sheet.
   shareOrderTokenWhatsApp: (soId: string, lang: "en" | "bn", dcIds?: string[]) =>
-    api.post<{ sentTo: string }>(`/api/sales/orders/${soId}/whatsapp/token?lang=${lang}${dcIds?.length ? "&dc=" + dcIds.join(",") : ""}`, {}),
+    api.post<{ sentTo: string; waUrl?: string | null }>(`/api/sales/orders/${soId}/whatsapp/token?lang=${lang}${dcIds?.length ? "&dc=" + dcIds.join(",") : ""}`, {}),
   shareOrderChallanWhatsApp: (soId: string, lang: "en" | "bn", dcIds?: string[]) =>
-    api.post<{ sentTo: string }>(`/api/sales/orders/${soId}/whatsapp/challan?lang=${lang}${dcIds?.length ? "&dc=" + dcIds.join(",") : ""}`, {}),
+    api.post<{ sentTo: string; waUrl?: string | null }>(`/api/sales/orders/${soId}/whatsapp/challan?lang=${lang}${dcIds?.length ? "&dc=" + dcIds.join(",") : ""}`, {}),
   shareOrderInvoiceWhatsApp: (soId: string, lang: "en" | "bn") =>
-    api.post<{ sentTo: string }>(`/api/sales/orders/${soId}/whatsapp/invoice?lang=${lang}`, {}),
+    api.post<{ sentTo: string; waUrl?: string | null }>(`/api/sales/orders/${soId}/whatsapp/invoice?lang=${lang}`, {}),
   shareChallanWhatsApp: (dcId: string, lang: "en" | "bn") =>
-    api.post<{ sentTo: string }>(`/api/sales/challans/${dcId}/whatsapp?lang=${lang}`, {}),
+    api.post<{ sentTo: string; waUrl?: string | null }>(`/api/sales/challans/${dcId}/whatsapp?lang=${lang}`, {}),
 
   // accounting
   accounts:     () => api.get<Account[]>("/api/accounting/accounts"),
@@ -870,3 +893,22 @@ export type JournalEntryView = {
   lines: JournalLineView[];
 };
 export type ReceiptView = { grnNo: string; receiptDate: string; productName: string; warehouseId?: string; qtyReceived: number };
+
+/** Customer page: everything about one customer (GET /api/sales/customers/{id}/overview). */
+export type CustomerOverview = {
+  id: string; code: string; name: string; name_bn?: string | null; type?: string; mobile?: string | null; address?: string | null;
+  credit_limit: number; credit_days?: number | null; salesperson?: string | null; salesperson_bn?: string | null; salesperson_mobile?: string | null;
+  bought: { month: number; year: number; last_year_same: number; last12: number; last_bill: string | null };
+  owes: number; advance: number; overdueSince: string | null;
+  aging: { d0_30: number; d31_60: number; d61_90: number; over90: number };
+  waiting: { so_id: string; so_no: string; order_date: string; product: string; qty: number; qty_pending: number }[];
+  cheques: { cheque_no: string; bank_name: string; amount: number; maturity_date: string; status: string }[];
+  usual: { product: string; sku: string; qty: number; times: number; last_date: string; last_price: number }[];
+  recent: { id: string; so_no: string; order_date: string; status: string; payment_mode: string }[];
+};
+export type RankedCustomer = {
+  id: string; code: string; name: string; name_bn?: string | null; mobile?: string | null; salesperson?: string | null;
+  bought: number; bills: number; last_bill: string; last90: number; owes: number; late60: number;
+  rank: number; tier: "GOLD" | "SILVER" | "REGULAR"; paysWell: boolean; daysSince: number;
+};
+export type CustomerRanking = { customers: RankedCustomer[]; quiet: RankedCustomer[]; quietDays: number };

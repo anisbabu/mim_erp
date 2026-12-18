@@ -9,9 +9,9 @@ import { useI18n } from "@/lib/i18n";
 import { useEnterNav } from "@/lib/enterNav";
 import { endpoints, type Role, type Shop } from "@/lib/api";
 import {
-  ArrowLeftRight, Banknote, BarChart3, BookOpen, Boxes, Building2, CalendarRange, ChevronDown, Contact, HandCoins,
+  ScanLine, ArrowLeftRight, Banknote, BarChart3, BookOpen, Boxes, Building2, CalendarRange, ChevronDown, Contact, HandCoins,
   ClipboardList, FileText, History, Home, Landmark, LayoutDashboard, LayoutGrid, ListTree, LogOut, Menu, Moon, Package, PackageCheck,
-  ReceiptText, Scale, Settings, Sun,
+  ReceiptText, Scale, Settings, Sun, Trophy, UserRound,
   FilePen, ShoppingCart, Store, Truck, Undo2, UserCog, Users, Wallet, Warehouse, type LucideIcon,
 } from "lucide-react";
 
@@ -41,6 +41,7 @@ const groups: Group[] = [
     { href: "/inventory/stock", label: "Stock on hand", roles: ALL, icon: Boxes },
     { href: "/inventory/variance", label: "Price variance", roles: ["MANAGER", "ACCOUNTANT", "INVENTORY", "ADMIN"], icon: Scale },
     { href: "/inventory/adjust", label: "Stock adjustment", roles: ["MANAGER", "INVENTORY", "ADMIN"], icon: ArrowLeftRight },
+    { href: "/gate", label: "Gate pass", roles: ["MANAGER", "INVENTORY", "ADMIN"], icon: ScanLine },
     { heading: "Reports" },
     { href: "/inventory/reports/store-ledger", label: "Store ledger", roles: ["MANAGER", "ACCOUNTANT", "INVENTORY", "ADMIN"], icon: BookOpen },
     { href: "/inventory/reports/item-wise", label: "Item wise stock", roles: ALL, icon: Package },
@@ -56,12 +57,15 @@ const groups: Group[] = [
     { href: "/sales/demo-invoice", label: "Demo invoice", roles: SALES, icon: FilePen },
     { href: "/sales/returns", label: "Sales returns", roles: ["MANAGER", "ADMIN"], icon: Undo2 },
     { heading: "Reports" },
+    { href: "/sales/customer", label: "Customer page", roles: [...SALES, "ACCOUNTANT"], icon: UserRound },
+    { href: "/sales/top-customers", label: "Top customers", roles: [...SALES, "ACCOUNTANT"], icon: Trophy },
     { href: "/sales/customer-report", label: "Customer wise report", roles: SALES, icon: Contact },
     { href: "/sales/customer-groups", label: "Customer Groups", roles: SALES, icon: Building2 },
   ]},
   { label: "Accounting", icon: Landmark, color: "#5b8dd9", items: [
     { heading: "Setup" },
     { href: "/accounting/coa", label: "Chart of accounts", roles: BOOKS, icon: ListTree },
+    { href: "/accounting/banks", label: "Bank accounts", roles: BOOKS, icon: Landmark },
     { href: "/accounting/financial-year", label: "Financial year", roles: BOOKS, icon: CalendarRange },
     { href: "/accounting/tax-settings", label: "VAT settings", roles: BOOKS, icon: Settings },
     { href: "/accounting/fixed-assets", label: "Fixed assets", roles: BOOKS, icon: Package },
@@ -76,11 +80,12 @@ const groups: Group[] = [
     { href: "/accounting/approvals", label: "Voucher approvals", roles: ["ACCOUNTANT", "MANAGER", "ADMIN"], icon: ClipboardList, hidden: true },
     { href: "/accounting/contra", label: "Contra voucher", roles: ["ACCOUNTANT", "ADMIN"], icon: ArrowLeftRight },
     { href: "/accounting/petty-cash", label: "Petty cash", roles: BOOKS, icon: Wallet, hidden: true },
-    { href: "/accounting/bank-recon", label: "Bank reconciliation", roles: BOOKS, icon: Scale, hidden: true },
+    { href: "/accounting/bank-recon", label: "Bank reconciliation", roles: BOOKS, icon: Scale },
     { heading: "Reports" },
     { href: "/accounting/sales-register", label: "Sales register", roles: ["ACCOUNTANT", "MANAGER", "ADMIN"], icon: ReceiptText },
     { href: "/accounting/daily-due", label: "Daily due & collection", roles: ["ACCOUNTANT", "MANAGER", "ADMIN"], icon: CalendarRange },
     { href: "/accounting/party-statement", label: "Party statement", roles: ["ACCOUNTANT", "MANAGER", "ADMIN"], icon: Contact },
+    { href: "/accounting/bank-book", label: "Bank book", roles: ["ACCOUNTANT", "MANAGER", "ADMIN"], icon: BookOpen },
     { href: "/reports", label: "Financial reports", roles: ["ACCOUNTANT", "MANAGER", "ADMIN"], icon: BarChart3,
       also: ["/accounting/trial-balance", "/accounting/pnl", "/accounting/balance-sheet"] },
   ]},
@@ -236,7 +241,7 @@ export default function Shell({ children }: { children: ReactNode }) {
   }
 
   if (!ready) return <div className="min-h-screen flex items-center justify-center muted">{t("Loading…")}</div>;
-  if (!user) return <>{children}</>;
+  if (!user || pathname.startsWith("/c/")) return <>{children}</>;   // login, and the customer's own page (no menus)
 
   const visible = visibleGroups(user.role, !!user.superAdmin);
 

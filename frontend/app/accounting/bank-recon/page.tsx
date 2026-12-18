@@ -2,17 +2,18 @@
 import DateInput from "@/components/DateInput";
 
 import { useEffect, useMemo, useState } from "react";
-import { endpoints, fmtDate, type BankAccountRow, type BankHistoryRow, type BankOpen } from "@/lib/api";
+import { endpoints, fmtDate, type BankHistoryRow, type BankOpen } from "@/lib/api";
 import { fmtMoney, today } from "@/lib/fmt";
 import { useI18n } from "@/lib/i18n";
 import PageHeader from "@/components/PageHeader";
+import BankSelect from "@/components/BankSelect";
 import TopMessage from "@/components/TopMessage";
 import { History } from "lucide-react";
 
 export default function BankReconPage() {
   const { t, lang } = useI18n();
-  const [banks, setBanks] = useState<BankAccountRow[]>([]);
-  const [bankId, setBankId] = useState("");
+  const [bankCode, setBankCode] = useState("");   // picker value (ledger code)
+  const [bankId, setBankId] = useState("");       // ledger id the reconciliation API takes
   const [date, setDate] = useState(today());
   const [balance, setBalance] = useState("");
   const [note, setNote] = useState("");
@@ -22,7 +23,6 @@ export default function BankReconPage() {
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => { endpoints.bankAccounts().then((b) => { setBanks(b); if (b[0]) setBankId(b[0].id); }).catch(() => {}); }, []);
 
   function load() {
     if (!bankId || !date) return;
@@ -53,7 +53,6 @@ export default function BankReconPage() {
     } catch (e: any) { setMsg({ kind: "err", text: e.message }); } finally { setBusy(false); }
   }
 
-  const bn = (b: BankAccountRow) => `${b.code} · ${lang === "bn" && b.name_bn ? b.name_bn : b.name}`;
   const ok = calc?.diff !== null && calc?.diff !== undefined && Math.abs(calc.diff) < 0.005;
 
   return (
@@ -63,10 +62,8 @@ export default function BankReconPage() {
 
       <div className="card p-5 mb-5">
         <div className="form-grid cols-2 gap-x-4 gap-y-4" style={{ gridTemplateColumns: "repeat(3, 1fr)" }}>
-          <div className="field"><label>{t("Bank ledger")}</label>
-            <select className="inp" value={bankId} onChange={(e) => setBankId(e.target.value)}>
-              {banks.map((b) => <option key={b.id} value={b.id}>{bn(b)}</option>)}
-            </select></div>
+          <div className="field"><label>{t("Bank account")}</label>
+            <BankSelect value={bankCode} onChange={(code, b) => { setBankCode(code); setBankId(b?.account_id ?? ""); }} /></div>
           <div className="field"><label>{t("Statement date")}</label>
             <DateInput className="inp" value={date} onChange={(e) => setDate(e.target.value)} /></div>
           <div className="field"><label>{t("Closing balance on statement")}</label>

@@ -59,13 +59,13 @@ public class CashService {
     @Transactional
     public Payment voucher(VoucherRequest r) {
         boolean bank = "BANK".equals(r.method());
-        if (bank && (r.bankAccountNo() == null || r.bankAccountNo().isBlank()))
-            throw new ApiException("Bank account number is required for bank payments");
         String account = resolveAccount(r.method(), r.cashAccount());
+        // the account number comes from the Bank accounts list; one typed in (older screens) still wins
+        String accNo = r.bankAccountNo() != null && !r.bankAccountNo().isBlank() ? r.bankAccountNo().trim() : bankAccountNo(account);
         LocalDate date = r.date() == null ? LocalDate.now() : r.date();
         if (date.isAfter(LocalDate.now())) throw new ApiException("A voucher can't be dated in the future");
         Payment p = post(r.direction(), r.partyType(), r.partyId(), date, r.amount(), r.discount(), r.method(),
-            r.note(), account, bank ? r.bankAccountNo().trim() : null,
+            r.note(), account, bank ? accNo : null,
             bank && r.bankBranch() != null && !r.bankBranch().isBlank() ? r.bankBranch().trim() : null,
             r.reference() == null || r.reference().isBlank() ? null : r.reference().trim(), r.ait(), r.vds());
         if (r.allocations() != null && !r.allocations().isEmpty()) {
@@ -84,10 +84,21 @@ public class CashService {
         return accounts.findFirstByDefaultDepositTrue().map(Account::getCode).orElse("1010");
     }
 
+    /** A ledger on the Bank accounts list (an overdraft too), or an old-style plain asset ledger. */
     private String bankLedger(String code) {
         Account a = accounts.findByCode(code).orElseThrow(() -> new ApiException("Unknown bank ledger " + code));
-        if (!"ASSET".equals(a.getType()) || a.getPartyType() != null) throw new ApiException("Pick a bank ledger");
+        if (!a.isActive()) throw new ApiException(a.getName() + " is inactive - pick another bank");
+        Integer listed = jdbc.queryForObject("select count(*) from bank_account where account_id = ?", Integer.class, a.getId());
+        boolean ok = (listed != null && listed > 0) || ("ASSET".equals(a.getType()) && a.getPartyType() == null);
+        if (!ok) throw new ApiException("Pick a bank account");
         return a.getCode();
+    }
+
+    /** The account number kept on the Bank accounts list for a ledger, for vouchers that used to ask for it. */
+    public String bankAccountNo(String ledgerCode) {
+        if (ledgerCode == null || ledgerCode.isBlank()) return null;
+        return jdbc.query("select b.account_no from bank_account b join account a on a.id = b.account_id where a.code = ?",
+            rs -> rs.next() ? rs.getString(1) : null, ledgerCode.trim());
     }
 
     /** Old entry point (no date / discount / allocation): today, settled oldest-first. */

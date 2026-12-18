@@ -39,8 +39,9 @@ public class ContraService {
     public List<Map<String, Object>> moneyLedgers() {
         return jdbc.queryForList("""
             select a.code, a.name, a.name_bn from account a left join account_group g on g.id = a.group_id
-            where a.party_type is null and a.type = 'ASSET' and coalesce(a.active, true)
-              and (g.code in ('A-CH', 'A-BK') or a.code in ('1000', '1010', '1300'))
+            where a.party_type is null and coalesce(a.active, true)
+              and ((a.type = 'ASSET' and (g.code in ('A-CH', 'A-BK') or a.code in ('1000', '1010', '1300')))
+                   or exists (select 1 from bank_account ba where ba.account_id = a.id))   -- an overdraft from the Bank accounts list too
             order by case when a.code = '1000' then 0 else 1 end, a.code
         """);
     }
