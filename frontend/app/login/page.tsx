@@ -43,9 +43,6 @@ export default function LoginPage() {
             {err && <div className="text-sm" style={{ color: "#b3261e" }}>{err}</div>}
           </div>
         </div>
-        <p className="text-[11px] text-[#8b929b] text-center mt-4">
-          admin / admin123
-        </p>
       </div>
     </div>
   );
