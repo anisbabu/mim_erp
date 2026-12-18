@@ -28,7 +28,9 @@ public class WhatsAppShareService {
      * Meta account yet: a wa.me link with the message and a secure PDF link typed in; the staff member's own
      * WhatsApp opens on it and they tap Send.
      */
-    public record ShareResult(String sentTo, String waUrl) {}
+    public record ShareResult(String sentTo, String waUrl, String pdfPath, String fileName, String text) {
+        public ShareResult(String sentTo, String waUrl) { this(sentTo, waUrl, null, null, null); }
+    }
 
     private final SalesOrderRepository orders;
     private final DeliveryChallanRepository challans;
@@ -99,8 +101,11 @@ public class WhatsAppShareService {
             return new ShareResult(to, null);
         }
         // no Meta account: the customer opens the link from the chat, maybe days later
-        String url = publicBaseUrl + "/public/wa/" + signer.sign(kindToken, id, dcIds, lang, Duration.ofDays(30));
-        return new ShareResult(to, waLink(to, message(bn, custName, label, docNo, url)));
+        String path = "/public/wa/" + signer.sign(kindToken, id, dcIds, lang, Duration.ofDays(30));
+        String url = publicBaseUrl + path;
+        String text = message(bn, custName, label, docNo, url);
+        // pdfPath / fileName let the browser attach the PDF itself through the share sheet (WhatsApp, customer's chat)
+        return new ShareResult(to, waLink(to, text), path, filename, text);
     }
 
     static String message(boolean bn, String custName, String label, String docNo, String url) {

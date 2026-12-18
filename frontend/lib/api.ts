@@ -444,6 +444,12 @@ export type BankAccountSave = {
 };
 
 export type Role = "SALESPERSON" | "MANAGER" | "ACCOUNTANT" | "ADMIN" | "INVENTORY";
+/** Sales Person Commission report (GET /api/sales/reports/commission). */
+export type CommissionRow = { soId: string; date: string; invoiceNo: string; kind: "PCT" | "FLAT"; rate: number; net: number; commission: number };
+export type CommissionGroup = { salespersonId: string; name: string; nameBn: string | null; label: string; labelBn: string | null;
+  kind: "PCT" | "FLAT"; rate: number; rows: CommissionRow[]; net: number; commission: number };
+export type CommissionReport = { from: string; to: string; groups: CommissionGroup[]; count: number; net: number; commission: number };
+export type CommissionRate = { userId: string; name: string; nameBn: string | null; role: string; active: boolean; kind: "PCT" | "FLAT"; rate: number };
 export type Me = { token?: string; username: string; fullName?: string; role: Role; shopIds: string[]; superAdmin?: boolean };
 export type DemoInvoiceRow = { id: string; code: string; demo_date: string; customer_name?: string; customer_mobile?: string; salesperson?: string; total: number; so_id?: string | null; so_no?: string | null; created_at: string; doc_type?: "DEMO" | "QUOTATION" };
 export type DemoInvoiceSaved = { id: string; code: string; demoDate: string; request: { customerId?: string; customerName?: string; customerMobile?: string; customerAddress?: string; salesperson?: string; salespersonBn?: string; note?: string; docType?: "DEMO" | "QUOTATION"; lines:{ productId?: string; name: string; unit?: string; qty: number; unitPrice: number; discount: number }[] } };
@@ -721,6 +727,13 @@ export const endpoints = {
                   api.get<GeneralLedger>(`/api/accounting/reports/ledger?accountId=${accountId}&from=${from}&to=${to}`),
   partySummary: (type: "CUSTOMER" | "SUPPLIER", from: string, to: string) =>
                   api.get<PartySummary>(`/api/accounting/reports/parties?type=${type}&from=${from}&to=${to}`),
+  commissionReport: (from: string, to: string, salespersonId = "") =>
+    api.get<CommissionReport>(`/api/sales/reports/commission?from=${from}&to=${to}${salespersonId ? "&salespersonId=" + salespersonId : ""}`),
+  commissionPdf: (from: string, to: string, salespersonId: string, lang: "en" | "bn") =>
+    pdfBlob(`/api/sales/reports/commission/pdf?from=${from}&to=${to}${salespersonId ? "&salespersonId=" + salespersonId : ""}&lang=${lang}`),
+  commissionRates: () => api.get<CommissionRate[]>("/api/sales/reports/commission/rates"),
+  saveCommissionRates: (b: { userId: string; kind: "PCT" | "FLAT"; rate: number }[]) =>
+    api.put<CommissionRate[]>("/api/sales/reports/commission/rates", b),
   salesRegister: (from: string, to: string) => api.get<SalesRegister>(`/api/accounting/reports/sales-register?from=${from}&to=${to}`),
   dailyDue:     (date: string) => api.get<DailyDue>(`/api/accounting/reports/daily-due?date=${date}`),
   aging:        (type: "CUSTOMER" | "SUPPLIER", asOf: string) =>

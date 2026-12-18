@@ -13,6 +13,7 @@ import {
   ClipboardList, FileText, History, Home, Landmark, LayoutDashboard, LayoutGrid, ListTree, LogOut, Menu, Moon, Package, PackageCheck,
   ReceiptText, Scale, Settings, Sun, Trophy, UserRound,
   FilePen, ShoppingCart, Store, Truck, Undo2, UserCog, Users, Wallet, Warehouse, type LucideIcon,
+  Percent,
 } from "lucide-react";
 
 // menu text only, all languages: capitalises the first letter of every word (no-op on Bangla, which has no case)
@@ -58,6 +59,7 @@ const groups: Group[] = [
     { href: "/sales/returns", label: "Sales returns", roles: ["MANAGER", "ADMIN"], icon: Undo2 },
     { heading: "Reports" },
     { href: "/sales/customer", label: "Customer page", roles: [...SALES, "ACCOUNTANT"], icon: UserRound },
+    { href: "/sales/commission", label: "Sales Person Commission", roles: [...SALES, "ACCOUNTANT"], icon: Percent },
     { href: "/sales/top-customers", label: "Top customers", roles: [...SALES, "ACCOUNTANT"], icon: Trophy },
     { href: "/sales/customer-report", label: "Customer wise report", roles: SALES, icon: Contact },
     { href: "/sales/customer-groups", label: "Customer Groups", roles: SALES, icon: Building2 },

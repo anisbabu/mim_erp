@@ -19,11 +19,13 @@ import { enterField } from "@/lib/enterNav";
 import { salesCustomers } from "@/lib/salesCustomers";
 import TopMessage from "@/components/TopMessage";
 import { useStepCheck, type Problem } from "@/lib/useStepCheck";
+import { banglaName } from "@/lib/banglaName";
 
 /** serviceCost/serviceSupplierId only apply when the chosen product is a Service (e.g. Pasting): what
  *  we pay the outside vendor who actually does the work, and which vendor — there's no stock/FIFO cost
  *  to fall back on, so both are typed in on the line itself, every time (the rate isn't fixed). */
-type DetailLine = { productId: string; qty: string; unitPrice: string; discount: string; serviceCost: string; serviceSupplierId: string };
+type DetailLine = { productId: string; qty: string; unitPrice: string; discount: string; serviceCost: string; serviceSupplierId: string;
+  qtyTouched?: boolean };   // the user typed this Detail's own qty: the set's Qty no longer overwrites it
 /**
  * One product line on the order. Most lines are plain (`custom: false`) — a single Detail, shown and
  * behaving exactly like the form always has. Checking "Custom" on a line expands it into a Set: more
@@ -31,9 +33,9 @@ type DetailLine = { productId: string; qty: string; unitPrice: string; discount:
  * in the same list, submit together, and land on the same Sales Order / Invoice / Challan / Token — a
  * line only becomes a named bundle on those documents once it actually holds 2+ real Details.
  */
-type MasterLine = { key: string; custom: boolean; qty: string; name: string; nameBn: string; nameTouched: boolean; details: DetailLine[] };
+type MasterLine = { key: string; custom: boolean; qty: string; name: string; nameBn: string; nameTouched: boolean; nameBnTouched?: boolean; details: DetailLine[] };
 
-function blankDetail(): DetailLine { return { productId: "", qty: "", unitPrice: "", discount: "", serviceCost: "", serviceSupplierId: "" }; }
+function blankDetail(qty = ""): DetailLine { return { productId: "", qty, unitPrice: "", discount: "", serviceCost: "", serviceSupplierId: "" }; }
 function blankMaster(): MasterLine {
   return { key: Math.random().toString(36).slice(2), custom: false, qty: "1", name: "", nameBn: "", nameTouched: false, details: [blankDetail()] };
 }
@@ -280,22 +282,31 @@ export default function NewSalePage() {
     setMasters((ms) => ms.map((m, i) => i !== mi ? m
       : { ...m, details: m.details.map((d, j) => j === di ? { ...d, ...patch } : d) }));
   }
+  /** A Detail's qty typed by the user: kept from now on, whatever the set's Qty does. */
+  function typeDetailQty(mi: number, di: number, qty: string) { updateDetail(mi, di, { qty, qtyTouched: true }); }
+  /** The set's Qty flows into every Detail the user has not given its own qty. */
   function updateMasterQty(mi: number, qty: string) {
     setMasters((ms) => ms.map((m, i) => i !== mi ? m
-      : { ...m, qty, details: m.details.map((d) => ({ ...d, qty })) }));
+      : { ...m, qty, details: m.details.map((d) => d.qtyTouched ? d : { ...d, qty }) }));
   }
   function updateMasterName(mi: number, patch: { name?: string; nameBn?: string }) {
-    setMasters((ms) => ms.map((m, i) => i !== mi ? m : { ...m, ...patch, nameTouched: true }));
+    setMasters((ms) => ms.map((m, i) => {
+      if (i !== mi) return m;
+      // a new English name carries the Bangla one along, until the Bangla one is written by hand
+      const nameBn = patch.nameBn !== undefined || patch.name === undefined ? patch.nameBn ?? m.nameBn
+        : !m.nameBnTouched ? banglaName(patch.name) : m.nameBn;
+      return { ...m, ...patch, nameBn, nameTouched: true, nameBnTouched: m.nameBnTouched || patch.nameBn !== undefined };
+    }));
   }
   /** Checking Custom just unlocks more Detail rows under this line; unchecking it collapses back to a
    *  plain single-product line, dropping any extra Details that were added while it was checked. */
   function setCustom(mi: number, custom: boolean) {
     setMasters((ms) => ms.map((m, i) => i !== mi ? m
-      : { ...m, custom, details: custom ? m.details : m.details.slice(0, 1) }));
+      : { ...m, custom, details: custom ? m.details.map((d) => d.qtyTouched || d.qty ? d : { ...d, qty: m.qty }) : m.details.slice(0, 1) }));
   }
   const addLine      = () => setMasters((ms) => [...ms, blankMaster()]);
   const removeLine   = (mi: number) => setMasters((ms) => ms.filter((_, i) => i !== mi));
-  const addDetail    = (mi: number) => setMasters((ms) => ms.map((m, i) => i !== mi ? m : { ...m, details: [...m.details, blankDetail()] }));
+  const addDetail    = (mi: number) => setMasters((ms) => ms.map((m, i) => i !== mi ? m : { ...m, details: [...m.details, blankDetail(m.qty)] }));
   const removeDetail = (mi: number, di: number) => setMasters((ms) => ms.map((m, i) => i !== mi ? m : { ...m, details: m.details.filter((_, j) => j !== di) }));
 
   function selectMode(m: "normal" | "discount") {
@@ -633,7 +644,7 @@ export default function NewSalePage() {
                         <td className="text-right align-top">
                           <input className={`inp text-right tabular-nums ${check.bad(`qty-${mi}-${di}`)}`} style={{ width: 75, marginLeft: "auto" }}
                             type="number" min={0} value={l.qty}
-                            onChange={(e) => updateDetail(mi, di, { qty: e.target.value })} />
+                            onChange={(e) => typeDetailQty(mi, di, e.target.value)} />
                           <div className="h-4 mt-1" />
                         </td>
                         <td className="text-right align-top">
@@ -765,7 +776,7 @@ export default function NewSalePage() {
                       <div>
                         <label className="text-xs muted block mb-1">{t("Qty")}</label>
                         <input className={`inp text-right tabular-nums w-full ${check.bad(`qty-${mi}-${di}`)}`} type="number" min={0}
-                          value={l.qty} onChange={(e) => updateDetail(mi, di, { qty: e.target.value })} />
+                          value={l.qty} onChange={(e) => typeDetailQty(mi, di, e.target.value)} />
                       </div>
                       <div>
                         <label className="text-xs muted block mb-1">{t("Unit price")}</label>
