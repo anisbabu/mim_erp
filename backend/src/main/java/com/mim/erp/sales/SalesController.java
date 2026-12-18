@@ -154,8 +154,10 @@ public class SalesController {
             .body(pdf);
     }
 
-    public record WhatsAppSendResult(String sentTo, String waUrl) {
-        static WhatsAppSendResult of(WhatsAppShareService.ShareResult r) { return new WhatsAppSendResult(r.sentTo(), r.waUrl()); }
+    public record WhatsAppSendResult(String sentTo, String waUrl, String pdfPath, String fileName, String text) {
+        static WhatsAppSendResult of(WhatsAppShareService.ShareResult r) {
+            return new WhatsAppSendResult(r.sentTo(), r.waUrl(), r.pdfPath(), r.fileName(), r.text());
+        }
     }
 
     /** auto = the Meta Cloud API is set up and sends by itself; otherwise Share opens WhatsApp with the message typed in. */

@@ -212,7 +212,28 @@ public class DashboardService {
     }
 
     /** Products sold in the last 30 days with less than about a week's sales left in stock. */
-    private Map<String, Object> runningLow(MapSqlParameterSource p, boolean ownWarehouse) {
+    /**
+     * Products we have stocked before and now have none of, in any warehouse. Products never bought are
+     * left out (most of the catalogue), so the list is the ones that ran out. Newest sellers first.
+     */
+    private Map<String, Object> outOfStock(MapSqlParameterSource p) {
+        List<List<Object>> r = rows("""
+            with st as (select product_id, sum(qty_remaining) q, max(received_date) last_in from stock_layer group by 1),
+                 sold as (select l.product_id, max(d.challan_date) last_out,
+                                 coalesce(sum(l.qty) filter (where d.challan_date >= :today::date - 30), 0) q30
+                          from dc_line l join delivery_challan d on d.id = l.dc_id where d.status <> 'CANCELLED' group by 1)
+            select coalesce(pr.full_name, pr.name), s.q30, s.last_out, st.last_in
+            from st join product pr on pr.id = st.product_id left join sold s on s.product_id = st.product_id
+            where st.q <= 0 and pr.active and not pr.is_service
+            order by s.q30 desc nulls last, s.last_out desc nulls last, pr.name
+        """, p);
+        return card("outOfStock", r.size(), false, r.isEmpty() ? "green" : "red", "/inventory/stock", null,
+            List.of("Product", "#Sold in 30 days", "Last sold", "Last received"), r.stream().limit(200).toList());
+    }
+
+    private Map<String, Object> runningLow(MapSqlParameterSource p, boolean ownWarehouse) { return runningLow(p, ownWarehouse, ROWS); }
+
+    private Map<String, Object> runningLow(MapSqlParameterSource p, boolean ownWarehouse, int limit) {
         String wd = ownWarehouse ? "(:allWh or d.warehouse_id in (:wh))" : "true";
         String ws = ownWarehouse ? "(:allWh or sl.warehouse_id in (:wh))" : "true";
         List<List<Object>> r = rows("""
@@ -225,7 +246,7 @@ public class DashboardService {
             order by coalesce(st.q, 0) / nullif(s.q, 0), s.q desc
         """.formatted(wd, ws), p);
         return card("runningLow", r.size(), false, r.isEmpty() ? "green" : "red", "/inventory/stock", null,
-            List.of("Product", "#In stock", "#Sold in 30 days"), r.stream().limit(ROWS).toList());
+            List.of("Product", "#In stock", "#Sold in 30 days"), r.stream().limit(limit).toList());
     }
 
     // ------------------------------------------------------------------ salesperson
@@ -479,7 +500,7 @@ public class DashboardService {
             where sl.qty_remaining > 0 group by w.name order by v desc
         """, p);
         BigDecimal stockValue = stock.stream().map(r -> (BigDecimal) r.get(1)).reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, RoundingMode.HALF_UP);
-        Map<String, Object> low = runningLow(p, false);
+        Map<String, Object> low = runningLow(p, false, 200);
         cards.add(card("stockValue", stockValue, true, "blue", "/inventory/stock", sub("low", low.get("value")),
             List.of("Warehouse", "$Value"), stock.stream().limit(ROWS).toList()));
 
@@ -490,9 +511,25 @@ public class DashboardService {
         if (openingDiff.signum() != 0) warn.add(List.of("Opening balance difference", openingDiff.abs().toPlainString()));
         Integer failed = jdbc.queryForObject("select count(*) from audit_log where action = 'login_failed' and created_at > now() - interval '7 days'", Integer.class);
         if (failed != null && failed > 0) warn.add(List.of("Failed logins (7 days)", failed));
-        if (((Number) notBilled(p).get("value")).intValue() > 0) warn.add(List.of("Goods received, not billed", notBilled(p).get("value")));
-        if (((Number) low.get("value")).intValue() > 0) warn.add(List.of("Products running low", low.get("value")));
-        cards.add(card("warnings", warn.size(), false, warn.isEmpty() ? "green" : "red", null, null, List.of("Warning", "Detail"), warn));
+        Map<String, Object> unbilled = notBilled(p);
+        // a warning with a list behind it: clicking its row on the home screen shows that list
+        Map<String, Object> drill = new LinkedHashMap<>();
+        if (((Number) unbilled.get("value")).intValue() > 0) {
+            warn.add(List.of("Goods received, not billed", unbilled.get("value")));
+            drill.put("Goods received, not billed", unbilled);
+        }
+        if (((Number) low.get("value")).intValue() > 0) {
+            warn.add(List.of("Products running low", low.get("value")));
+            drill.put("Products running low", low);
+        }
+        Map<String, Object> out = outOfStock(p);
+        if (((Number) out.get("value")).intValue() > 0) {
+            warn.add(List.of("Products out of stock", out.get("value")));
+            drill.put("Products out of stock", out);
+        }
+        Map<String, Object> warnings = card("warnings", warn.size(), false, warn.isEmpty() ? "green" : "red", null, null, List.of("Warning", "Detail"), warn);
+        warnings.put("drill", drill);
+        cards.add(warnings);
         return cards;
     }
 }
