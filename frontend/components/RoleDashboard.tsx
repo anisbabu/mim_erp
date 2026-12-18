@@ -42,7 +42,8 @@ const W: Record<string, [string, string]> = {
   "Used %": ["Used %", "ব্যবহৃত %"], Slip: ["Slip", "স্লিপ"], "Made on": ["Made on", "তৈরির তারিখ"], Due: ["Due", "বকেয়া"],
   Overdue: ["Overdue", "মেয়াদোত্তীর্ণ"], "Overdue since": ["Overdue since", "যেদিন থেকে মেয়াদোত্তীর্ণ"], "Bill no.": ["Bill no.", "বিল নং"],
   Type: ["Type", "ধরন"], Party: ["Party", "পক্ষ"], Entry: ["Entry", "এন্ট্রি"], Details: ["Details", "বিবরণ"], Ledger: ["Ledger", "খতিয়ান"],
-  Balance: ["Balance", "জের"], "Due date": ["Due date", "পরিশোধের তারিখ"], "Goods receipt": ["Goods receipt", "মাল গ্রহণ"],
+  Balance: ["Balance", "জের"], "Bill date": ["Bill date", "বিলের তারিখ"], Entries: ["Entries", "এন্ট্রি সংখ্যা"],
+  OPENING: ["Opening balance", "প্রারম্ভিক জের"], Cost: ["Cost", "খরচ"], Profit: ["Profit", "লাভ"], rowHint: ["Click a row to see its list.", "তালিকা দেখতে একটি সারিতে ক্লিক করুন।"], "Due date": ["Due date", "পরিশোধের তারিখ"], "Goods receipt": ["Goods receipt", "মাল গ্রহণ"],
   Value: ["Value", "মূল্য"], Received: ["Received", "গৃহীত"], Salesperson: ["Salesperson", "বিক্রয়কর্মী"], Today: ["Today", "আজ"],
   Yesterday: ["Yesterday", "গতকাল"], What: ["What", "কী"], Why: ["Why", "কারণ"], Shop: ["Shop", "দোকান"], "This month": ["This month", "এ মাসে"],
   Warehouse: ["Warehouse", "গুদাম"], Warning: ["Warning", "সতর্কতা"], Detail: ["Detail", "বিবরণ"],
@@ -73,6 +74,7 @@ export default function RoleDashboard() {
   const w = useCallback((k: string) => (W[k] ? W[k][lang === "bn" ? 1 : 0] : k), [lang]);
   const [data, setData] = useState<Dashboard | null>(null);
   const [pick, setPick] = useState(0);
+  const panelRef = useRef<HTMLDivElement>(null);
   const [drill, setDrill] = useState<string | null>(null);   // warning row opened (its list is shown)
   const [at, setAt] = useState<Date | null>(null);
 
@@ -85,6 +87,13 @@ export default function RoleDashboard() {
     const id = setInterval(load, 60_000);
     return () => clearInterval(id);
   }, [user, load]);
+
+  /** Bring the list under the boxes into view if it is off screen. */
+  const showPanel = () => setTimeout(() => {
+    const el = panelRef.current;
+    if (el && (el.getBoundingClientRect().top > window.innerHeight - 120 || el.getBoundingClientRect().top < 0))
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, 30);
 
   if (!data || data.cards.length === 0) return null;
   const picked = data.cards[Math.min(pick, data.cards.length - 1)];
@@ -159,7 +168,7 @@ export default function RoleDashboard() {
         {data.cards.map((c, i) => {
           const text = c.money ? `৳ ${fmtMoney(c.value, "0")}` : num(c.value);
           return (
-            <button key={c.key} type="button" onClick={() => { setPick(i); setDrill(null); }}
+            <button key={c.key} type="button" onClick={() => { setPick(i); setDrill(null); showPanel(); }}
               className="card text-left p-4 transition-shadow hover:shadow-md"
               style={{ borderLeft: `7px solid ${TONE[c.tone]}`, outline: i === pick ? "3px solid var(--action)" : undefined, outlineOffset: 0 }}>
               <FitNumber text={String(text)} color={TONE[c.tone]} />
@@ -168,6 +177,42 @@ export default function RoleDashboard() {
             </button>
           );
         })}
+      </div>
+
+      <div ref={panelRef} className="card table-wrap mt-4" style={{ scrollMarginTop: 70 }}>
+        <div className="flex items-center justify-between px-4 py-3 border-b border-line">
+          <div className="font-semibold" style={{ color: "var(--brand)", fontSize: 17 }}>
+            {card !== picked && <button type="button" className="text-brand mr-2" onClick={() => setDrill(null)}>← {w(picked.key)} /</button>}
+            {card !== picked ? w(drill!) : w(card.key)}
+            {card === picked && picked.drill && Object.keys(picked.drill).length > 0 &&
+              <span className="text-[12px] muted font-normal ml-3">{w("rowHint")}</span>}
+          </div>
+          {card.href && <Link href={card.href} className="text-sm text-brand">{w("open")}</Link>}
+        </div>
+        <table className="tbl">
+          <thead><tr>{card.cols.map((h, i) => {
+            const k = h.replace(/^[$#~]/, "");
+            return <th key={i} className={/^[$#]/.test(h) ? "num" : ""}>{k ? w(k) : ""}</th>;
+          })}</tr></thead>
+          <tbody>
+            {card.rows.length === 0 && <tr><td colSpan={card.cols.length} className="muted">{w("nothing")}</td></tr>}
+            {card.rows.map((r, i) => {
+              const opens = card === picked && picked.drill?.[String(r[0])] ? String(r[0]) : null;
+              return (
+              <tr key={i} onClick={opens ? () => { setDrill(opens); showPanel(); } : undefined} title={opens ? w("showList") : undefined}
+                style={opens ? { cursor: "pointer" } : undefined}>{r.map((v, j) => {
+                const col = card.cols[j] ?? "";
+                const shown = v == null ? "—" : col.startsWith("~") ? ago(Number(v)) : col.startsWith("$") ? `৳ ${fmtMoney(v, "0")}` : col.startsWith("#") ? num(Number(v))
+                  : typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(v).toLocaleDateString("en-GB") : w(String(v));
+                return <td key={j} className={/^[$#]/.test(col) ? "num" : ""}>
+                  {opens && j === 0 ? <span className="text-brand underline">{shown}</span> : shown}
+                  {opens && j === r.length - 1 && <span className="text-brand ml-2">›</span>}</td>;
+              })}</tr>
+              );
+            })}
+          </tbody>
+        </table>
+        {card === picked && card.rows.length >= 8 && <div className="px-4 py-2 text-[12px] muted">{w("more")}</div>}
       </div>
 
       {(data.chart || data.top) && (
@@ -199,39 +244,6 @@ export default function RoleDashboard() {
         </div>
       )}
 
-      <div className="card table-wrap mt-4">
-        <div className="flex items-center justify-between px-4 py-3 border-b border-line">
-          <div className="font-semibold" style={{ color: "var(--brand)", fontSize: 17 }}>
-            {card !== picked && <button type="button" className="text-brand mr-2" onClick={() => setDrill(null)}>← {w(picked.key)} /</button>}
-            {card !== picked ? w(drill!) : w(card.key)}
-          </div>
-          {card.href && <Link href={card.href} className="text-sm text-brand">{w("open")}</Link>}
-        </div>
-        <table className="tbl">
-          <thead><tr>{card.cols.map((h, i) => {
-            const k = h.replace(/^[$#~]/, "");
-            return <th key={i} className={/^[$#]/.test(h) ? "num" : ""}>{k ? w(k) : ""}</th>;
-          })}</tr></thead>
-          <tbody>
-            {card.rows.length === 0 && <tr><td colSpan={card.cols.length} className="muted">{w("nothing")}</td></tr>}
-            {card.rows.map((r, i) => {
-              const opens = card === picked && picked.drill?.[String(r[0])] ? String(r[0]) : null;
-              return (
-              <tr key={i} onClick={opens ? () => setDrill(opens) : undefined} title={opens ? w("showList") : undefined}
-                style={opens ? { cursor: "pointer" } : undefined}>{r.map((v, j) => {
-                const col = card.cols[j] ?? "";
-                const shown = v == null ? "—" : col.startsWith("~") ? ago(Number(v)) : col.startsWith("$") ? `৳ ${fmtMoney(v, "0")}` : col.startsWith("#") ? num(Number(v))
-                  : typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(v).toLocaleDateString("en-GB") : w(String(v));
-                return <td key={j} className={/^[$#]/.test(col) ? "num" : ""}>
-                  {opens && j === 0 ? <span className="text-brand underline">{shown}</span> : shown}
-                  {opens && j === r.length - 1 && <span className="text-brand ml-2">›</span>}</td>;
-              })}</tr>
-              );
-            })}
-          </tbody>
-        </table>
-        {card === picked && card.rows.length >= 8 && <div className="px-4 py-2 text-[12px] muted">{w("more")}</div>}
-      </div>
     </div>
   );
 }
