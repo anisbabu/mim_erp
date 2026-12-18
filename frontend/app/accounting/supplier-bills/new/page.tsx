@@ -25,7 +25,6 @@ export default function NewSupplierBillPage() {
   const [picked, setPicked] = useState<Record<string, string>>({});   // grnId -> billed amount
   const [invoice, setInvoice] = useState("");
   const [billDate, setBillDate] = useState(today());
-  const [dueDate, setDueDate] = useState("");
   const [note, setNote] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -91,7 +90,7 @@ export default function NewSupplierBillPage() {
     setBusy(true); setErr("");
     try {
       await endpoints.createSupplierBill({
-        supplierInvoiceNo: invoice.trim(), billDate: billDate || null, dueDate: dueDate || null, note: note.trim() || null,
+        supplierInvoiceNo: invoice.trim(), billDate: billDate || null, note: note.trim() || null,
         lines: lines.map((g) => ({ grnId: g.grn_id, amount: Number(picked[g.grn_id]) })),
       });
       router.push("/accounting/supplier-bills");
@@ -119,9 +118,6 @@ export default function NewSupplierBillPage() {
           <div className="field"><label>{t("Bill date")}</label>
             <DateInput className="inp" max={today()} value={billDate} onChange={(e) => setBillDate(e.target.value)} />
             <div className="h-4 leading-4" /></div>
-          <div className="field"><label>{t("Due date")}</label>
-            <DateInput className="inp" min={billDate || undefined} value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
-            <div className="h-4 leading-4 text-[11px] muted">{t("Blank = bill date + supplier credit days")}</div></div>
         </div>
         <div className="field mt-3"><label>{t("Narration")}</label>
           <input className="inp" value={note} onChange={(e) => setNote(e.target.value)} />
