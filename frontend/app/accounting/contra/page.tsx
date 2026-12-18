@@ -1,4 +1,5 @@
 "use client";
+import { useBanks, bankLabel } from "@/components/BankSelect";
 import DateInput from "@/components/DateInput";
 import Select from "@/components/Select";
 import { useEffect, useState } from "react";
@@ -59,7 +60,10 @@ export default function ContraPage() {
     } catch (e: any) { setMsg({ kind: "err", text: e.message }); } finally { setBusy(false); }
   }
 
-  const opts = ledgers.map((l) => <option key={l.code} value={l.code}>{l.code} · {name(l)}</option>);
+  const bankList = useBanks();
+  // bank ledgers read as on the Bank accounts list (overdrafts marked OD); cash ledgers by name
+  const opts = ledgers.map((l) => { const b = bankList?.find((x) => x.code === l.code);
+    return <option key={l.code} value={l.code}>{b ? bankLabel(b) : `${l.code} · ${name(l)}`}</option>; });
 
   return (
     <div>

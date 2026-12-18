@@ -10,6 +10,7 @@ import { TrashIcon } from "@/components/Icons";
 import { Store } from "lucide-react";
 import QuickCustomer from "@/components/QuickCustomer";
 import SearchSelect, { type Option } from "@/components/SearchSelect";
+import BankSelect from "@/components/BankSelect";
 import { productKeywords } from "@/lib/productSearch";
 import { useI18n } from "@/lib/i18n";
 import TransportRows, { transportSum } from "@/components/TransportRows";
@@ -95,7 +96,6 @@ export default function NewSalePage() {
   const [localShopId, setLocalShopId]   = useState("");
   const [mode, setMode] = useState<"normal" | "discount">("normal");
   const [paymentMode, setPaymentMode]   = useState<"CASH" | "BANK" | "CREDIT">("CASH");
-  const [banks, setBanks]               = useState<Account[]>([]);
   const [bankLedger, setBankLedger]     = useState("");
   const [masters, setMasters] = useState<MasterLine[]>([blankMaster()]);
   const [focusTarget, setFocusTarget] = useState<{ mi: number; di: number } | null>(null);
@@ -132,7 +132,6 @@ export default function NewSalePage() {
     endpoints.customers().then(setCustomers).catch(() => {});
     endpoints.cashCustomerIds().then((ids) => setCashIds(new Set(ids))).catch(() => {});
     endpoints.suppliers().then(setSuppliers).catch(() => {});
-    endpoints.chequeBankAccounts().then((b) => { setBanks(b); if (b[0]) setBankLedger(b[0].code); }).catch(() => {});
     endpoints.users()
       .then((u) => {
         // admins and managers sell too; only accountants are left out
@@ -532,10 +531,9 @@ export default function NewSalePage() {
         </div>
         {paymentMode === "BANK" && (
           <div className="field">
-            <label>{t("Bank ledger")}</label>
-            <Select className="inp" value={bankLedger} onChange={(e) => setBankLedger(e.target.value)}>
-              {banks.map((b) => <option key={b.id} value={b.code}>{dn(b as any)} ({b.code})</option>)}
-            </Select>
+            <label>{t("Bank account")}</label>
+            <BankSelect value={bankLedger} onChange={(code) => setBankLedger(code)} />
+            <div className="h-4 leading-4" />
           </div>
         )}
         {needsSalesperson && (

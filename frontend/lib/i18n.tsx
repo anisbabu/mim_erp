@@ -1543,6 +1543,8 @@ export const DICT: Record<string, { en: string; bn: string }> = {
   "Tick each product as it is handed over.": { en: "Tick each product as it is handed over.", bn: "প্রতিটি পণ্য দেওয়ার সময় টিক দিন।" },
   "Tick every product first": { en: "Tick every product first", bn: "আগে প্রতিটি পণ্যে টিক দিন" },
   "Taken": { en: "Taken", bn: "নেওয়া হয়েছে" },
+  "Pick a bank account": { en: "Pick a bank account", bn: "ব্যাংক অ্যাকাউন্ট বাছুন" },
+  "Bank account": { en: "Bank account", bn: "ব্যাংক অ্যাকাউন্ট" },
   "Change product": { en: "Change product", bn: "পণ্য পরিবর্তন" },
   "This list becomes the new token, from the same warehouse. The old token will be cancelled.": { en: "This list becomes the new token, from the same warehouse. The old token will be cancelled.", bn: "এই তালিকা দিয়ে একই গুদাম থেকে নতুন টোকেন হবে। পুরনো টোকেন বাতিল হবে।" },
   "In this warehouse": { en: "In this warehouse", bn: "এই গুদামে আছে" },

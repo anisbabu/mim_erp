@@ -144,12 +144,13 @@ public class ControlService {
           + "  (select count(*) from journal_line jl where jl.account_id = a.id "
           + "     and not exists (select 1 from bank_reconciled_line l where l.journal_line_id = jl.id)) as uncleared "
           + "from account a join account_group g on g.id = a.group_id "
-          + "where g.code = 'A-BK' and a.active order by a.code");
+          + "where (g.code = 'A-BK' or exists (select 1 from bank_account ba where ba.account_id = a.id)) and a.active order by a.code");
     }
 
     private void assertBank(UUID accountId) {
         Integer n = jdbc.queryForObject(
-            "select count(*) from account a join account_group g on g.id = a.group_id where a.id = ? and g.code = 'A-BK'",
+            "select count(*) from account a join account_group g on g.id = a.group_id where a.id = ? "
+          + "and (g.code = 'A-BK' or exists (select 1 from bank_account ba where ba.account_id = a.id))",
             Integer.class, accountId);
         if (n == null || n == 0) throw new ApiException("Pick a ledger under Bank Accounts");
     }

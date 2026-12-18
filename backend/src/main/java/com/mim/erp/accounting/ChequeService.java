@@ -41,10 +41,13 @@ public class ChequeService {
     private final CustomerRepository customers;
     private final AccountRepository accounts;
     private final AccountGroupRepository groups;
+    private final BankAccountRepository bankList;
 
     public ChequeService(ChequeRepository cheques, ChequeEventRepository events, CashService cash,
                          AccountingService accounting, LedgerService ledgers, CurrentUserService currentUser,
-                         CustomerRepository customers, AccountRepository accounts, AccountGroupRepository groups) {
+                         CustomerRepository customers, AccountRepository accounts, AccountGroupRepository groups,
+                         BankAccountRepository bankList) {
+        this.bankList = bankList;
         this.cheques = cheques; this.events = events; this.cash = cash;
         this.accounting = accounting; this.ledgers = ledgers; this.currentUser = currentUser;
         this.customers = customers; this.accounts = accounts; this.groups = groups;
@@ -253,11 +256,12 @@ public class ChequeService {
         return c;
     }
 
-    /** Ledgers under the Bank Accounts head — where a cheque can be deposited. Default deposit bank first. */
+    /** Ledgers on the Bank accounts list (overdrafts too) — where a cheque can be deposited. Default bank first. */
     public List<Account> bankAccounts() {
-        List<Account> list = groups.findByCode("A-BK")
-            .map(g -> accounts.findByGroupIdAndActiveTrueOrderByCode(g.getId()))
-            .orElseGet(() -> accounts.findByCode(BANK).map(List::of).orElse(List.of()));
+        List<java.util.UUID> ids = bankList.findAll().stream().map(BankAccount::getAccountId).toList();
+        List<Account> list = accounts.findAllById(ids).stream().filter(Account::isActive)
+            .sorted(java.util.Comparator.comparing(Account::getCode)).toList();
+        if (list.isEmpty()) list = accounts.findByCode(BANK).map(List::of).orElse(List.of());
         return list.stream()
             .sorted(java.util.Comparator.comparing((Account a) -> !a.isDefaultDeposit()))
             .toList();

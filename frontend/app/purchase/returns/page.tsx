@@ -1,4 +1,5 @@
 "use client";
+import { useBanks, bankLabel } from "@/components/BankSelect";
 import DateInput from "@/components/DateInput";
 import Select from "@/components/Select";
 import { useEffect, useMemo, useState } from "react";
@@ -7,7 +8,7 @@ import PageHeader from "@/components/PageHeader";
 import SearchSelect, { type Option } from "@/components/SearchSelect";
 import { today } from "@/lib/fmt";
 import {
-  endpoints, fmtDate, type Account, type GrnRow, type PurchaseReturnable, type PurchaseReturnRow,
+  endpoints, fmtDate, type GrnRow, type PurchaseReturnable, type PurchaseReturnRow,
 } from "@/lib/api";
 import TopMessage from "@/components/TopMessage";
 import { nextField } from "@/lib/enterNav";
@@ -21,7 +22,7 @@ export default function PurchaseReturnsPage() {
   const { t, lang } = useI18n();
   const [rows, setRows] = useState<PurchaseReturnRow[]>([]);
   const [grns, setGrns] = useState<GrnRow[]>([]);
-  const [banks, setBanks] = useState<Account[]>([]);
+  const bankList = useBanks();
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
 
@@ -43,7 +44,6 @@ export default function PurchaseReturnsPage() {
   useEffect(() => {
     loadList();
     endpoints.grnList().then(setGrns).catch(() => {});
-    endpoints.chequeBankAccounts().then(setBanks).catch(() => {});
   }, []);
 
   const grnOpts: Option[] = useMemo(() => grns.map((g) => ({
@@ -191,7 +191,7 @@ export default function PurchaseReturnsPage() {
                     <label>{t("Refund received into")}</label>
                     <Select className="inp" value={refundTo} onChange={(e) => setRefundTo(e.target.value)}>
                       <option value="1000">{t("Cash")} (1000)</option>
-                      {banks.map((b) => <option key={b.code} value={b.code}>{(lang === "bn" && b.nameBn) || b.name} ({b.code})</option>)}
+                      {(bankList ?? []).map((b) => <option key={b.code} value={b.code}>{bankLabel(b)}</option>)}
                     </Select>
                   </div>
                 )}

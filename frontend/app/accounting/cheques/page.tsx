@@ -1,4 +1,5 @@
 "use client";
+import BankSelect, { useBanks, bankLabel } from "@/components/BankSelect";
 import DateInput from "@/components/DateInput";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import {
@@ -274,7 +275,9 @@ export default function ChequesPage() {
   }
 
   const tk = (n: number) => n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
-  const bankAccountOptions = bankAccounts.map((a) => <option key={a.code} value={a.code}>{a.code} — {a.name}</option>);
+  const bankList = useBanks();
+  const bankAccountOptions = (bankList ?? []).map((b) => <option key={b.code} value={b.code}>{bankLabel(b)}</option>);
+  const depositName = (code: string) => { const b = bankList?.find((x) => x.code === code); return b ? bankLabel(b) : bankAccounts.find((a) => a.code === code)?.name ?? code; };
   const editDup = acting?.action === "edit" ? findDuplicate(cheques, ed.chequeNo, ed.bankName, acting.id) : undefined;
   const dupText = (d: Cheque) =>
     `${t("Already recorded")}: ${byId.get(d.customerId)?.name ?? ""} · ${t(STATUS_LABEL[d.status])}`;
@@ -436,7 +439,7 @@ export default function ChequesPage() {
                         </div>
                       )}
                       {c.status === "POSTED" && c.depositAccount && (
-                        <div className="text-[12px] muted">{bankAccounts.find((a) => a.code === c.depositAccount)?.name ?? c.depositAccount}</div>
+                        <div className="text-[12px] muted">{depositName(c.depositAccount)}</div>
                       )}
                     </td>
                     <td className="text-right whitespace-nowrap">
@@ -503,9 +506,7 @@ export default function ChequesPage() {
                           )}
                           {acting.action === "post" && (
                             <div className="field"><label>{t("Deposit to")}</label>
-                              <select className="inp" value={actBank} onChange={(e) => setActBank(e.target.value)}>
-                                {bankAccountOptions}
-                              </select></div>
+                              <BankSelect value={actBank} onChange={(code) => setActBank(code)} /></div>
                           )}
                           {acting.action === "bounce" && (
                             <div className="field"><label>{t("Bounce reason")}</label>
