@@ -505,7 +505,7 @@ export default function StockPage() {
 
       <div className="card table-wrap">
         {view === "all" && (
-          <table className="tbl">
+          <table className="tbl tbl-striped">
             <thead><tr><th>{t("Product")}</th><th>{t("Supplier")}</th><th>{t("Warehouse")}</th>
               <th className="num">{t("Qty")}</th><th className="num">{t("Value (cost)")}</th></tr></thead>
             <tbody>
@@ -525,7 +525,7 @@ export default function StockPage() {
         )}
 
         {view === "product" && (
-          <table className="tbl">
+          <table className="tbl tbl-striped">
             <thead><tr>
               <th>{t("Product")}</th>
               <th className="num">{t("On hand")}</th>
@@ -562,7 +562,7 @@ export default function StockPage() {
         )}
 
         {view === "warehouse" && (
-          <table className="tbl">
+          <table className="tbl tbl-striped">
             <thead><tr><th>{t("Warehouse")}</th><th className="num">{t("Total Qty")}</th><th className="num">{t("Total Value (cost)")}</th></tr></thead>
             <tbody>
               {empty(3)}
@@ -581,7 +581,7 @@ export default function StockPage() {
         )}
 
         {view === "supplier" && (
-          <table className="tbl">
+          <table className="tbl tbl-striped">
             <thead><tr><th>{t("Supplier")}</th><th>{t("Product")}</th><th className="num">{t("Qty")}</th><th className="num">{t("Value (cost)")}</th></tr></thead>
             <tbody>
               {empty(4)}
@@ -600,7 +600,7 @@ export default function StockPage() {
         )}
 
         {view === "custom" && (
-          <table className="tbl">
+          <table className="tbl tbl-striped">
             <thead><tr>{reportBy.map((f) => <th key={f}>{fieldLabel(f)}</th>)}
               {figures.map((f) => <th key={f} className="num">{fieldLabel(f)}</th>)}</tr></thead>
             <tbody>
@@ -620,7 +620,7 @@ export default function StockPage() {
         )}
 
         {view === "summary" && (
-          <table className="tbl">
+          <table className="tbl tbl-striped">
             <thead>
               <tr>
                 <th rowSpan={2}>{t("Product")}</th>

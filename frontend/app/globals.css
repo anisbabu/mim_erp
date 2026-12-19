@@ -39,6 +39,8 @@
   --aside-text:        #111827;
   --tbl-th-bg:         #ffffff;
   --tbl-tr-hover:      #f5f6f8;
+  --tbl-stripe:        #e4ecf8;
+  --tbl-stripe-hover:  #cddcf2;
   --tbl-tfoot-bg:      #f9fafb;
   --note-ok-bg:        #f0fdf4;
   --note-ok-fg:        #166534;
@@ -115,6 +117,8 @@ html.dark {
   --aside-text:        #d0d3da;
   --tbl-th-bg:         #262a36;
   --tbl-tr-hover:      #2f3442;
+  --tbl-stripe:        #262b36;
+  --tbl-stripe-hover:  #39404f;
   --tbl-tfoot-bg:      #2a2e3b;
   --note-ok-bg:        #064e3b;
   --note-ok-fg:        #a7f3d0;
@@ -356,6 +360,9 @@ html.dark {
   .tbl-tight th, .tbl-tight td { padding-left: 6px; padding-right: 6px; }
   .tbl tbody tr { transition: background-color 80ms ease; }
   .tbl tbody tr:hover { background: var(--tbl-tr-hover); }
+  /* long lists: every other row tinted so the eye can follow a row across */
+  .tbl-striped tbody tr:nth-child(even) { background: var(--tbl-stripe); }
+  .tbl-striped tbody tr:hover { background: var(--tbl-stripe-hover); }
   .tbl tfoot td {
     @apply py-1.5;
     border-top: 1px solid var(--border);
