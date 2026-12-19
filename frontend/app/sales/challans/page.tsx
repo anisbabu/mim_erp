@@ -161,9 +161,9 @@ export default function ChallanListPage() {
                         onClick={() => openChallan(dc.id)}>
                         {loading ? "…" : `🖨 ${t("Print")}`}
                       </button>
-                      <button className="btn btn-print btn-sm" disabled={loading} title={t("Download PDF")}
+                      <button className="btn btn-print btn-sm" disabled={loading} title={t("Download challan")}
                         onClick={() => downloadChallan(dc.id)}>
-                        ↓ PDF
+                        ↓ {t("Challan")}
                       </button>
                       <button className="btn-ghost btn-sm" disabled={loading} title={t("Print warehouse gate-pass token (with QR)")}
                         onClick={() => openToken(dc.id)}>

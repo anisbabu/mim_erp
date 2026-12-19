@@ -184,8 +184,14 @@ class SalesPaymentFlowTest {
         fulfil(paid.soId(), "3");
         assertThat(status(paid.soId())).isEqualTo("CLOSED");
         assertThat(status(old.soId())).isEqualTo("DELIVERED");
-        String slip = text(sales.generateOrderChallanPdf(paid.soId(), false, null));   // owes 500 before and after the cash sale
-        assertThat(slip).contains("Sales Invoice", "This Invoice", "Cash Deposit", "-400.00", "Balance Due").contains("500.00");
+        String slip = text(sales.generateInvoicePdf(paid.soId(), false));   // owes 500 before and after the cash sale
+        assertThat(slip).contains("SALES INVOICE", "This Invoice", "Cash Deposit", "-400.00", "Balance Due").contains("500.00");
+        String challan = text(sales.generateOrderChallanPdf(paid.soId(), false, null));   // goods and quantities only
+        assertThat(challan).contains("DELIVERY CHALLAN", "Product", "Qty")
+            .doesNotContain("Warehouse:", "Unit Price", "This Invoice", "Balance Due", "400.00");
+        String token = text(sales.generateWarehouseTokenPdf(paid.soId(), false, null));   // per-warehouse page, no money
+        assertThat(token).contains("TOKEN", "WAREHOUSE", "Product", "Qty")
+            .doesNotContain("Unit Price", "This Invoice", "Balance Due", "400.00");
 
         bills.rebuild();
         assertThat(progress(paid.soId()).get("payStatus")).isEqualTo("PAID");

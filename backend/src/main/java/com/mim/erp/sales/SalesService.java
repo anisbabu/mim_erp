@@ -855,33 +855,8 @@ public class SalesService {
             productUnits.put(p.getId(), p.getUnit());
         });
 
-        // group all lines across all challans by (challan, product) — same reasoning as the invoice:
-        // never blend rates from different challans into one averaged figure. A Detail line tagged
-        // with a Master groupNo collapses into that one customer-visible Master row instead.
-        record Key(UUID dcId, UUID productId, Integer groupNo) {}
-        java.util.LinkedHashMap<Key, PricedLine> grouped = new java.util.LinkedHashMap<>();
-        for (DeliveryChallan dc : dcList) {
-            for (DcLine l : dc.getLines()) {
-                UUID pid = l.getProductId();
-                Integer gno = l.getGroupNo();
-                BigDecimal lineGross = l.getQty().multiply(l.getUnitPrice()).setScale(2, RoundingMode.HALF_UP);
-                BigDecimal lineDisc  = l.getDiscountAmt() != null ? l.getDiscountAmt() : BigDecimal.ZERO;
-                if (gno != null) {
-                    String name = bn && l.getGroupNameBn() != null && !l.getGroupNameBn().isBlank()
-                        ? l.getGroupNameBn() : l.getGroupName();
-                    String unit = bn ? "সেট" : "Set";
-                    grouped.merge(new Key(null, null, gno),
-                        new PricedLine(name, l.getGroupQty(), unit, lineGross, lineDisc, gno),
-                        (a, b) -> new PricedLine(a.name(), a.qty(), a.unit(), a.grossTotal().add(b.grossTotal()), a.discountAmt().add(b.discountAmt()), a.groupKey()));
-                } else {
-                    grouped.merge(new Key(dc.getId(), pid, null),
-                        new PricedLine(productNames.getOrDefault(pid, "—"), l.getQty(), productUnits.get(pid), lineGross, lineDisc, dc.getId()),
-                        (a, b) -> new PricedLine(a.name(), a.qty().add(b.qty()), a.unit(), a.grossTotal().add(b.grossTotal()), a.discountAmt().add(b.discountAmt()), a.groupKey()));
-                }
-            }
-        }
-        List<PricedLine> pricedLines = new ArrayList<>(grouped.values());
-
+        // products and quantities only, no warehouse: the same product from two warehouses is one row
+        List<QtyLine> qtyLines = qtyLines(dcList, productNames, productUnits, Map.of(), bn);
         try {
             return renderSlips(bn, List.of(new SlipPage((doc, writer, kit) -> {
 
@@ -896,12 +871,9 @@ public class SalesService {
                     {"Date", PdfKit.date(so.getOrderDate())}},
                 custOpt.orElse(null), so.getSalespersonId(), so.getShopId(), null, delivery.mobile(), delivery.address()));
 
-            // lines table: just the goods on this challan — transport is an invoice-time charge, not shown here
-            pricedLinesTable(doc, kit, pricedLines, BigDecimal.ZERO, null, true);
-
-            // balance box: the whole order's figures, same as the invoice, so they always agree
-            balanceBox(doc, kit, bn, so.getCustomerId(), so.getId(), so.getOrderDate(), so.getPaymentMode(),
-                wholeOrderGrandTotal(so, bn));
+            // goods and quantities only — no prices, no warehouse on the customer's challan
+            qtyLinesTable(doc, kit, qtyLines);
+            doc.add(kit.para(kit.l("Thank you for your business with us."), false, true, 9, Color.BLACK, Element.ALIGN_CENTER, 18, 0));
 
             })));
         } catch (Exception e) {
@@ -923,9 +895,6 @@ public class SalesService {
         var custOpt = customers.findById(dc.getCustomerId());
         DeliveryInfo delivery = resolveDelivery(dcSo, custOpt.orElse(null));
 
-        String warehouseName = dc.getWarehouseId() == null ? "—"
-            : warehouses.findById(dc.getWarehouseId()).map(w -> nm(bn, w.getNameBn(), w.getName())).orElse("—");
-
         Set<UUID> pids = dc.getLines().stream().map(DcLine::getProductId).collect(Collectors.toSet());
         Map<UUID, String> productNames = new HashMap<>();
         Map<UUID, String> productUnits = new HashMap<>();
@@ -934,17 +903,8 @@ public class SalesService {
             productUnits.put(p.getId(), p.getUnit());
         });
 
-        // group lines by product — one DC on this page, so there's nothing to shade by
-        java.util.LinkedHashMap<UUID, PricedLine> grouped = new java.util.LinkedHashMap<>();
-        for (DcLine l : dc.getLines()) {
-            UUID pid = l.getProductId();
-            BigDecimal lineGross = l.getQty().multiply(l.getUnitPrice()).setScale(2, RoundingMode.HALF_UP);
-            BigDecimal lineDisc  = l.getDiscountAmt() != null ? l.getDiscountAmt() : BigDecimal.ZERO;
-            grouped.merge(pid, new PricedLine(productNames.getOrDefault(pid, "—"), l.getQty(), productUnits.get(pid), lineGross, lineDisc, pid),
-                (a, b) -> new PricedLine(a.name(), a.qty().add(b.qty()), a.unit(), a.grossTotal().add(b.grossTotal()), a.discountAmt().add(b.discountAmt()), a.groupKey()));
-        }
-        List<PricedLine> pricedLines = new ArrayList<>(grouped.values());
-
+        // products and quantities only — no prices, no warehouse
+        List<QtyLine> qtyLines = qtyLines(List.of(dc), productNames, productUnits, Map.of(), bn);
         try {
             return renderSlips(bn, List.of(new SlipPage((doc, writer, kit) -> {
 
@@ -957,18 +917,12 @@ public class SalesService {
                 custOpt.orElse(null),
                 dc.getSalespersonId() != null ? dc.getSalespersonId() : dcSo != null ? dcSo.getSalespersonId() : null,
                 dc.getShopId(),
-                new String[][]{{"Warehouse", warehouseName}},   // one pickup = one warehouse; the picker needs it
+                null,   // the customer's challan shows no warehouse; the token carries it
                 delivery.mobile(), delivery.address()));
 
-            // this pickup's own priced goods — transport is an invoice-time charge, not shown here
-            pricedLinesTable(doc, kit, pricedLines, BigDecimal.ZERO, null, false);
-
-            // balance box: the whole order's figures, same as the invoice — only when this challan is
-            // already under an order (a DC_FIRST challan not yet consolidated has no order to bracket)
-            if (dcSo != null) {
-                balanceBox(doc, kit, bn, dc.getCustomerId(), dcSo.getId(), dcSo.getOrderDate(), dcSo.getPaymentMode(),
-                    wholeOrderGrandTotal(dcSo, bn));
-            }
+            // goods and quantities only — no prices on a challan
+            qtyLinesTable(doc, kit, qtyLines);
+            doc.add(kit.para(kit.l("Thank you for your business with us."), false, true, 9, Color.BLACK, Element.ALIGN_CENTER, 18, 0));
 
             })));
         } catch (Exception e) {
@@ -1227,10 +1181,6 @@ public class SalesService {
         DeliveryInfo delivery = resolveDelivery(so, custOpt.orElse(null));
 
         try {
-            // the balance box is identical on every pickup's page — the whole order's figures, same as
-            // the invoice — so it's computed once rather than per page
-            BigDecimal wholeTotal = wholeOrderGrandTotal(so, bn);
-
             // one page per warehouse pickup
             List<SlipPage> pages = new ArrayList<>();
             for (DeliveryChallan dc : dcList) {
@@ -1264,21 +1214,8 @@ public class SalesService {
                         {"Date", PdfKit.date(dc.getChallanDate())}},
                     custOpt.orElse(null), so.getSalespersonId(), so.getShopId(), null, delivery.mobile(), delivery.address()));
 
-                // group lines by product within this DC — one DC/warehouse per page, so nothing to shade by
-                java.util.LinkedHashMap<UUID, PricedLine> grouped = new java.util.LinkedHashMap<>();
-                for (DcLine l : dc.getLines()) {
-                    UUID pid = l.getProductId();
-                    BigDecimal lineGross = l.getQty().multiply(l.getUnitPrice()).setScale(2, RoundingMode.HALF_UP);
-                    BigDecimal lineDisc  = l.getDiscountAmt() != null ? l.getDiscountAmt() : BigDecimal.ZERO;
-                    grouped.merge(pid, new PricedLine(productNames.getOrDefault(pid, "—"), l.getQty(), productUnits.get(pid), lineGross, lineDisc, pid),
-                        (a, b) -> new PricedLine(a.name(), a.qty().add(b.qty()), a.unit(), a.grossTotal().add(b.grossTotal()), a.discountAmt().add(b.discountAmt()), a.groupKey()));
-                }
-
-                // this pickup's own priced goods — transport is an invoice-time charge, not shown here
-                pricedLinesTable(doc, kit, new ArrayList<>(grouped.values()), BigDecimal.ZERO, null, false);
-
-                // balance box: the whole order's figures, same as the invoice, repeated on every pickup's page
-                balanceBox(doc, kit, bn, so.getCustomerId(), so.getId(), so.getOrderDate(), so.getPaymentMode(), wholeTotal);
+                // goods and quantities only — no prices on a token; the warehouse is in the badge above
+                qtyLinesTable(doc, kit, qtyLines(List.of(dc), productNames, productUnits, Map.of(), bn));
 
                 String noteText = bn ? String.format(kit.l("dispatch note"), whName)
                     : "* This token authorises dispatch from " + whName + " only. Do not release without this token.";
@@ -1669,6 +1606,76 @@ public class SalesService {
         vc.setVerticalAlignment(Element.ALIGN_MIDDLE);
         t.addCell(lc);
         t.addCell(vc);
+    }
+
+    /** One challan row: product (or Set) and quantity; {@code warehouse} non-null = list it under that warehouse heading. */
+    private record QtyLine(String warehouse, String name, BigDecimal qty, String unit) {}
+
+    /**
+     * Challan rows from these challans, in the order given: one row per product per warehouse. Detail lines
+     * of a Set collapse into the one Set row the customer bought. {@code whNames} empty = no warehouse headings.
+     */
+    private static List<QtyLine> qtyLines(List<DeliveryChallan> dcs, Map<UUID, String> productNames,
+                                          Map<UUID, String> productUnits, Map<UUID, String> whNames, boolean bn) {
+        record Key(UUID whId, UUID productId, Integer groupNo) {}
+        java.util.LinkedHashMap<Key, QtyLine> rows = new java.util.LinkedHashMap<>();
+        for (DeliveryChallan dc : dcs) {
+            String wh = whNames.isEmpty() ? null : whNames.getOrDefault(dc.getWarehouseId(), "—");
+            UUID whKey = whNames.isEmpty() ? null : dc.getWarehouseId();   // no headings = merge across warehouses
+            for (DcLine l : dc.getLines()) {
+                Integer gno = l.getGroupNo();
+                if (gno != null) {
+                    String name = bn && l.getGroupNameBn() != null && !l.getGroupNameBn().isBlank()
+                        ? l.getGroupNameBn() : l.getGroupName();
+                    rows.putIfAbsent(new Key(whKey, null, gno), new QtyLine(wh, name, l.getGroupQty(), bn ? "সেট" : "Set"));
+                } else {
+                    UUID pid = l.getProductId();
+                    rows.merge(new Key(whKey, pid, null),
+                        new QtyLine(wh, productNames.getOrDefault(pid, "—"), l.getQty(), productUnits.get(pid)),
+                        (x, y) -> new QtyLine(x.warehouse(), x.name(), x.qty().add(y.qty()), x.unit()));
+                }
+            }
+        }
+        return new ArrayList<>(rows.values());
+    }
+
+    /** Challan table: # | Product | Qty. A shaded heading row starts each warehouse's goods. */
+    private void qtyLinesTable(Document doc, PdfKit kit, List<QtyLine> lines) throws DocumentException {
+        PdfPTable tbl = new PdfPTable(3);
+        tbl.setWidthPercentage(100);
+        tbl.setWidths(new float[]{24f, 268f, 80f});
+        float[] colW = kit.cols(24f, 268f, 80f);
+        String[] heads = {"#", "Product", "Qty"};
+        for (int i = 0; i < heads.length; i++) {
+            String headLabel = kit.l(heads[i]);
+            float hPad = i == 0 ? 2f : 5f;
+            PdfPCell h = kit.cell(headLabel, true, 9, PdfKit.INK, Element.ALIGN_CENTER, colW[i], hPad);
+            h.setBackgroundColor(PdfKit.TINT);
+            h.setHorizontalAlignment(Element.ALIGN_CENTER);
+            h.setVerticalAlignment(Element.ALIGN_MIDDLE);
+            h.setPaddingTop(5); h.setPaddingBottom(5); h.setPaddingLeft(hPad); h.setPaddingRight(hPad);
+            centerInk(h, headLabel);
+            tbl.addCell(h);
+        }
+        String lastWh = null;
+        int serial = 0;
+        for (QtyLine line : lines) {
+            if (line.warehouse() != null && !line.warehouse().equals(lastWh)) {
+                lastWh = line.warehouse();
+                String label = kit.l("Warehouse") + ": " + lastWh;
+                PdfPCell w = kit.cell(label, true, 9, Color.BLACK, Element.ALIGN_LEFT, colW[0] + colW[1] + colW[2], 5);
+                w.setColspan(3);
+                w.setBackgroundColor(new Color(238, 240, 246));
+                w.setVerticalAlignment(Element.ALIGN_MIDDLE);
+                centerInk(w, label);
+                tbl.addCell(w);
+            }
+            midCell(tbl, kit, String.valueOf(++serial), Element.ALIGN_CENTER, colW[0]);
+            midCell(tbl, kit, line.name(), Element.ALIGN_LEFT, colW[1]);
+            midCell(tbl, kit, kit.qty(line.qty(), line.unit()), Element.ALIGN_CENTER, colW[2]);
+        }
+        tbl.setSpacingAfter(8);
+        doc.add(tbl);
     }
 
     /** One priced product-table row, shared by the invoice, the challan and the token. {@code groupKey}
