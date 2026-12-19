@@ -77,7 +77,7 @@ export default function ConsolidatePage() {
 
   const grouped = useMemo(() => {
     const m: Record<string, ChallanLineView[]> = {};
-    for (const l of lines) (m[l.dcNo] ??= []).push(l);
+    for (const l of lines) (m[l.tokenNo ?? l.dcNo] ??= []).push(l);   // grouped and shown by token number
     return m;
   }, [lines]);
 
@@ -167,7 +167,7 @@ export default function ConsolidatePage() {
                 <table className="tbl w-full">
                   <thead>
                     <tr>
-                      <th>{t("Challan")}</th>
+                      <th>{t("Token")}</th>
                       <th>{t("Product")}</th>
                       <th style={{ width: 130 }}>{t("Warehouse")}</th>
                       <th className="text-right" style={{ width: 70 }}>{t("Qty")}</th>

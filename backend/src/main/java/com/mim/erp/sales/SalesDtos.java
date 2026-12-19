@@ -81,7 +81,7 @@ public class SalesDtos {
         BigDecimal lifting) {}   // the lifting part of transportAndLifting; null = not split
 
     /** One challan line surfaced for the consolidation review form. */
-    public record ChallanLineView(UUID dcLineId, String dcNo, UUID productId, String productName,
+    public record ChallanLineView(UUID dcLineId, String dcNo, String tokenNo, UUID productId, String productName,
         UUID warehouseId,
         BigDecimal qty, BigDecimal unitPrice, BigDecimal unitCost, BigDecimal discountAmt,
         BigDecimal priceLower, BigDecimal priceUpper) {}
