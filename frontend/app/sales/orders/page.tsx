@@ -178,6 +178,8 @@ export default function SalesOrdersPage() {
             {pageItems.map((o) => {
               const cust = customers[o.customerId];
               const invKey = o.id + "inv";
+              const wtKey  = o.id + "wt";
+              const dcKey  = o.id + "dc";
               const pks = o.status === "PENDING" ? [] : pickups[o.id];   // PENDING = nothing taken yet
               const isOpen = !!openPk[o.id] && !!pks?.length;
               const canFulfill = o.workflow === "SO_FIRST" && !["DELIVERED", "CLOSED", "CANCELLED"].includes(o.status);
@@ -211,6 +213,17 @@ export default function SalesOrdersPage() {
                             {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                             {t("Pickups")} ({pks ? pks.length : "…"})
                           </button>
+                          {/* the whole order (or the pickup just made): token = one page per warehouse, challan = goods under each warehouse */}
+                          <DocGroup label={t("Token")} busy={busy === wtKey} offTitle={pks?.length ? undefined : t("Nothing taken yet")}
+                                    titles={[t("Print dispatch token"), t("Download dispatch token"), t("Share dispatch token")]}
+                                    onOpen={() => openDoc(() => endpoints.warehouseTokenBlob(o.id, lang, lastTake[o.id]), wtKey)}
+                                    onDownload={() => downloadDoc(() => endpoints.warehouseTokenBlob(o.id, lang, lastTake[o.id]), wtKey)}
+                                    onShare={() => shareViaWhatsApp(() => endpoints.shareOrderTokenWhatsApp(o.id, lang, lastTake[o.id]), wtKey)} />
+                          <DocGroup label={t("Challan")} busy={busy === dcKey} offTitle={pks?.length ? undefined : t("Nothing taken yet")}
+                                    titles={[t("Print challan"), t("Download challan"), t("Share challan")]}
+                                    onOpen={() => openDoc(() => endpoints.orderChallanBlob(o.id, lang, lastTake[o.id]), dcKey)}
+                                    onDownload={() => downloadDoc(() => endpoints.orderChallanBlob(o.id, lang, lastTake[o.id]), dcKey)}
+                                    onShare={() => shareViaWhatsApp(() => endpoints.shareOrderChallanWhatsApp(o.id, lang, lastTake[o.id]), dcKey)} />
                           <DocGroup label={t("Invoice")} busy={busy === invKey}
                                     titles={[t("Print invoice"), t("Download invoice"), t("Share invoice")]}
                                     onOpen={() => openDoc(() => endpoints.invoiceBlob(o.id, lang), invKey)}
