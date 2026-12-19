@@ -78,7 +78,8 @@ export default function ChallanPage() {
     }),
     [products, supplierById, lang]);
   const customerOpts: Option[] = useMemo(
-    () => salesCustomers(customers).map((c) => ({ value: c.id, label: `${dn(c)} (${t(c.type)})`, sublabel: c.mobile, keywords: dnBoth(c) })),
+    // day-end challans are billed later on credit, so only party (company) customers can take one
+    () => salesCustomers(customers).filter((c) => c.type === "PARTY").map((c) => ({ value: c.id, label: `${dn(c)} (${t(c.type)})`, sublabel: c.mobile, keywords: dnBoth(c) })),
     [customers, lang, dn, dnBoth, t]);
   const needsSalesperson = user?.role !== "SALESPERSON";
   const salespersonOpts: Option[] = useMemo(
