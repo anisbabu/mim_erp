@@ -52,8 +52,8 @@ const groups: Group[] = [
   { label: "Sales", icon: ReceiptText, color: "#e46e78", items: [
     { href: "/sales/new", label: "Sales Invoice", roles: SALES, icon: ReceiptText },
     { href: "/sales/orders", label: "Sales List", roles: SALES, icon: ClipboardList },
-    { href: "/sales/challan", label: "Challan", roles: SALES, icon: Truck },
-    { href: "/sales/challans", label: "Challan list", roles: SALES, icon: FileText },
+    { href: "/sales/challan", label: "Token", roles: SALES, icon: Truck },
+    { href: "/sales/challans", label: "Token List", roles: SALES, icon: FileText },
     { href: "/sales/consolidate", label: "Day-end consolidate", roles: SALES, icon: CalendarRange },
     { href: "/sales/demo-invoice", label: "Demo invoice", roles: SALES, icon: FilePen },
     { href: "/sales/returns", label: "Sales returns", roles: ["MANAGER", "ADMIN"], icon: Undo2 },

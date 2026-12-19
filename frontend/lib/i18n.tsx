@@ -547,6 +547,7 @@ export const DICT: Record<string, { en: string; bn: string }> = {
   "Sales List": { en: "Sales List", bn: "বিক্রয় তালিকা" },
   "Challan": { en: "Challan", bn: "চালান" },
   "Challan list": { en: "Challan list", bn: "চালান তালিকা" },
+  "Token List": { en: "Token List", bn: "টোকেন তালিকা" },
   "Day-end consolidate": { en: "Day-end consolidate", bn: "দিনশেষে একত্রীকরণ" },
   "Payments & receipts": { en: "Payments & receipts", bn: "পরিশোধ ও প্রাপ্তি" },
   "Cheques received": { en: "Cheques received", bn: "প্রাপ্ত চেক" },
@@ -1179,7 +1180,8 @@ export const DICT: Record<string, { en: string; bn: string }> = {
   "created.": { en: "created.", bn: "তৈরি হয়েছে।" },
   // sales challans, consolidate
   "Challans": { en: "Challans", bn: "চালান" },
-  "Search DC no, customer, mobile, date…": { en: "Search DC no, customer, mobile, date…", bn: "ডিসি নং, গ্রাহক, মোবাইল, তারিখ খুঁজুন…" },
+  "Search token no, customer, mobile, date…": { en: "Search token no, customer, mobile, date…", bn: "টোকেন নং, গ্রাহক, মোবাইল, তারিখ খুঁজুন…" },
+  "Token no": { en: "Token no", bn: "টোকেন নং" },
   "DC no": { en: "DC no", bn: "ডিসি নং" },
   "ISSUED": { en: "ISSUED", bn: "ইস্যুকৃত" },
   "CONSOLIDATED": { en: "CONSOLIDATED", bn: "একত্রীকৃত" },
@@ -1299,7 +1301,7 @@ export const DICT: Record<string, { en: string; bn: string }> = {
   "on hand": { en: "on hand", bn: "মজুদ" },
   "Remove": { en: "Remove", bn: "সরান" },
   "Issuing…": { en: "Issuing…", bn: "ইস্যু হচ্ছে…" },
-  "Issue challan": { en: "Issue challan", bn: "চালান ইস্যু করুন" },
+  "Issue Token": { en: "Issue Token", bn: "টোকেন ইস্যু করুন" },
   // discount sale entry
   "Discount Sale": { en: "Discount Sale", bn: "ডিসকাউন্ট বিক্রয়" },
   "New Price": { en: "New Price", bn: "নতুন মূল্য" },

@@ -45,28 +45,6 @@ export default function ChallanListPage() {
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const pageItems = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
-  async function fetchBlob(dcId: string): Promise<{ blob: File; url: string } | null> {
-    setBusy(dcId);
-    setTopMsg(null);
-    try {
-      const blob = await endpoints.challanBlob(dcId, lang);
-      const url = URL.createObjectURL(blob);
-      beep();
-      return { blob, url };
-    } catch (e: any) {
-      setTopMsg({ kind: "err", text: e.message });
-      return null;
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  async function openChallan(dcId: string) {
-    const r = await fetchBlob(dcId);
-    if (!r) return;
-    window.open(r.url, "_blank");
-  }
-
   async function openToken(dcId: string) {
     setBusy(dcId);
     setTopMsg(null);
@@ -79,16 +57,6 @@ export default function ChallanListPage() {
     } finally {
       setBusy(null);
     }
-  }
-
-  async function downloadChallan(dcId: string) {
-    const r = await fetchBlob(dcId);
-    if (!r) return;
-    const a = document.createElement("a");
-    a.href = r.url;
-    a.download = r.blob.name;
-    a.click();
-    URL.revokeObjectURL(r.url);
   }
 
   /** One click: sends the challan PDF straight to the customer's WhatsApp (Meta Cloud API) — no OS share sheet. */
@@ -113,7 +81,7 @@ export default function ChallanListPage() {
 
       <input
         className="inp mb-4 max-w-sm"
-        placeholder={t("Search DC no, customer, mobile, date…")}
+        placeholder={t("Search token no, customer, mobile, date…")}
         value={search}
         onChange={(e) => setSearch(e.target.value)}
       />
@@ -121,7 +89,7 @@ export default function ChallanListPage() {
       <div className="border border-line rounded-xl bg-surface overflow-hidden">
         <div className="table-wrap">
         <table className="tbl">
-          <thead><tr><th>{t("DC no")}</th><th>{t("Customer")}</th><th>{t("Date")}</th><th>{t("Status")}</th><th></th></tr></thead>
+          <thead><tr><th>{t("Token no")}</th><th>{t("Customer")}</th><th>{t("Date")}</th><th>{t("Status")}</th><th></th></tr></thead>
           <tbody>
             {pageItems.length === 0 && (
               <tr><td colSpan={5} className="text-[var(--muted)]">
@@ -133,7 +101,7 @@ export default function ChallanListPage() {
               const loading = busy === dc.id;
               return (
                 <tr key={dc.id}>
-                  <td className="font-mono text-[13px] text-brand">{dc.dcNo}<div className="text-[12px] muted">{dc.tokenNo}</div></td>
+                  <td className="font-mono text-[13px] text-brand">{dc.tokenNo}</td>
                   <td>
                     <div>{cust ? dn(cust) : "—"}</div>
                     {cust?.mobile && (
@@ -157,17 +125,9 @@ export default function ChallanListPage() {
                   </td>
                   <td className="text-right">
                     <div className="flex items-center justify-end gap-2">
-                      <button className="btn-ghost btn-sm" disabled={loading} title={t("Open / Print")}
-                        onClick={() => openChallan(dc.id)}>
-                        {loading ? "…" : `🖨 ${t("Print")}`}
-                      </button>
-                      <button className="btn btn-print btn-sm" disabled={loading} title={t("Download challan")}
-                        onClick={() => downloadChallan(dc.id)}>
-                        ↓ {t("Challan")}
-                      </button>
-                      <button className="btn-ghost btn-sm" disabled={loading} title={t("Print warehouse gate-pass token (with QR)")}
+                      <button className="btn btn-print btn-sm" disabled={loading} title={t("Print warehouse gate-pass token (with QR)")}
                         onClick={() => openToken(dc.id)}>
-                        🎫 {t("Token")}
+                        {loading ? "…" : `🖨 ${t("Print")}`}
                       </button>
                       <button className="btn btn-share btn-sm" disabled={loading} title={t("Send to customer's WhatsApp")}
                         onClick={() => shareChallan(dc.id)}>
