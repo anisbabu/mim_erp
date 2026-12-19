@@ -253,7 +253,7 @@ export type SoEditView = {
 };
 export type SalesOrder = { id: string; soNo: string; customerId: string; shopId: string; workflow: string; status: string; orderDate: string };
 export type DeliveryChallan = { id: string; dcNo: string; tokenNo: string; customerId: string; warehouseId: string; status: string; challanDate: string; collectedAt?: string | null; discountSale?: boolean };
-export type ChallanLineView = { dcLineId: string; dcNo: string; productId: string; productName: string; warehouseId?: string; qty: number; unitPrice: number; unitCost: number; discountAmt: number; priceLower?: number; priceUpper?: number };
+export type ChallanLineView = { dcLineId: string; dcNo: string; tokenNo?: string | null; productId: string; productName: string; warehouseId?: string; qty: number; unitPrice: number; unitCost: number; discountAmt: number; priceLower?: number; priceUpper?: number };
 export type SoLineView = { id: string; productId: string; productName: string; qty: number; qtyPending: number; unitPrice: number; service?: boolean };
 export type SalesReturnRow = {
   id: string; return_no: string; credit_note_no?: string; return_date: string; reason: string;

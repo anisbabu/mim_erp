@@ -432,7 +432,7 @@ public class SalesService {
                 String name = p != null && p.getFullName() != null ? p.getFullName()
                     : (p != null ? p.getName() : "?");
                 result.add(new SalesDtos.ChallanLineView(
-                    dl.getId(), dc.getDcNo(), dl.getProductId(), name,
+                    dl.getId(), dc.getDcNo(), dc.getTokenNo(), dl.getProductId(), name,
                     dc.getWarehouseId(),
                     dl.getQty(), dl.getUnitPrice(), dl.getUnitCost(),
                     dl.getDiscountAmt() != null ? dl.getDiscountAmt() : BigDecimal.ZERO,
@@ -805,10 +805,12 @@ public class SalesService {
             doc.add(slipMeta(kit, bn, invFacts, custOpt.orElse(null), so.getSalespersonId(), so.getShopId(),
                 null, delivery.mobile(), delivery.address()));
 
-            // every challan this invoice covers, just above the lines: "Against Ref: 2910, 2911, 2912"
+            // every token this invoice covers, just above the lines: "Against Ref: 12, 13" (token numbers —
+            // the customer holds the token; an old challan with no token falls back to its challan number)
             String dcNos = challans.findBySoIdWithLines(soId).stream()
                 .filter(dc -> !"CANCELLED".equals(dc.getStatus()))
-                .map(DeliveryChallan::getDcNo).filter(Objects::nonNull).distinct().sorted()
+                .map(dc -> dc.getTokenNo() != null ? dc.getTokenNo() : dc.getDcNo()).filter(Objects::nonNull).distinct()
+                .sorted(Comparator.comparing(SalesService::shortDocNo, Comparator.comparingLong(n -> n.matches("\\d+") ? Long.parseLong(n) : Long.MAX_VALUE)))
                 .map(SalesService::shortDocNo).collect(Collectors.joining(", "));
             if (!dcNos.isEmpty())
                 doc.add(kit.para(kit.l("Against Ref") + ": " + dcNos, true, false, 9, Color.BLACK, Element.ALIGN_LEFT, 0, 4));
