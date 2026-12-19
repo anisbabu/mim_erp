@@ -501,7 +501,7 @@ export default function ChallanPage() {
         <button ref={saveRef} className="btn w-full sm:w-auto shrink-0" onClick={submit} disabled={busy}>
           {mode === "discount"
             ? (busy ? t("Issuing discount sale…") : t("Issue discount sale"))
-            : (busy ? t("Issuing…") : t("Issue challan"))}
+            : (busy ? t("Issuing…") : t("Issue Token"))}
         </button>
         <TopMessage msg={check.msg ?? msg} />
       </div>
