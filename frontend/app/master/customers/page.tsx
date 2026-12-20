@@ -179,19 +179,49 @@ export default function CustomersPage() {
     const own = (ks.length ? ks : (["balance"] as const)).every((k) => Math.abs(bal[c.id]?.[k === "balance" ? "closing" : "opening"] ?? 0) < 0.005);
     return own && (childrenOf[c.id] ?? []).every(isZero);
   };
+  // Report layout: "tree" = groups with their customers under them; "groups" = group rows only (each with
+  // its total); "flat" = customers only, no group rows. A group can be picked to report just that group.
+  type RepMode = "tree" | "groups" | "flat";
+  const [repMode, setRepMode] = useState<RepMode>("tree");
+  const [repGroup, setRepGroup] = useState("");
+  useEffect(() => {
+    const v = localStorage.getItem("mim_cust_report_mode");
+    if (v === "tree" || v === "groups" || v === "flat") setRepMode(v);
+  }, []);
+  useEffect(() => { setRepGroup(""); }, [spPick]);
+  function pickRepMode(m: RepMode) { setRepMode(m); localStorage.setItem("mim_cust_report_mode", m); }
+  // every group (and sub-group) of the picked salesperson, in tree order
+  const repGroupOpts: Option[] = useMemo(() => {
+    const out: Option[] = [{ value: "", label: t("All groups") }];
+    const walk = (c: Customer, level: number) => {
+      if (!(childrenOf[c.id]?.length)) return;
+      out.push({ value: c.id, label: "· ".repeat(level) + dn(c), sublabel: c.code, keywords: [c.name, c.nameBn ?? "", c.code].join(" ") });
+      for (const k of childrenOf[c.id]) walk(k, level + 1);
+    };
+    if (spPick) for (const r of roots.filter((r) => r.salespersonId === spPick)) walk(r, 0);
+    return out;
+  }, [spPick, roots, childrenOf, dn, t]);
   function reportRows() {
     const out: { c: Customer; level: number; root: Customer }[] = [];
     const walk = (c: Customer, level: number, root: Customer) => {
       if (hideZero && isZero(c)) return;   // a group adds up its customers, so a zero group has nothing to show
-      if (c.type !== "INDIVIDUAL") out.push({ c, level, root });   // cash customers have no salesperson
+      const g = isGroup(c);
+      if (c.type !== "INDIVIDUAL") {   // cash customers have no salesperson
+        if (repMode === "tree" || (repMode === "groups" && g)) out.push({ c, level, root });
+        else if (repMode === "flat" && !g) out.push({ c, level: 0, root });
+      }
+      if (repMode === "groups" && !g) return;
       for (const k of childrenOf[c.id] ?? []) walk(k, level + 1, root);
     };
-    for (const r of spRoots) walk(r, 0, r);
+    const start = repGroup && byId[repGroup] ? [byId[repGroup]] : spRoots;
+    for (const r of start) walk(r, 0, r);
     return out;
   }
   const spEmp = employees.find((e) => e.id === spPick);
   const spName = spEmp ? (bn ? spEmp.nameBn || banglaName(spEmp.name) : spEmp.name) : "";
-  const reportFile = () => `${t("Customers")}-${spName.replace(/[\\/:*?"<>|\s]+/g, "-")}-${today()}${bn ? "-bn" : ""}`;
+  const repGroupC = repGroup ? byId[repGroup] : undefined;
+  const reportFile = () => `${t("Customers")}-${spName}${repGroupC ? "-" + nm(repGroupC) : ""}`.replace(/[\\/:*?"<>|\s]+/g, "-")
+    + `-${today()}${bn ? "-bn" : ""}`;
   // Report fields: SL and Name always; the rest are picked (saved in this browser). Default: Code, Mobile, Address.
   // "fit" columns are as wide as their longest value; "flex" columns share what is left (Name gets the biggest share).
   type RepRow = { c: Customer; level: number; i: number };
@@ -242,7 +272,10 @@ export default function CustomersPage() {
     // the text size is picked with roomy columns; then number columns (mobile, money: digits are narrower than
     // letters) are drawn tighter and the room they free goes to Name and the other text columns
     const roomy = (ci: number, size: number) => Math.min(16, longest[ci]) * cw(size) + 10;
-    const fitW = (ci: number, size: number) => (fs[ci].digits ? Math.min(16, longest[ci]) * cw(size) * fs[ci].digits! + 8 : roomy(ci, size));
+    // never narrower than the digits really need (English bold digits are wider than the Bangla average)
+    const fitW = (ci: number, size: number) => (fs[ci].digits
+      ? Math.max(Math.min(16, longest[ci]) * cw(size) * fs[ci].digits! + 8, Math.min(16, longest[ci]) * size * 0.56 + 12)
+      : roomy(ci, size));
     const W = fs.length > 6 ? 785 : 539;
     let size = 20;
     for (; size > 9; size -= 0.5) {
@@ -262,11 +295,12 @@ export default function CustomersPage() {
     const { size, widths } = pdfLayout(fs, rows);
     savePdf(() => endpoints.stockTablePdf({
       title: t("Customer list"),
-      subtitle: `${t("Salesperson")}: ${spName}  ·  ${t("Customers")}: ${n(rs.length)}`,
+      subtitle: `${t("Salesperson")}: ${spName}${repGroupC ? `  ·  ${t("Group")}: ${nm(repGroupC)}` : ""}  ·  `
+        + `${repMode === "groups" ? t("Groups") : t("Customers")}: ${n(rs.length)}`,
       columns: fs.map((f, i) => ({ label: t(f.label), align: f.align, weight: widths[i] })),
       rows,
       fontSize: size,
-      boldRows: rs.flatMap(({ c }, i) => (isGroup(c) ? [i] : [])),   // groups and sub-groups
+      boldRows: rs.flatMap(({ c, level }, i) => (isGroup(c) && (repMode !== "groups" || level === 0) ? [i] : [])),   // groups and sub-groups
     }, bn ? "bn" : "en"), `${reportFile()}.pdf`, (m) => setMsg({ kind: "err", text: m }));
   }
   function downloadExcel() {
@@ -277,7 +311,7 @@ export default function CustomersPage() {
       { cells: [t("Customer list")], bold: true },
       { cells: fs.map((f) => t(f.label)), bold: true },
       // English keeps numbers as numbers; mobile stays text so its leading 0 is kept
-      ...rs.map(({ c, level }, i) => ({ bold: isGroup(c), cells: fs.map((f) => (f.xl ?? f.val)({ c, level, i })) })),
+      ...rs.map(({ c, level }, i) => ({ bold: isGroup(c) && (repMode !== "groups" || level === 0), cells: fs.map((f) => (f.xl ?? f.val)({ c, level, i })) })),
     ], t("Customers"));
   }
 
@@ -408,6 +442,16 @@ export default function CustomersPage() {
         <button className="btn-ghost" disabled={searching} onClick={() => setOpen(new Set(Object.keys(childrenOf)))}>{t("Expand all")}</button>
         <button className="btn-ghost" disabled={searching} onClick={() => setOpen(new Set())}>{t("Collapse all")}</button>
       </div>
+      {spPick && (
+        <div className="mb-3 flex items-center gap-2 flex-wrap">
+          <span className="text-sm muted">{t("Report")}:</span>
+          {([["tree", "Group-wise"], ["groups", "Group totals only"], ["flat", "Customers only (no groups)"]] as const).map(([m, label]) => (
+            <button key={m} type="button" aria-pressed={repMode === m} onClick={() => pickRepMode(m)}
+              className={`${repMode === m ? "btn" : "btn-ghost"} btn-sm`}>{repMode === m ? "✓ " : ""}{t(label)}</button>))}
+          <div style={{ width: 300 }}>
+            <SearchSelect options={repGroupOpts} value={repGroup} onChange={(v) => setRepGroup(v)} placeholder={t("All groups")} /></div>
+        </div>
+      )}
       {spPick && (
         <div className="mb-3 flex items-center gap-2 flex-wrap">
           <span className="text-sm muted">{t("Report fields")}:</span>
