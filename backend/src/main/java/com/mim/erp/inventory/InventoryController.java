@@ -189,7 +189,7 @@ public class InventoryController {
             for (int i = 0; i < n; i++) aligns[i] = "R".equalsIgnoreCase(t.columns().get(i).align()) ? Element.ALIGN_RIGHT
                 : "C".equalsIgnoreCase(t.columns().get(i).align()) ? Element.ALIGN_CENTER : Element.ALIGN_LEFT;
 
-            float fs = t.fontSize() == null ? 9f : Math.max(7f, Math.min(18f, t.fontSize()));
+            float fs = t.fontSize() == null ? 9f : Math.max(7f, Math.min(20f, t.fontSize()));
             PdfPTable tbl = new PdfPTable(n);
             tbl.setTotalWidth(colW);
             tbl.setLockedWidth(true);

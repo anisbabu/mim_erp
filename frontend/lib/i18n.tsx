@@ -889,6 +889,7 @@ export const DICT: Record<string, { en: string; bn: string }> = {
   "Cheque was returned unpaid. A posted cheque is reversed.": { en: "Cheque was returned unpaid. A posted cheque is reversed.", bn: "চেক অপরিশোধিত ফেরত এসেছে। পোস্টকৃত চেক উল্টে যাবে।" },
   "Ordered": { en: "Ordered", bn: "অর্ডারকৃত" },
   "Balance": { en: "Balance", bn: "ব্যালেন্স" },
+  "Without zero balance": { en: "Without zero balance", bn: "শূন্য ব্যালেন্স বাদে" },
   "New balance": { en: "New balance", bn: "নতুন ব্যালেন্স" },
   "Not balanced": { en: "Not balanced", bn: "ব্যালেন্স হয়নি" },
   "Add line": { en: "Add line", bn: "লাইন যোগ" },

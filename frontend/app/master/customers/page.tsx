@@ -9,7 +9,7 @@ import CustomerPapersFields, { missingPapers } from "@/components/CustomerPapers
 import SearchSelect, { type Option } from "@/components/SearchSelect";
 import { ChevronDown, ChevronRight, IdCard, Truck } from "lucide-react";
 import { banglaName, followBanglaName } from "@/lib/banglaName";
-import { today } from "@/lib/fmt";
+import { today, fmtMoney } from "@/lib/fmt";
 import { downloadXlsx } from "@/lib/xlsx";
 import { savePdf } from "@/components/reports/ReportKit";
 
@@ -121,6 +121,15 @@ export default function CustomersPage() {
   }, [q, rows, byId]);
   // salesperson picked above the list: only their customers, and the PDF / Excel report of them
   const [spPick, setSpPick] = useState("");
+  // each customer's opening (start of this financial year) and balance now, for the report's money columns;
+  // only staff who may read the party summary get them — for the rest those columns stay blank
+  const [bal, setBal] = useState<Record<string, { opening: number; closing: number }>>({});
+  useEffect(() => {
+    endpoints.currentYear()
+      .then((fy) => endpoints.partySummary("CUSTOMER", fy.startDate, today()))
+      .then((ps) => setBal(Object.fromEntries(ps.rows.map((r) => [r.partyId, { opening: r.opening, closing: r.closing }]))))
+      .catch(() => {});
+  }, []);
   const spPickOpts: Option[] = useMemo(() => {
     const used = new Set(rows.filter((r) => !r.parentId && r.salespersonId).map((r) => r.salespersonId!));
     const list = employees.filter((e) => used.has(e.id)).map((e) => ({ value: e.id, label: dn(e), sublabel: e.code, keywords: dnBoth(e) }))
@@ -152,10 +161,28 @@ export default function CustomersPage() {
   const nm = (c?: Customer) => (c ? (bn ? c.nameBn || banglaName(c.name) : c.name) : "");
   const n = (v: string | number | null | undefined) => (v == null ? "" : bn ? String(v).replace(/[0-9]/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]) : String(v));
   const isGroup = (c: Customer) => (childrenOf[c.id]?.length ?? 0) > 0;
+  // a group's figure is the sum of every customer under it
+  const sumBal = (c: Customer, k: "opening" | "closing"): number =>
+    (bal[c.id]?.[k] ?? 0) + (childrenOf[c.id] ?? []).reduce((x, ch) => x + sumBal(ch, k), 0);
+  const money = (v: number) => (Math.abs(v) < 0.005 ? "" : n(fmtMoney(Math.abs(v))) + (v < 0 ? " " + t("Cr") : ""));
   const rc = (code?: string) => (code ?? "").replace(/^CUS-/i, "C-");   // report shows CUS-0259 as C-0259 (saved code unchanged)
+  // "Without zero balance": leave out customers (and whole groups) whose money columns are all zero;
+  // with no money column picked, the balance now decides
+  const [hideZero, setHideZero] = useState(false);
+  useEffect(() => { setHideZero(localStorage.getItem("mim_cust_report_nozero") === "1"); }, []);
+  function toggleHideZero() {
+    setHideZero((v) => { localStorage.setItem("mim_cust_report_nozero", v ? "0" : "1"); return !v; });
+  }
+  // zero = this customer and everyone under it are zero (a group whose pluses and minuses cancel still shows)
+  const isZero = (c: Customer): boolean => {
+    const ks = (["opening", "balance"] as const).filter((k) => repKeys.includes(k));
+    const own = (ks.length ? ks : (["balance"] as const)).every((k) => Math.abs(bal[c.id]?.[k === "balance" ? "closing" : "opening"] ?? 0) < 0.005);
+    return own && (childrenOf[c.id] ?? []).every(isZero);
+  };
   function reportRows() {
     const out: { c: Customer; level: number; root: Customer }[] = [];
     const walk = (c: Customer, level: number, root: Customer) => {
+      if (hideZero && isZero(c)) return;   // a group adds up its customers, so a zero group has nothing to show
       if (c.type !== "INDIVIDUAL") out.push({ c, level, root });   // cash customers have no salesperson
       for (const k of childrenOf[c.id] ?? []) walk(k, level + 1, root);
     };
@@ -168,24 +195,28 @@ export default function CustomersPage() {
   // Report fields: SL and Name always; the rest are picked (saved in this browser). Default: Code, Mobile, Address.
   // "fit" columns are as wide as their longest value; "flex" columns share what is left (Name gets the biggest share).
   type RepRow = { c: Customer; level: number; i: number };
-  type RepField = { key: string; label: string; align: "L" | "R" | "C"; fit?: boolean; share?: number; en?: boolean;
+  type RepField = { key: string; label: string; align: "L" | "R" | "C"; fit?: boolean; share?: number; en?: boolean; digits?: number;
     val: (r: RepRow) => string | number; xl?: (r: RepRow) => string | number };
   const REPORT_FIELDS: RepField[] = [
-    { key: "sl", label: "SL", align: "C", fit: true, val: (r) => n(r.i + 1), xl: (r) => (bn ? n(r.i + 1) : r.i + 1) },
+    { key: "sl", digits: 0.9, label: "#", align: "C", fit: true, val: (r) => n(r.i + 1), xl: (r) => (bn ? n(r.i + 1) : r.i + 1) },
     { key: "code", label: "Code", align: "L", fit: true, val: (r) => tx(rc(r.c.code)) },
     { key: "name", label: "Name", align: "L", share: 3, val: (r) => "· ".repeat(r.level) + nm(r.c), xl: (r) => "    ".repeat(r.level) + nm(r.c) },
     { key: "under", label: "Under", align: "L", share: 2, val: (r) => nm(r.c.parentId ? byId[r.c.parentId] : undefined) },
     { key: "type", label: "Type", align: "L", fit: true, val: (r) => (r.c.type === "PARTY" ? t("Party (credit)") : t("Individual (cash)")) },
-    { key: "mobile", label: "Mobile", align: "L", fit: true, val: (r) => tx(r.c.mobile) },
+    { key: "mobile", digits: 1.05, label: "Mobile", align: "L", fit: true, val: (r) => tx(r.c.mobile) },
     { key: "otherPhones", label: "Other phones", align: "L", share: 1.2, val: (r) => tx(r.c.otherPhones) },
     { key: "contact", label: "Contact person", align: "L", share: 1.5, val: (r) => tx(r.c.contactPerson) },
     { key: "email", label: "Email", align: "L", share: 1.5, en: true, val: (r) => r.c.email ?? "" },   // English only: left out in Bangla
     { key: "address", label: "Address", align: "L", share: 2.5, val: (r) => tx(r.c.address) },
-    { key: "creditLimit", label: "Credit limit", align: "R", fit: true, val: (r) => (r.c.parentId ? "" : n(r.c.creditLimit ?? 0)),
+    { key: "creditLimit", digits: 0.9, label: "Credit limit", align: "R", fit: true, val: (r) => (r.c.parentId ? "" : n(r.c.creditLimit ?? 0)),
       xl: (r) => (r.c.parentId ? "" : bn ? n(r.c.creditLimit ?? 0) : Number(r.c.creditLimit ?? 0)) },
-    { key: "creditDays", label: "Credit days", align: "R", fit: true, val: (r) => (r.c.parentId ? "" : n(r.c.creditDays ?? 0)),
+    { key: "creditDays", digits: 0.9, label: "Credit days", align: "R", fit: true, val: (r) => (r.c.parentId ? "" : n(r.c.creditDays ?? 0)),
       xl: (r) => (r.c.parentId ? "" : bn ? n(r.c.creditDays ?? 0) : Number(r.c.creditDays ?? 0)) },
     { key: "delivery", label: "Delivery address", align: "L", share: 2, val: (r) => tx(r.c.deliveryAddress) },
+    { key: "opening", digits: 0.81, label: "Opening balance", align: "R", fit: true, val: (r) => money(sumBal(r.c, "opening")),
+      xl: (r) => (bn ? money(sumBal(r.c, "opening")) : Number(sumBal(r.c, "opening").toFixed(2))) },
+    { key: "balance", digits: 0.81, label: "Balance", align: "R", fit: true, val: (r) => money(sumBal(r.c, "closing")),
+      xl: (r) => (bn ? money(sumBal(r.c, "closing")) : Number(sumBal(r.c, "closing").toFixed(2))) },
   ];
   const ALWAYS = ["sl", "name"];
   const [repKeys, setRepKeys] = useState<string[]>(["sl", "code", "name", "mobile", "address"]);
@@ -202,18 +233,21 @@ export default function CustomersPage() {
   }
   const repFields = () => REPORT_FIELDS.filter((f) => repKeys.includes(f.key) && !(bn && f.en));
 
-  // PDF on A4 (portrait 539pt wide; over 6 fields the server prints landscape, 785pt): the biggest text size (9-16pt)
-  // at which the fit columns hold their longest value and each flex column still gets about 22 characters.
+  // PDF on A4 (portrait 539pt wide; over 6 fields the server prints landscape, 785pt): the biggest text size (9-20pt)
+  // at which the fit columns hold their longest value and each flex column still gets about 18 characters.
   // Fewer fields = bigger text.
   function pdfLayout(fs: RepField[], rows: string[][]): { size: number; widths: number[] } {
     const longest = fs.map((f, ci) => Math.max(t(f.label).length, ...rows.map((r) => String(r[ci]).length)));
     const cw = (size: number) => size * (bn ? 0.62 : 0.58);   // average character width
-    const fitW = (ci: number, size: number) => Math.min(16, longest[ci]) * cw(size) + 10;
+    // the text size is picked with roomy columns; then number columns (mobile, money: digits are narrower than
+    // letters) are drawn tighter and the room they free goes to Name and the other text columns
+    const roomy = (ci: number, size: number) => Math.min(16, longest[ci]) * cw(size) + 10;
+    const fitW = (ci: number, size: number) => (fs[ci].digits ? Math.min(16, longest[ci]) * cw(size) * fs[ci].digits! + 8 : roomy(ci, size));
     const W = fs.length > 6 ? 785 : 539;
-    let size = 16;
+    let size = 20;
     for (; size > 9; size -= 0.5) {
-      const fixed = fs.reduce((x, f, ci) => x + (f.fit ? fitW(ci, size) : 0), 0);
-      const flexMin = fs.filter((f) => !f.fit).length * (22 * cw(size) + 10);
+      const fixed = fs.reduce((x, f, ci) => x + (f.fit ? roomy(ci, size) : 0), 0);
+      const flexMin = fs.filter((f) => !f.fit).length * (18 * cw(size) + 10);
       if (fixed + flexMin <= W) break;
     }
     const fixed = fs.reduce((x, f, ci) => x + (f.fit ? fitW(ci, size) : 0), 0);
@@ -382,6 +416,8 @@ export default function CustomersPage() {
             return <button key={f.key} type="button" aria-pressed={on} disabled={fixed} onClick={() => toggleRepKey(f.key)}
               className={`${on ? "btn" : "btn-ghost"} btn-sm`}>{on ? "✓ " : ""}{t(f.label)}</button>;
           })}
+          <button type="button" aria-pressed={hideZero} onClick={toggleHideZero}
+            className={`${hideZero ? "btn" : "btn-ghost"} btn-sm`}>{hideZero ? "✓ " : ""}{t("Without zero balance")}</button>
           <span className="text-xs muted">{t("Fewer fields print bigger text.")}</span>
         </div>
       )}
