@@ -50,7 +50,7 @@ export default function ChallanPage() {
     endpoints.suppliers().then(setSuppliers).catch(() => {});
     endpoints.users()
       // admins and managers sell too; only accountants are left out
-      .then((u) => setSalespeople(u.filter((x) => x.active && x.role !== "ACCOUNTANT" && x.role !== "INVENTORY")
+      .then((u) => setSalespeople(u.filter((x) => x.active && x.role !== "ACCOUNTANT" && x.role !== "INVENTORY" && x.role !== "ACCOUNTS_OFFICER")
         .sort((p, q) => (p.fullName || p.username).localeCompare(q.fullName || q.username))))
       .catch(() => {});
   }, []);

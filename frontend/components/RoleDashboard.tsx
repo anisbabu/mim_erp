@@ -64,6 +64,7 @@ const W: Record<string, [string, string]> = {
   myWh: ["My warehouse", "আমার গুদাম"], allWh: ["All warehouses", "সব গুদাম"], chart: ["Sales - last 7 days", "বিক্রয় - গত ৭ দিন"],
   top: ["Top 5 products this month", "এ মাসের সেরা ৫ পণ্য"], updated: ["Updated", "হালনাগাদ"],
   title_INVENTORY: ["Warehouse - today", "গুদাম - আজ"], title_SALESPERSON: ["My sales - today", "আমার বিক্রয় - আজ"],
+  title_ACCOUNTS_OFFICER: ["Sales entry - today", "বিক্রয় এন্ট্রি - আজ"],
   title_ACCOUNTANT: ["Accounts - today", "হিসাব - আজ"], title_MANAGER: ["My shop - today", "আমার দোকান - আজ"], title_ADMIN: ["Whole business - today", "পুরো ব্যবসা - আজ"],
 };
 

@@ -361,6 +361,12 @@ export type RegisterBill = {
 };
 export type RegisterPart = RegisterSums & { bills: RegisterBill[] };
 export type SalesRegister = { from: string; to: string; credit: RegisterPart; cash: RegisterPart; total: RegisterSums };
+/** One line per bill of the register, with a running total. */
+export type SalesLedger = {
+  from: string; to: string; total: number; sums: Record<"CASH" | "BANK" | "CREDIT", number>;
+  rows: { id: string; date: string; refNo: string; customer: string; customerBn?: string; salesperson?: string; salespersonBn?: string;
+    mode: "CREDIT" | "CASH" | "BANK"; amount: number; running: number }[];
+};
 export type DailyDueAmounts = {
   opening: number; newDue: number; collection: number; moreDue: number; moreCollection: number; closing: number; sales: number;
 };
@@ -443,7 +449,7 @@ export type BankAccountSave = {
   odLimit?: number | null; note?: string; active?: boolean; defaultDeposit?: boolean; openingBalance?: number | null;
 };
 
-export type Role = "SALESPERSON" | "MANAGER" | "ACCOUNTANT" | "ADMIN" | "INVENTORY";
+export type Role = "SALESPERSON" | "MANAGER" | "ACCOUNTANT" | "ADMIN" | "INVENTORY" | "ACCOUNTS_OFFICER";
 /** Sales Person Commission report (GET /api/sales/reports/commission). */
 export type CommissionRow = { soId: string; date: string; invoiceNo: string; kind: "PCT" | "FLAT"; rate: number; net: number; commission: number };
 export type CommissionGroup = { salespersonId: string; name: string; nameBn: string | null; label: string; labelBn: string | null;
@@ -735,6 +741,7 @@ export const endpoints = {
   saveCommissionRates: (b: { userId: string; kind: "PCT" | "FLAT"; rate: number }[]) =>
     api.put<CommissionRate[]>("/api/sales/reports/commission/rates", b),
   salesRegister: (from: string, to: string) => api.get<SalesRegister>(`/api/accounting/reports/sales-register?from=${from}&to=${to}`),
+  salesLedger: (from: string, to: string, mode: string) => api.get<SalesLedger>(`/api/accounting/reports/sales-ledger?from=${from}&to=${to}&mode=${mode}`),
   dailyDue:     (date: string) => api.get<DailyDue>(`/api/accounting/reports/daily-due?date=${date}`),
   aging:        (type: "CUSTOMER" | "SUPPLIER", asOf: string) =>
                   api.get<AgingReport>(`/api/accounting/reports/aging?type=${type}&asOf=${asOf}`),
@@ -817,7 +824,7 @@ export const endpoints = {
     return res.blob();
   },
   /** PDF of a non-year report; `query` is the already-encoded query string without lang. */
-  reportPdfQuery: async (path: "reports/ledger" | "reports/sales-register" | "reports/daily-due" | "reports/parties" | "reports/aging" | "reports/tax" | "reports/checks", query: string, lang: "en" | "bn"): Promise<Blob> => {
+  reportPdfQuery: async (path: "reports/ledger" | "reports/sales-register" | "reports/sales-ledger" | "reports/daily-due" | "reports/parties" | "reports/aging" | "reports/tax" | "reports/checks", query: string, lang: "en" | "bn"): Promise<Blob> => {
     const token = loadToken();
     const res = await fetch(`${BASE}/api/accounting/${path}/pdf?${query}${query ? "&" : ""}lang=${lang}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},

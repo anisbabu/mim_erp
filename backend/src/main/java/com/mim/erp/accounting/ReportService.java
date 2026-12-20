@@ -421,20 +421,21 @@ public class ReportService {
         String f = from.toString(), t = to.toString();
         Map<UUID, Map<String, Object>> bills = new LinkedHashMap<>();
         for (Map<String, Object> r : jdbc.queryForList("""
-            select d.*, c.code as customer_code, c.name as customer_name, c.name_bn as customer_name_bn
-            from (select o.id, o.so_no as ref, o.order_date as day, o.created_at, o.customer_id, o.payment_mode as mode,
+            select d.*, coalesce(u.full_name, u.username) as seller, u.full_name_bn as seller_bn, c.code as customer_code, c.name as customer_name, c.name_bn as customer_name_bn
+            from (select o.id, o.so_no as ref, o.order_date as day, o.created_at, o.customer_id, o.salesperson_id, o.payment_mode as mode,
                          o.transport_and_lifting as transport, o.lifting, o.discount_by,
                          exists (select 1 from so_line l where l.so_id = o.id and l.qty_pending > 0) as pending
                   from sales_order o where o.order_date between ?::date and ?::date and o.status not in ('DRAFT','CANCELLED')
                   union all
-                  select dc.id, dc.dc_no, dc.challan_date, dc.created_at, dc.customer_id, 'CREDIT', 0, null::numeric, dc.discount_by, false
+                  select dc.id, dc.dc_no, dc.challan_date, dc.created_at, dc.customer_id, dc.salesperson_id, 'CREDIT', 0, null::numeric, dc.discount_by, false
                   from delivery_challan dc where dc.so_id is null and dc.status <> 'CANCELLED' and dc.challan_date between ?::date and ?::date) d
-            join customer c on c.id = d.customer_id
+            join customer c on c.id = d.customer_id left join app_user u on u.id = d.salesperson_id
             order by d.day, d.created_at, d.ref
         """, f, t, f, t)) {
             Map<String, Object> b = new LinkedHashMap<>();
             b.put("id", r.get("id")); b.put("refNo", r.get("ref")); b.put("date", String.valueOf(r.get("day")));
             b.put("customerCode", r.get("customer_code")); b.put("customer", r.get("customer_name")); b.put("customerBn", r.get("customer_name_bn"));
+            b.put("salesperson", r.get("seller")); b.put("salespersonBn", r.get("seller_bn"));
             b.put("mode", r.get("mode")); b.put("pending", r.get("pending")); b.put("discountBy", r.get("discount_by"));
             b.put("transport", bd(r.get("transport")));
             b.put("lifting", r.get("lifting"));   // part of transport; null = the two were typed as one amount
@@ -485,6 +486,32 @@ public class ReportService {
         Map<String, Object> grand = registerPart(all);
         grand.remove("bills");
         out.put("total", grand);
+        return out;
+    }
+
+    /** One line per bill with a running total: the sales register's bills and amounts, without the items. */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> salesLedger(LocalDate from, LocalDate to, String mode) {
+        Map<String, Object> reg = salesRegister(from, to, mode);
+        List<Map<String, Object>> bills = new ArrayList<>();
+        for (String part : List.of("credit", "cash")) bills.addAll((List<Map<String, Object>>) ((Map<String, Object>) reg.get(part)).get("bills"));
+        bills.sort(java.util.Comparator.comparing((Map<String, Object> b) -> (String) b.get("date")).thenComparing(b -> String.valueOf(b.get("refNo"))));
+        BigDecimal run = BigDecimal.ZERO;
+        Map<String, BigDecimal> sums = new LinkedHashMap<>();
+        for (String m : List.of("CASH", "BANK", "CREDIT")) sums.put(m, BigDecimal.ZERO);
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (Map<String, Object> b : bills) {
+            BigDecimal net = (BigDecimal) b.get("net");
+            run = run.add(net);
+            sums.merge(String.valueOf(b.get("mode")), net, BigDecimal::add);
+            Map<String, Object> o = new LinkedHashMap<>();
+            for (String k : List.of("id", "date", "refNo", "customer", "customerBn", "salesperson", "salespersonBn", "mode")) o.put(k, b.get(k));
+            o.put("amount", net); o.put("running", run);
+            rows.add(o);
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("from", reg.get("from")); out.put("to", reg.get("to"));
+        out.put("rows", rows); out.put("sums", sums); out.put("total", run);
         return out;
     }
 

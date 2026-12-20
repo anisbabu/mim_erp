@@ -11,7 +11,7 @@ import { followBanglaName } from "@/lib/banglaName";
 
 export default function UsersPage() {
   const { t, dn } = useI18n();
-  const roleLabel = (r: string) => t(r[0] + r.slice(1).toLowerCase());
+  const roleLabel = (r: string) => t(r === "ACCOUNTS_OFFICER" ? "Accounts Officer" : r[0] + r.slice(1).toLowerCase());
   const [users, setUsers] = useState<UserView[]>([]);
   const [q, setQ] = useState("");
   const [shops, setShops] = useState<Shop[]>([]);
@@ -51,9 +51,9 @@ export default function UsersPage() {
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   const empName = (id?: string) => { const e = employees.find((x) => x.id === id); return e ? dn(e) : ""; };
 
-  const bindsShops = role === "SALESPERSON" || role === "MANAGER";
+  const bindsShops = role === "SALESPERSON" || role === "MANAGER" || role === "ACCOUNTS_OFFICER";
   const single = role === "SALESPERSON";
-  const editBindsShops = editRole === "SALESPERSON" || editRole === "MANAGER";
+  const editBindsShops = editRole === "SALESPERSON" || editRole === "MANAGER" || editRole === "ACCOUNTS_OFFICER";
   const editSingle = editRole === "SALESPERSON";
 
   function toggleShop(id: string) {
@@ -97,6 +97,9 @@ export default function UsersPage() {
     if (role === "MANAGER" && shopIds.length === 0) {
       setMsg({ kind: "err", text: t("A manager needs at least one shop.") }); return;
     }
+    if (role === "ACCOUNTS_OFFICER" && shopIds.length === 0) {
+      setMsg({ kind: "err", text: t("An accounts officer needs at least one shop.") }); return;
+    }
     if (role === "SALESPERSON" && (!fullName.trim() || !mobile.trim())) {
       setMsg({ kind: "err", text: t("A salesperson's name and mobile number are required.") }); return;
     }
@@ -120,6 +123,9 @@ export default function UsersPage() {
     }
     if (editRole === "MANAGER" && editShopIds.length === 0) {
       setEditMsg({ kind: "err", text: t("A manager needs at least one shop.") }); return;
+    }
+    if (editRole === "ACCOUNTS_OFFICER" && editShopIds.length === 0) {
+      setEditMsg({ kind: "err", text: t("An accounts officer needs at least one shop.") }); return;
     }
     if (editRole === "SALESPERSON" && (!editFullName.trim() || !editMobile.trim())) {
       setEditMsg({ kind: "err", text: t("A salesperson's name and mobile number are required.") }); return;
@@ -187,6 +193,7 @@ export default function UsersPage() {
               <option value="SALESPERSON">{t("Salesperson")}</option>
               <option value="MANAGER">{t("Manager")}</option>
               <option value="ACCOUNTANT">{t("Accountant")}</option>
+              <option value="ACCOUNTS_OFFICER">{t("Accounts Officer")}</option>
               <option value="INVENTORY">{t("Inventory")}</option>
               <option value="ADMIN">{t("Admin")}</option>
             </Select>
@@ -270,6 +277,7 @@ export default function UsersPage() {
                 <option value="SALESPERSON">{t("Salesperson")}</option>
                 <option value="MANAGER">{t("Manager")}</option>
                 <option value="ACCOUNTANT">{t("Accountant")}</option>
+              <option value="ACCOUNTS_OFFICER">{t("Accounts Officer")}</option>
                 <option value="INVENTORY">{t("Inventory")}</option>
                 <option value="ADMIN">{t("Admin")}</option>
               </Select>

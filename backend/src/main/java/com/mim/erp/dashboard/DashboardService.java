@@ -155,6 +155,7 @@ public class DashboardService {
             case "ACCOUNTANT" -> accountant(p);
             case "MANAGER" -> manager(p);
             case "ADMIN" -> admin(p);
+            case "ACCOUNTS_OFFICER" -> officer(p);
             default -> List.of();
         };
         out.put("cards", cards);
@@ -458,7 +459,24 @@ public class DashboardService {
     // ------------------------------------------------------------------ manager
     private List<Map<String, Object>> manager(MapSqlParameterSource p) {
         List<Map<String, Object>> cards = new ArrayList<>();
-        String shop = "(:allShops or s.shop_id in (:shops))";
+        cards.add(salesBySeller(p));
+        cards.add(waitingForStock(p, SHOP));
+        cards.add(customerDues(p, "true", "customerDues"));
+        cards.add(runningLow(p, false));
+        cards.add(overrides(p, SHOP));
+        return cards;
+    }
+
+    /** Accounts officer keys in other people's sales: the day by salesperson, what is still to deliver, and low stock. */
+    private List<Map<String, Object>> officer(MapSqlParameterSource p) {
+        return List.of(salesBySeller(p), waitingForStock(p, SHOP), runningLow(p, false));
+    }
+
+    private static final String SHOP = "(:allShops or s.shop_id in (:shops))";
+
+    /** Today's sales in the user's shops, one row per salesperson. */
+    private Map<String, Object> salesBySeller(MapSqlParameterSource p) {
+        String shop = SHOP;
         List<List<Object>> bySeller = rows("""
             select coalesce(u.full_name, u.username, '-'), sum(%s) filter (where s.order_date = :today) t,
                    sum(%s) filter (where s.order_date = :yesterday), count(*) filter (where s.order_date = :today)
@@ -475,13 +493,7 @@ public class DashboardService {
             from sales_order s left join app_user u on u.id = s.salesperson_id left join customer c on c.id = s.customer_id
             where s.status <> 'CANCELLED' and s.order_date = :today and %s order by 1, s.so_no
         """.formatted(CUSTOMER_NAME, ORDER_VALUE, shop), p, List.of("Sales invoice", "Customer", "$Amount", "Payment"), "/sales/orders"));
-        cards.add(sellerCard);
-
-        cards.add(waitingForStock(p, shop));
-        cards.add(customerDues(p, "true", "customerDues"));
-        cards.add(runningLow(p, false));
-        cards.add(overrides(p, shop));
-        return cards;
+        return sellerCard;
     }
 
     private static BigDecimal change(BigDecimal now, BigDecimal before) {

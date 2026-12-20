@@ -103,7 +103,7 @@ public class SalesService {
     /**
      * Resolve which shop this sale belongs to, based on the logged-in user:
      *   SALESPERSON — forced to their single assigned shop (request value ignored)
-     *   MANAGER     — must be one of their assigned shops
+     *   MANAGER, ACCOUNTS_OFFICER — must be one of their assigned shops
      *   ADMIN       — any shop (must be supplied)
      *   ACCOUNTANT  — cannot raise sales
      */
@@ -115,7 +115,7 @@ public class SalesService {
                     throw new ApiException("Your account isn't bound to exactly one shop — contact an admin");
                 return u.getShopIds().iterator().next();
             }
-            case "MANAGER" -> {
+            case "MANAGER", "ACCOUNTS_OFFICER" -> {
                 if (u.getShopIds().isEmpty())
                     throw new ApiException("Your account isn't assigned to any shop — contact an admin");
                 if (requestedShopId != null && !u.getShopIds().contains(requestedShopId))
@@ -140,6 +140,9 @@ public class SalesService {
         AppUser u = currentUser.me();
         if ("SALESPERSON".equals(u.getRole())) return u.getId();
         if (requested == null) throw new ApiException("Select a salesperson");
+        // an accounts officer only keys in other people's sales
+        if (users.findById(requested).map(x -> "ACCOUNTS_OFFICER".equals(x.getRole())).orElse(false))
+            throw new ApiException("An accounts officer cannot be the salesperson. Choose who made the sale");
         return requested;
     }
 

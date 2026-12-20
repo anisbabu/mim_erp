@@ -46,6 +46,10 @@ public class UserService {
                 if (shops.isEmpty())
                     throw new ApiException("A manager must be assigned to at least one shop");
             }
+            case "ACCOUNTS_OFFICER" -> {
+                if (shops.isEmpty())
+                    throw new ApiException("An accounts officer must be assigned to at least one shop");
+            }
             case "ADMIN", "ACCOUNTANT", "INVENTORY" -> shops = new HashSet<>(); // company-wide, no binding
             default -> throw new ApiException("Unknown role: " + role);
         }
@@ -82,6 +86,10 @@ public class UserService {
             case "MANAGER" -> {
                 if (shops.isEmpty())
                     throw new ApiException("A manager must be assigned to at least one shop");
+            }
+            case "ACCOUNTS_OFFICER" -> {
+                if (shops.isEmpty())
+                    throw new ApiException("An accounts officer must be assigned to at least one shop");
             }
             case "ADMIN", "ACCOUNTANT", "INVENTORY" -> shops = new HashSet<>();
             default -> throw new ApiException("Unknown role: " + role);

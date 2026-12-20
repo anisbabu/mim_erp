@@ -75,7 +75,7 @@ public class SecurityConfig {
                         "/api/inventory/available", "/api/inventory/overview",
                         "/api/accounting/accounts").authenticated()
                 // sales staff can add a customer from the sales screens
-                .requestMatchers(HttpMethod.POST, "/api/master/customers").hasAnyRole("SALESPERSON", "MANAGER", "ADMIN")
+                .requestMatchers(HttpMethod.POST, "/api/master/customers").hasAnyRole("SALESPERSON", "ACCOUNTS_OFFICER", "MANAGER", "ADMIN")
                 // master data writes — every method, not only POST: PUT and DELETE used to fall through
                 // to "any authenticated user", so any role could edit or delete master records
                 .requestMatchers("/api/master/**").hasRole("ADMIN")
@@ -84,11 +84,11 @@ public class SecurityConfig {
                 // purchasing
                 .requestMatchers("/api/purchase/**").hasAnyRole("MANAGER", "ADMIN")
                 // stock adjustments + variance report
-                .requestMatchers("/api/inventory/adjustments/**").hasAnyRole("MANAGER", "INVENTORY", "ADMIN")
+                .requestMatchers("/api/inventory/adjustments/**").hasAnyRole("ACCOUNTS_OFFICER", "MANAGER", "INVENTORY", "ADMIN")
                 .requestMatchers("/api/inventory/opening-import").hasRole("ADMIN")
-                .requestMatchers("/api/inventory/price-variance").hasAnyRole("MANAGER", "ACCOUNTANT", "INVENTORY", "ADMIN")
+                .requestMatchers("/api/inventory/price-variance").hasAnyRole("ACCOUNTS_OFFICER", "MANAGER", "ACCOUNTANT", "INVENTORY", "ADMIN")
                 // store ledger shows cost prices
-                .requestMatchers("/api/inventory/reports/store-ledger").hasAnyRole("MANAGER", "ACCOUNTANT", "INVENTORY", "ADMIN")
+                .requestMatchers("/api/inventory/reports/store-ledger").hasAnyRole("ACCOUNTS_OFFICER", "MANAGER", "ACCOUNTANT", "INVENTORY", "ADMIN")
                 // sales floor
                 .requestMatchers(HttpMethod.POST, "/api/sales/returns").hasAnyRole("MANAGER", "ADMIN")
                 // editing, cancelling or closing a sale
@@ -99,9 +99,9 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.PUT, "/api/sales/reports/commission/rates").hasAnyRole("MANAGER", "ADMIN")
                 .requestMatchers("/api/sales/reports/commission/rates").hasAnyRole("MANAGER", "ACCOUNTANT", "ADMIN")
                 .requestMatchers("/api/sales/reports/commission/**", "/api/sales/reports/commission")
-                    .hasAnyRole("SALESPERSON", "MANAGER", "ACCOUNTANT", "ADMIN")
-                .requestMatchers("/api/sales/customers/**").hasAnyRole("SALESPERSON", "MANAGER", "ACCOUNTANT", "ADMIN")
-                .requestMatchers("/api/sales/**").hasAnyRole("SALESPERSON", "MANAGER", "ADMIN")
+                    .hasAnyRole("SALESPERSON", "ACCOUNTS_OFFICER", "MANAGER", "ACCOUNTANT", "ADMIN")
+                .requestMatchers("/api/sales/customers/**").hasAnyRole("SALESPERSON", "ACCOUNTS_OFFICER", "MANAGER", "ACCOUNTANT", "ADMIN")
+                .requestMatchers("/api/sales/**").hasAnyRole("SALESPERSON", "ACCOUNTS_OFFICER", "MANAGER", "ADMIN")
                 .requestMatchers(HttpMethod.PUT, "/api/accounting/tax-settings").hasAnyRole("ACCOUNTANT", "ADMIN")
                 .requestMatchers("/api/accounting/bills/rebuild").hasRole("ADMIN")
                 // maker-checker: only a manager / admin releases a queued voucher; only an admin sets the limit
@@ -114,6 +114,11 @@ public class SecurityConfig {
                 // cash movements
                 .requestMatchers("/api/accounting/payments", "/api/accounting/petty-cash")
                     .hasAnyRole("ACCOUNTANT", "ADMIN")
+                // the only accounting an accounts officer sees: sales register, sales ledger, dues by customer group
+                .requestMatchers(HttpMethod.GET, "/api/accounting/reports/sales-register", "/api/accounting/reports/sales-register/pdf",
+                    "/api/accounting/reports/sales-ledger", "/api/accounting/reports/sales-ledger/pdf",
+                    "/api/accounting/customer-invoices/group-outstanding")
+                    .hasAnyRole("ACCOUNTS_OFFICER", "ACCOUNTANT", "MANAGER", "ADMIN")
                 // financial statements
                 .requestMatchers("/api/accounting/**").hasAnyRole("ACCOUNTANT", "MANAGER", "ADMIN")
                 .anyRequest().authenticated())
