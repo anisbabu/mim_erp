@@ -310,7 +310,8 @@ export type SupplierStockRow = { supplierId: string | null; productId: string; q
 export type DetailStockRow = { supplierId: string | null; productId: string; warehouseId: string; qty: number; value: number };
 /** A table exactly as shown, sent to the server to print as PDF. align: L | R | C. */
 export type PdfTable = { title: string; subtitle?: string; columns: { label: string; align: "L" | "R" | "C"; weight?: number }[];
-  rows: string[][]; total?: string[]; boldRows?: number[]; fontSize?: number };   // boldRows: 0-based rows printed bold; fontSize: table text pt (default 9)
+  rows: string[][]; total?: string[]; boldRows?: number[]; fontSize?: number;
+  spanRows?: number[]; fixedWidths?: boolean };   // spanRows: one cell across the table; fixedWidths: weights are points, no stretching   // boldRows: 0-based rows printed bold; fontSize: table text pt (default 9)
 export type StockStatusRow = { productId: string; onHand: number; committed: number; available: number; onOrder: number; value: number };
 export type CommittedRow = { soId: string; soNo: string; orderDate: string; customerId: string; customerName: string; qtyPending: number };
 export type StockSummaryRow = {

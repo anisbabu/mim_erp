@@ -144,7 +144,10 @@ public class InventoryController {
     /** A table exactly as shown on the stock page (current tab + filters, every row), printed as PDF. */
     public record PdfColumn(String label, String align, Float weight) {}
     public record PdfTable(String title, String subtitle, List<PdfColumn> columns, List<List<String>> rows, List<String> total,
-                           List<Integer> boldRows, Float fontSize) {}   // boldRows: 0-based rows printed bold (group headings); fontSize: table text, default 9
+                           List<Integer> boldRows, Float fontSize, List<Integer> spanRows, Boolean fixedWidths) {}
+    // boldRows: 0-based rows printed bold (group headings); fontSize: table text, default 9;
+    // spanRows: rows printed as one cell across the whole table (its first value; e.g. a supplier heading);
+    // fixedWidths: column weights are widths in points and the table is not stretched to the page (shrunk only if too wide)
 
     @PostMapping(value = "/stock-report/table", produces = "application/pdf")
     public ResponseEntity<byte[]> stockTablePdf(@RequestParam(defaultValue = "en") String lang, @RequestBody PdfTable t) {
@@ -184,7 +187,9 @@ public class InventoryController {
                 colW[i] = w == null || w <= 0 ? ("R".equalsIgnoreCase(t.columns().get(i).align()) ? 1.6f : 4f) : w;
                 sum += colW[i];
             }
-            for (int i = 0; i < n; i++) colW[i] = colW[i] / sum * pageW;
+            boolean fixed = Boolean.TRUE.equals(t.fixedWidths()) && sum <= pageW;
+            if (!fixed) for (int i = 0; i < n; i++) colW[i] = colW[i] / sum * pageW;
+            float tableW = fixed ? sum : pageW;
             int[] aligns = new int[n];
             for (int i = 0; i < n; i++) aligns[i] = "R".equalsIgnoreCase(t.columns().get(i).align()) ? Element.ALIGN_RIGHT
                 : "C".equalsIgnoreCase(t.columns().get(i).align()) ? Element.ALIGN_CENTER : Element.ALIGN_LEFT;
@@ -193,6 +198,7 @@ public class InventoryController {
             PdfPTable tbl = new PdfPTable(n);
             tbl.setTotalWidth(colW);
             tbl.setLockedWidth(true);
+            tbl.setHorizontalAlignment(Element.ALIGN_LEFT);
             tbl.setHeaderRows(1);
             for (int i = 0; i < n; i++) {
                 PdfPCell h = pdfText(true, cb, cache, nz(t.columns().get(i).label()), true, PdfKit.INK, aligns[i], colW[i], 3, fs);
@@ -200,8 +206,15 @@ public class InventoryController {
                 tbl.addCell(h);
             }
             Set<Integer> bold = t.boldRows() == null ? Set.of() : new HashSet<>(t.boldRows());
+            Set<Integer> span = t.spanRows() == null ? Set.of() : new HashSet<>(t.spanRows());
             if (t.rows() != null) for (int ri = 0; ri < t.rows().size(); ri++) {
                 List<String> r = t.rows().get(ri);
+                if (span.contains(ri)) {
+                    PdfPCell c = pdfText(true, cb, cache, r.isEmpty() ? "" : nz(r.get(0)), bold.contains(ri), Color.BLACK, Element.ALIGN_LEFT, tableW, 2.5f, fs);
+                    c.setColspan(n);
+                    tbl.addCell(c);
+                    continue;
+                }
                 for (int i = 0; i < n; i++)
                     tbl.addCell(pdfText(true, cb, cache, i < r.size() ? nz(r.get(i)) : "", bold.contains(ri), Color.BLACK, aligns[i], colW[i], 2.5f, fs));
             }

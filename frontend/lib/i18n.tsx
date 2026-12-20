@@ -899,7 +899,6 @@ export const DICT: Record<string, { en: string; bn: string }> = {
   "Balance": { en: "Balance", bn: "ব্যালেন্স" },
   "Without zero balance": { en: "Without zero balance", bn: "শূন্য ব্যালেন্স বাদে" },
   "All suppliers": { en: "All suppliers", bn: "সব সরবরাহকারী" },
-  "Supplier total": { en: "Supplier total", bn: "সরবরাহকারীর মোট" },
   "Supplier-wise PO report": { en: "Supplier-wise PO report", bn: "সরবরাহকারী অনুযায়ী পিও রিপোর্ট" },
   "Only with balance": { en: "Only with balance", bn: "শুধু বাকি আছে এমন" },
   "PO No": { en: "PO No", bn: "পিও নং" },

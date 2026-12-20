@@ -73,7 +73,7 @@ export default function SupplierPoReportPage() {
           due: Number(l.ordered), received: Number(l.received), balance: Number(l.balance) });
         sd += d; sr += r; sb += b; pos++;
       }
-      rows.push({ kind: "sub", name: `${t("Supplier total")}`, due: sd, received: sr, balance: sb });
+      rows.push({ kind: "sub", name: t("Subtotal"), due: sd, received: sr, balance: sb });
       gd += sd; gr += sr; gb += sb;
     }
     return { rows, pos, total: { due: gd, received: gr, balance: gb } };
@@ -88,8 +88,8 @@ export default function SupplierPoReportPage() {
   const cells = (r: Row): string[] => {
     const n = [qty(r.due), qty(r.received), qty(r.balance)];
     // supplier name and its total go in the widest text column (Item, else PO No) so they don't wrap
-    if (r.kind === "supplier") return showItems ? ["", "", r.name, "", "", ""] : ["", r.name, "", "", ""];
-    if (r.kind === "sub") return showItems ? ["", "", r.name, ...n] : ["", r.name, ...n];
+    if (r.kind === "supplier") return [r.name, "", ...(showItems ? [""] : []), "", "", ""];   // printed across the whole row
+    if (r.kind === "sub") return ["", r.name, ...(showItems ? [""] : []), ...n];
     if (r.kind === "item") return ["", "", r.name, ...n];
     return [date(r.date), digits(r.poNo ?? ""), ...(showItems ? [""] : []), ...n];
   };
@@ -97,14 +97,27 @@ export default function SupplierPoReportPage() {
 
   function downloadPdf() {
     if (!sheet) return;
+    const size = showItems ? 9 : 11;
+    const rows = sheet.rows.map(cells);
+    const total = totalCells();
+    const heads = cols();
+    // each column as wide as its longest value or heading (bold, so a little extra), no more;
+    // the Item column takes what is left of the A4 width at most
+    const textW = (v: string) => [...v].reduce((w, ch) => w + (/[\u0980-\u09FF]/.test(ch) ? 0.62 : 0.56), 0) * size * 1.1 + 10;
+    const measured = sheet.rows.map((r, i) => ({ r, cells: rows[i] })).filter((x) => x.r.kind !== "supplier").map((x) => x.cells);
+    const widths = heads.map((h, ci) => Math.max(textW(h), ...[...measured, total].map((c) => textW(c[ci] ?? ""))));
+    if (showItems) {
+      const rest = 539 - widths.reduce((x, w, ci) => x + (ci === 2 ? 0 : w), 0);
+      widths[2] = Math.min(widths[2], rest);
+    }
     savePdf(() => endpoints.stockTablePdf({
       title, subtitle: `${heading()}  ·  ${period()}`,
-      columns: cols().map((label, i) => ({ label, align: i < (showItems ? 3 : 2) ? "L" : "R",
-        weight: i === 0 ? 1.6 : i === 1 ? (showItems ? 1.6 : 4) : showItems && i === 2 ? 4.5 : 1.4 })),
-      rows: sheet.rows.map(cells),
-      total: totalCells(),
+      columns: heads.map((label, i) => ({ label, align: i < (showItems ? 3 : 2) ? "L" : "R", weight: widths[i] })),
+      rows, total,
       boldRows: sheet.rows.flatMap((r, i) => (r.kind === "supplier" || r.kind === "sub" || (showItems && r.kind === "po") ? [i] : [])),
-      fontSize: showItems ? 9 : 11,
+      spanRows: sheet.rows.flatMap((r, i) => (r.kind === "supplier" ? [i] : [])),
+      fixedWidths: true,
+      fontSize: size,
     }, bn ? "bn" : "en"), `${file()}.pdf`, setErr);
   }
   function downloadExcel() {
