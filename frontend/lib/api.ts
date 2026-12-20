@@ -193,6 +193,14 @@ export type PoDetails = {
 export type DirectPurchaseResult = {
   poId: string; poNo: string; grnNo: string; billNo: string; total: number; dueDate: string;
 };
+/** One PO line of the supplier-wise PO report (quantities: ordered, received so far, still to come). */
+export type SupplierPoLine = {
+  supplier_id: string; supplier_code: string; supplier_name: string; supplier_name_bn?: string | null;
+  po_id: string; po_no: string; order_date: string; status: string;
+  product_id: string; product_name: string; product_name_bn?: string | null; unit: string;
+  ordered: number; received: number; closed: number; balance: number;
+};
+
 /** Receipt / bill / payment progress of a PO. A PO is CLOSED once received, billed and paid. */
 export type PoProgress = {
   poId: string; status: string;
@@ -550,6 +558,8 @@ export const endpoints = {
   allPos:      () => api.get<PurchaseOrder[]>("/api/purchase/orders"),
   openPos:     () => api.get<PurchaseOrder[]>("/api/purchase/orders/open"),
   poProgress:  () => api.get<PoProgress[]>("/api/purchase/orders/progress"),
+  supplierPoReport: (from: string, to: string, supplierId?: string) =>
+    api.get<SupplierPoLine[]>(`/api/purchase/reports/supplier-po?from=${from}&to=${to}${supplierId ? `&supplierId=${supplierId}` : ""}`),
   poLastPrices: () => api.get<Record<string, number>>("/api/purchase/orders/last-prices"),
   poDetails:   (poId: string) => api.get<PoDetails>(`/api/purchase/orders/${poId}`),
   editPo:      (poId: string, b: unknown) => api.put<{ id: string; poNo: string; revision: number }>(`/api/purchase/orders/${poId}`, b),

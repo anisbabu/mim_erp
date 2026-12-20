@@ -310,6 +310,28 @@ public class PurchaseService {
 
     /** Receipt / bill / payment progress of every PO, for the PO list. */
     public java.util.Collection<java.util.Map<String, Object>> progress() { return poStatus.progress(null).values(); }
+
+    /** Supplier-wise PO report: one row per PO line (cancelled POs left out) with the quantity ordered,
+     *  received so far and still to come. Optional supplier and order-date range. */
+    public List<java.util.Map<String, Object>> supplierPoReport(UUID supplierId, java.time.LocalDate from, java.time.LocalDate to) {
+        return jdbc.queryForList("""
+            select s.id as supplier_id, s.code as supplier_code, s.name as supplier_name, s.name_bn as supplier_name_bn,
+                   po.id as po_id, po.po_no, po.order_date::text as order_date, po.status,
+                   p.id as product_id, coalesce(p.full_name, p.name) as product_name, p.name_bn as product_name_bn, p.unit,
+                   l.qty_ordered as ordered, coalesce(g.received, 0) as received, l.qty_closed as closed,
+                   greatest(l.qty_ordered - coalesce(g.received, 0) - l.qty_closed, 0) as balance
+            from po_line l
+            join purchase_order po on po.id = l.po_id
+            join supplier s on s.id = po.supplier_id
+            join product p on p.id = l.product_id
+            left join (select po_line_id, sum(qty_received) as received from grn_line group by po_line_id) g on g.po_line_id = l.id
+            where po.status <> 'CANCELLED'
+              and (?::uuid is null or po.supplier_id = ?::uuid)
+              and (?::date is null or po.order_date >= ?::date)
+              and (?::date is null or po.order_date <= ?::date)
+            order by s.name, po.order_date, po.po_no, l.line_no nulls last
+            """, supplierId, supplierId, from, from, to, to);
+    }
     /** Newest POs first for the list view. */
     public List<PurchaseOrder> allOrders()  { return pos.findAllByOrderByStatusDescCreatedAtDescPoNoDesc(); }
 
