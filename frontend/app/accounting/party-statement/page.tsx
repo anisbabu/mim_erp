@@ -282,8 +282,9 @@ export default function PartyStatementPage() {
         </div>
       )}
 
+      {/* open items + Match/Unmatch: on screen only, never on the printed statement */}
       {items && (items.bills.length > 0 || items.advances.length > 0) && (
-        <div className="card table-wrap">
+        <div className="card table-wrap no-print">
           <table className="tbl" style={{ minWidth: 700 }}>
             <thead><tr>
               <th style={{ textAlign: "left" }}>{t("Open item")}</th>
