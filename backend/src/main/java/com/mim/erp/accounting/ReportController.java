@@ -117,6 +117,21 @@ public class ReportController {
         return pdfResponse(StatementPdf.salesRegister(salesRegister(from, to, mode), mode, bn), "sales-register" + (bn ? "-bn" : ""));
     }
 
+    /** The register's bills one line each with a running total. mode = CREDIT | CASH for one part only. */
+    @GetMapping("/reports/sales-ledger")
+    public Map<String, Object> salesLedger(@RequestParam(required = false) String from, @RequestParam(required = false) String to,
+                                           @RequestParam(required = false) String mode) {
+        LocalDate f = date(from, LocalDate.now());
+        return reports.salesLedger(f, date(to, f), mode);
+    }
+
+    @GetMapping(value = "/reports/sales-ledger/pdf", produces = "application/pdf")
+    public ResponseEntity<byte[]> salesLedgerPdf(@RequestParam(required = false) String from, @RequestParam(required = false) String to,
+                                                 @RequestParam(required = false) String mode, @RequestParam(defaultValue = "en") String lang) {
+        boolean bn = com.mim.erp.common.PdfKit.isBn(lang);
+        return pdfResponse(StatementPdf.salesLedger(salesLedger(from, to, mode), mode, bn), "sales-ledger" + (bn ? "-bn" : ""));
+    }
+
     @GetMapping("/reports/aging")
     public Map<String, Object> aging(@RequestParam(defaultValue = "CUSTOMER") String type, @RequestParam(required = false) String asOf) {
         return reports.aging(type, date(asOf, LocalDate.now()));

@@ -17,7 +17,7 @@ public class AppUser {
     private String fullName;
     private String fullNameBn;
     private String mobile;
-    private String role;            // SALESPERSON | MANAGER | ACCOUNTANT | ADMIN | INVENTORY
+    private String role;            // SALESPERSON | MANAGER | ACCOUNTANT | ADMIN | INVENTORY | ACCOUNTS_OFFICER
     private boolean active = true;
     /** The HR employee this login is (customer.salesperson_id points at employee); null = not linked. */
     @Column(name = "employee_id")

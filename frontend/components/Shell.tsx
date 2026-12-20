@@ -23,8 +23,8 @@ type Item = { href: string; label: string; roles: Role[]; icon: LucideIcon; also
 type Heading = { heading: string; inline?: boolean };   // caption that splits a group into sub-sections; inline = links straight in the navbar, no dropdown
 type Entry = Item | Heading;
 const isHeading = (e: Entry): e is Heading => "heading" in e;
-const ALL: Role[] = ["SALESPERSON", "MANAGER", "ACCOUNTANT", "ADMIN", "INVENTORY"];
-const SALES: Role[] = ["SALESPERSON", "MANAGER", "ADMIN"];
+const ALL: Role[] = ["SALESPERSON", "MANAGER", "ACCOUNTANT", "ADMIN", "INVENTORY", "ACCOUNTS_OFFICER"];
+const SALES: Role[] = ["SALESPERSON", "ACCOUNTS_OFFICER", "MANAGER", "ADMIN"];
 const BOOKS: Role[] = ["ACCOUNTANT", "ADMIN"];
 
 // one group = one app: tile in the app switcher, its items become the top menu
@@ -40,11 +40,11 @@ const groups: Group[] = [
   ]},
   { label: "Inventory", icon: Boxes, color: "#e99d00", items: [
     { href: "/inventory/stock", label: "Stock on hand", roles: ALL, icon: Boxes },
-    { href: "/inventory/variance", label: "Price variance", roles: ["MANAGER", "ACCOUNTANT", "INVENTORY", "ADMIN"], icon: Scale },
-    { href: "/inventory/adjust", label: "Stock adjustment", roles: ["MANAGER", "INVENTORY", "ADMIN"], icon: ArrowLeftRight },
-    { href: "/gate", label: "Gate pass", roles: ["MANAGER", "INVENTORY", "ADMIN"], icon: ScanLine },
+    { href: "/inventory/variance", label: "Price variance", roles: ["ACCOUNTS_OFFICER", "MANAGER", "ACCOUNTANT", "INVENTORY", "ADMIN"], icon: Scale },
+    { href: "/inventory/adjust", label: "Stock adjustment", roles: ["ACCOUNTS_OFFICER", "MANAGER", "INVENTORY", "ADMIN"], icon: ArrowLeftRight },
+    { href: "/gate", label: "Gate pass", roles: ["ACCOUNTS_OFFICER", "MANAGER", "INVENTORY", "ADMIN"], icon: ScanLine },
     { heading: "Reports" },
-    { href: "/inventory/reports/store-ledger", label: "Store ledger", roles: ["MANAGER", "ACCOUNTANT", "INVENTORY", "ADMIN"], icon: BookOpen },
+    { href: "/inventory/reports/store-ledger", label: "Store ledger", roles: ["ACCOUNTS_OFFICER", "MANAGER", "ACCOUNTANT", "INVENTORY", "ADMIN"], icon: BookOpen },
     { href: "/inventory/reports/item-wise", label: "Item wise stock", roles: ALL, icon: Package },
     { href: "/inventory/reports/group-wise", label: "Group wise stock", roles: ALL, icon: ListTree },
     { href: "/inventory/reports/category-wise", label: "Category wise stock", roles: ALL, icon: LayoutGrid },
@@ -84,7 +84,8 @@ const groups: Group[] = [
     { href: "/accounting/petty-cash", label: "Petty cash", roles: BOOKS, icon: Wallet, hidden: true },
     { href: "/accounting/bank-recon", label: "Bank reconciliation", roles: BOOKS, icon: Scale },
     { heading: "Reports" },
-    { href: "/accounting/sales-register", label: "Sales register", roles: ["ACCOUNTANT", "MANAGER", "ADMIN"], icon: ReceiptText },
+    { href: "/accounting/sales-register", label: "Sales register", roles: ["ACCOUNTS_OFFICER", "ACCOUNTANT", "MANAGER", "ADMIN"], icon: ReceiptText },
+    { href: "/accounting/sales-ledger", label: "Sales ledger", roles: ["ACCOUNTS_OFFICER", "ACCOUNTANT", "MANAGER", "ADMIN"], icon: BookOpen },
     { href: "/accounting/daily-due", label: "Daily due & collection", roles: ["ACCOUNTANT", "MANAGER", "ADMIN"], icon: CalendarRange },
     { href: "/accounting/party-statement", label: "Party statement", roles: ["ACCOUNTANT", "MANAGER", "ADMIN"], icon: Contact },
     { href: "/accounting/bank-book", label: "Bank book", roles: ["ACCOUNTANT", "MANAGER", "ADMIN"], icon: BookOpen },

@@ -1,0 +1,132 @@
+package com.mim.erp.sales;
+
+import com.mim.erp.accounting.ReportService;
+import com.mim.erp.auth.AppUser;
+import com.mim.erp.auth.AuthPrincipal;
+import com.mim.erp.auth.JwtService;
+import com.mim.erp.auth.UserService;
+import com.mim.erp.common.ApiException;
+import com.mim.erp.dashboard.DashboardService;
+import com.mim.erp.inventory.InventoryService;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/** An accounts officer keys in other people's sales and sees only sales, stock, the sales register and the sales ledger. */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@Testcontainers
+class AccountsOfficerTest {
+
+    @Container
+    @ServiceConnection
+    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16");
+
+    @Autowired UserService userService;
+    @Autowired SalesService sales;
+    @Autowired InventoryService inventory;
+    @Autowired ReportService reports;
+    @Autowired DashboardService dashboard;
+    @Autowired JwtService jwt;
+    @Autowired TestRestTemplate http;
+    @Autowired JdbcTemplate jdbc;
+
+    @AfterEach
+    void clearAuth() { SecurityContextHolder.clearContext(); }
+
+    private UUID shop() {
+        UUID id = UUID.randomUUID();
+        jdbc.update("insert into shop (id, code, name, primary_line) values (?,?,?, 'HARDWARE')", id, "S" + id.toString().substring(0, 6), "Shop");
+        return id;
+    }
+
+    private AppUser user(String role, UUID shop) {
+        return userService.create(role.toLowerCase() + UUID.randomUUID().toString().substring(0, 6), "secret1", role, "01700000000", role, Set.of(shop));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void keysInSalesForOthers() {
+        UUID shop = shop(), other = shop(), wh = UUID.randomUUID(), product = UUID.randomUUID(), customer = UUID.randomUUID();
+        String k = wh.toString().substring(0, 6);
+        jdbc.update("insert into warehouse (id, code, name) values (?,?,?)", wh, "W" + k, "WH");
+        jdbc.update("insert into product (id, sku, name, type) values (?,?,?, 'HARDWARE')", product, "P" + k, "Hinge");
+        jdbc.update("insert into customer (id, code, name, type, credit_days, credit_limit) values (?,?,?, 'PARTY', 0, 100000)", customer, "C" + k, "Cust");
+        LocalDate today = LocalDate.now();
+        inventory.addLayer(product, wh, null, new BigDecimal("100"), new BigDecimal("10"), today, today, "OPENING", null);
+        AppUser seller = user("SALESPERSON", shop), officer = user("ACCOUNTS_OFFICER", shop);
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+            new AuthPrincipal(officer.getId(), officer.getUsername(), officer.getRole(), "Officer"), null, List.of()));
+
+        sales.createOrder(order(shop, customer, seller.getId(), "CREDIT", product, wh, "3"));
+        sales.createOrder(order(shop, customer, seller.getId(), "CASH", product, wh, "2"));
+        assertThat(jdbc.queryForObject("select count(*) from sales_order where salesperson_id = ?", Integer.class, seller.getId())).isEqualTo(2);
+
+        assertThatThrownBy(() -> sales.createOrder(order(shop, customer, null, "CASH", product, wh, "1"))).hasMessageContaining("Select a salesperson");
+        assertThatThrownBy(() -> sales.createOrder(order(shop, customer, officer.getId(), "CASH", product, wh, "1")))
+            .hasMessageContaining("cannot be the salesperson");
+        assertThatThrownBy(() -> sales.createOrder(order(other, customer, seller.getId(), "CASH", product, wh, "1"))).isInstanceOf(ApiException.class);
+
+        assertThat((BigDecimal) reports.salesLedger(today, today, "ALL").get("total")).isEqualByComparingTo("500");
+        assertThat((BigDecimal) reports.salesLedger(today, today, "CREDIT").get("total")).isEqualByComparingTo("300");
+        Map<String, Object> cash = reports.salesLedger(today, today, "CASH");
+        assertThat((BigDecimal) cash.get("total")).isEqualByComparingTo("200");
+        assertThat(((List<Map<String, Object>>) cash.get("rows")).get(0).get("salesperson")).isEqualTo("SALESPERSON");
+        assertThat((List<?>) dashboard.dashboard().get("cards")).hasSize(3);
+    }
+
+    private static SalesDtos.CreateOrderRequest order(UUID shop, UUID customer, UUID seller, String pay, UUID product, UUID wh, String qty) {
+        return new SalesDtos.CreateOrderRequest(shop, customer, seller, pay,
+            List.of(new SalesDtos.Allocation(product, wh, new BigDecimal(qty), new BigDecimal("100"), null, null, null, null, null, null, null, null)),
+            null, "x", "x", null, null, null, null, null);
+    }
+
+    @Test
+    void opensOnlyItsOwnScreens() {
+        String token = jwt.issue(user("ACCOUNTS_OFFICER", shop()));
+        for (String ok : List.of("/api/sales/orders", "/api/sales/challans", "/api/sales/reports/commission?from=2026-01-01&to=2026-01-02",
+                "/api/inventory/overview", "/api/inventory/price-variance", "/api/accounting/reports/sales-register",
+                "/api/accounting/reports/sales-ledger", "/api/accounting/reports/sales-ledger/pdf", "/api/accounting/reports/sales-ledger/pdf?lang=bn",
+                "/api/accounting/customer-invoices/group-outstanding", "/api/dashboard"))
+            assertThat(status(HttpMethod.GET, ok, token)).as(ok).isEqualTo(200);
+        for (String no : List.of("/api/accounting/reports/ledger?accountId=" + UUID.randomUUID(), "/api/accounting/reports/daily-due",
+                "/api/accounting/customer-invoices", "/api/accounting/payments", "/api/accounting/journal", "/api/purchase/orders",
+                "/api/hr/employees", "/api/audit-log"))
+            assertThat(status(HttpMethod.GET, no, token)).as(no).isEqualTo(403);
+        String id = UUID.randomUUID().toString();
+        assertThat(status(HttpMethod.POST, "/api/sales/orders/" + id + "/cancel", token)).isEqualTo(403);
+        assertThat(status(HttpMethod.PUT, "/api/sales/orders/" + id, token)).isEqualTo(403);
+        assertThat(status(HttpMethod.POST, "/api/sales/returns", token)).isEqualTo(403);
+        assertThat(status(HttpMethod.POST, "/api/gate/x/collect", token)).isEqualTo(403);
+        assertThat(status(HttpMethod.POST, "/api/users", token)).isEqualTo(403);
+    }
+
+    private int status(HttpMethod m, String path, String token) {
+        HttpHeaders h = new HttpHeaders();
+        h.setBearerAuth(token);
+        h.setContentType(MediaType.APPLICATION_JSON);
+        return http.exchange(path, m, new HttpEntity<>(m == HttpMethod.GET ? null : "{}", h), byte[].class).getStatusCode().value();
+    }
+}

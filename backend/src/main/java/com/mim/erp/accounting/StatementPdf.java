@@ -588,6 +588,57 @@ final class StatementPdf {
         }
     }
 
+    /** Sales ledger: one line per bill, payment type and running total. */
+    @SuppressWarnings("unchecked")
+    static byte[] salesLedger(Map<String, Object> rep, String mode, boolean bn) {
+        try {
+            Ctx x = new Ctx(com.lowagie.text.PageSize.A4, bn, 24);
+            PdfKit k = x.kit;
+            int L = Element.ALIGN_LEFT, R = Element.ALIGN_RIGHT;
+            String from = date(rep.get("from")), to = date(rep.get("to"));
+            String title = "CREDIT".equalsIgnoreCase(mode) ? (bn ? "বিক্রয় খতিয়ান - বাকি বিক্রয়" : "Sales Ledger - Credit sales")
+                : "CASH".equalsIgnoreCase(mode) ? (bn ? "বিক্রয় খতিয়ান - নগদ বিক্রয়" : "Sales Ledger - Cash sales")
+                : bn ? "বিক্রয় খতিয়ান" : "Sales Ledger";
+            header(x, title, from.equals(to) ? from : from + (bn ? " থেকে " : " to ") + to, null);
+            float[] ratio = {1.2f, 1.5f, 3.6f, 2.3f, 1f, 1.7f, 1.8f};
+            float[] w = k.cols(ratio);
+            PdfPTable t = new PdfPTable(ratio);
+            t.setWidthPercentage(100);
+            t.setHeaderRows(1);
+            String[] heads = bn
+                ? new String[]{"তারিখ", "বিল নং", "গ্রাহক", "বিক্রয়কর্মী", "পরিশোধ", "টাকা", "ক্রমযোগ"}
+                : new String[]{"Date", "Bill No", "Customer", "Salesperson", "Payment", "Amount", "Running Total"};
+            for (int i = 0; i < 7; i++) t.addCell(reg(k, heads[i], true, i < 5 ? L : R, w[i], 1, REG_HEAD, 1f));
+            Map<String, String> names = bn ? Map.of("CASH", "নগদ", "BANK", "ব্যাংক", "CREDIT", "বাকি") : Map.of("CASH", "Cash", "BANK", "Bank", "CREDIT", "Credit");
+            List<Map<String, Object>> rows = (List<Map<String, Object>>) rep.get("rows");
+            if (rows.isEmpty()) t.addCell(reg(k, bn ? "কোনো বিক্রয় নেই" : "No sales", false, L, k.pageWidth(), 7, null, 0.4f));
+            for (Map<String, Object> r : rows) {
+                t.addCell(reg(k, date(r.get("date")), false, L, w[0], 1, null, 0.4f));
+                t.addCell(reg(k, String.valueOf(r.get("refNo")), false, L, w[1], 1, null, 0.4f));
+                t.addCell(reg(k, pick(bn, r.get("customer"), r.get("customerBn")), false, L, w[2], 1, null, 0.4f));
+                t.addCell(reg(k, r.get("salesperson") == null ? "-" : pick(bn, r.get("salesperson"), r.get("salespersonBn")), false, L, w[3], 1, null, 0.4f));
+                t.addCell(reg(k, names.getOrDefault(String.valueOf(r.get("mode")), ""), false, L, w[4], 1, null, 0.4f));
+                t.addCell(reg(k, plain(r.get("amount"), false), false, R, w[5], 1, null, 0.4f));
+                t.addCell(reg(k, plain(r.get("running"), false), false, R, w[6], 1, null, 0.4f));
+            }
+            Map<String, BigDecimal> sums = (Map<String, BigDecimal>) rep.get("sums");
+            float left = w[0] + w[1] + w[2] + w[3] + w[4];
+            for (String m : List.of("CASH", "BANK", "CREDIT")) {
+                if (sums.get(m).signum() == 0) continue;
+                t.addCell(reg(k, (bn ? "মোট " : "Total ") + names.get(m), true, L, left, 5, null, 0.4f));
+                t.addCell(reg(k, plain(sums.get(m), false), true, R, w[5], 1, null, 0.4f));
+                t.addCell(reg(k, "", false, R, w[6], 1, null, 0.4f));
+            }
+            t.addCell(reg(k, bn ? "সর্বমোট বিক্রয়" : "Total sales", true, L, left, 5, null, 1.2f));
+            t.addCell(reg(k, plain(rep.get("total"), false), true, R, w[5], 1, null, 1.2f));
+            t.addCell(reg(k, "", false, R, w[6], 1, null, 1.2f));
+            x.doc.add(t);
+            return x.close();
+        } catch (Exception e) {
+            throw new ApiException("Could not create the PDF: " + e.getMessage());
+        }
+    }
+
     private static void regTotal(PdfPTable t, PdfKit k, float[] w, String label, Object qty, Object amount, Color fill, float line) {
         t.addCell(reg(k, label, true, Element.ALIGN_LEFT, w[0] + w[1] + w[2], 3, fill, line));
         t.addCell(reg(k, qty == null ? "" : plain(qty, false), true, Element.ALIGN_RIGHT, w[3], 1, fill, line));

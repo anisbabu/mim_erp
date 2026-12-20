@@ -139,7 +139,7 @@ export default function NewSalePage() {
     endpoints.users()
       .then((u) => {
         // admins and managers sell too; only accountants are left out
-        setSalespeople(u.filter((x) => x.active && x.role !== "ACCOUNTANT" && x.role !== "INVENTORY")
+        setSalespeople(u.filter((x) => x.active && x.role !== "ACCOUNTANT" && x.role !== "INVENTORY" && x.role !== "ACCOUNTS_OFFICER")
           .sort((p, q) => (p.fullName || p.username).localeCompare(q.fullName || q.username)));
       })
       .catch(() => {});
