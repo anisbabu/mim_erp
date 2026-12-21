@@ -193,6 +193,14 @@ export type PoDetails = {
 export type DirectPurchaseResult = {
   poId: string; poNo: string; grnNo: string; billNo: string; total: number; dueDate: string;
 };
+/** One PO line of the supplier-wise PO report (quantities: ordered, received so far, still to come). */
+export type SupplierPoLine = {
+  supplier_id: string; supplier_code: string; supplier_name: string; supplier_name_bn?: string | null;
+  po_id: string; po_no: string; order_date: string; status: string;
+  product_id: string; product_name: string; product_name_bn?: string | null; unit: string;
+  ordered: number; received: number; closed: number; balance: number;
+};
+
 /** Receipt / bill / payment progress of a PO. A PO is CLOSED once received, billed and paid. */
 export type PoProgress = {
   poId: string; status: string;
@@ -302,7 +310,8 @@ export type SupplierStockRow = { supplierId: string | null; productId: string; q
 export type DetailStockRow = { supplierId: string | null; productId: string; warehouseId: string; qty: number; value: number };
 /** A table exactly as shown, sent to the server to print as PDF. align: L | R | C. */
 export type PdfTable = { title: string; subtitle?: string; columns: { label: string; align: "L" | "R" | "C"; weight?: number }[];
-  rows: string[][]; total?: string[]; boldRows?: number[]; fontSize?: number };   // boldRows: 0-based rows printed bold; fontSize: table text pt (default 9)
+  rows: string[][]; total?: string[]; boldRows?: number[]; fontSize?: number;
+  spanRows?: number[]; fixedWidths?: boolean };   // spanRows: one cell across the table; fixedWidths: weights are points, no stretching   // boldRows: 0-based rows printed bold; fontSize: table text pt (default 9)
 export type StockStatusRow = { productId: string; onHand: number; committed: number; available: number; onOrder: number; value: number };
 export type CommittedRow = { soId: string; soNo: string; orderDate: string; customerId: string; customerName: string; qtyPending: number };
 export type StockSummaryRow = {
@@ -550,6 +559,8 @@ export const endpoints = {
   allPos:      () => api.get<PurchaseOrder[]>("/api/purchase/orders"),
   openPos:     () => api.get<PurchaseOrder[]>("/api/purchase/orders/open"),
   poProgress:  () => api.get<PoProgress[]>("/api/purchase/orders/progress"),
+  supplierPoReport: (from: string, to: string, supplierId?: string) =>
+    api.get<SupplierPoLine[]>(`/api/purchase/reports/supplier-po?from=${from}&to=${to}${supplierId ? `&supplierId=${supplierId}` : ""}`),
   poLastPrices: () => api.get<Record<string, number>>("/api/purchase/orders/last-prices"),
   poDetails:   (poId: string) => api.get<PoDetails>(`/api/purchase/orders/${poId}`),
   editPo:      (poId: string, b: unknown) => api.put<{ id: string; poNo: string; revision: number }>(`/api/purchase/orders/${poId}`, b),

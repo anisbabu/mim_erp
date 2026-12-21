@@ -13,7 +13,7 @@ import {
   ClipboardList, FileText, History, Home, Landmark, LayoutDashboard, LayoutGrid, ListTree, LogOut, Menu, Moon, Package, PackageCheck,
   ReceiptText, Scale, Settings, Sun, Trophy, UserRound,
   FilePen, ShoppingCart, Store, Truck, Undo2, UserCog, Users, Wallet, Warehouse, type LucideIcon,
-  Percent,
+  Percent, ListChecks,
 } from "lucide-react";
 
 // menu text only, all languages: capitalises the first letter of every word (no-op on Bangla, which has no case)
@@ -37,6 +37,8 @@ const groups: Group[] = [
     { href: "/purchase/orders", label: "Purchase Invoice List", roles: ["MANAGER", "ADMIN"], icon: ClipboardList },
     { href: "/purchase/receive", label: "Receive goods", roles: ["MANAGER", "ADMIN"], icon: PackageCheck },
     { href: "/purchase/returns", label: "Purchase returns", roles: ["MANAGER", "ADMIN"], icon: Undo2 },
+    { heading: "Reports" },
+    { href: "/purchase/reports/supplier-po", label: "Supplier-wise PO report", roles: ["MANAGER", "ADMIN"], icon: ListChecks },
   ]},
   { label: "Inventory", icon: Boxes, color: "#e99d00", items: [
     { href: "/inventory/stock", label: "Stock on hand", roles: ALL, icon: Boxes },
@@ -65,12 +67,6 @@ const groups: Group[] = [
     { href: "/sales/customer-groups", label: "Customer Groups", roles: SALES, icon: Building2 },
   ]},
   { label: "Accounting", icon: Landmark, color: "#5b8dd9", items: [
-    { heading: "Setup" },
-    { href: "/accounting/coa", label: "Chart of accounts", roles: BOOKS, icon: ListTree },
-    { href: "/accounting/banks", label: "Bank accounts", roles: BOOKS, icon: Landmark },
-    { href: "/accounting/financial-year", label: "Financial year", roles: BOOKS, icon: CalendarRange },
-    { href: "/accounting/tax-settings", label: "VAT settings", roles: BOOKS, icon: Settings },
-    { href: "/accounting/fixed-assets", label: "Fixed assets", roles: BOOKS, icon: Package },
     { heading: "Transactions", inline: true },
     { href: "/accounting/journal", label: "Journal", roles: BOOKS, icon: BookOpen },
     { href: "/accounting/supplier-bills", label: "Supplier bills", roles: ["ACCOUNTANT", "MANAGER", "ADMIN"], icon: FileText,
@@ -83,6 +79,12 @@ const groups: Group[] = [
     { href: "/accounting/contra", label: "Contra voucher", roles: ["ACCOUNTANT", "ADMIN"], icon: ArrowLeftRight },
     { href: "/accounting/petty-cash", label: "Petty cash", roles: BOOKS, icon: Wallet, hidden: true },
     { href: "/accounting/bank-recon", label: "Bank reconciliation", roles: BOOKS, icon: Scale },
+    { heading: "Setup" },
+    { href: "/accounting/coa", label: "Chart of accounts", roles: BOOKS, icon: ListTree },
+    { href: "/accounting/banks", label: "Bank accounts", roles: BOOKS, icon: Landmark },
+    { href: "/accounting/financial-year", label: "Financial year", roles: BOOKS, icon: CalendarRange },
+    { href: "/accounting/tax-settings", label: "VAT settings", roles: BOOKS, icon: Settings },
+    { href: "/accounting/fixed-assets", label: "Fixed assets", roles: BOOKS, icon: Package },
     { heading: "Reports" },
     { href: "/accounting/sales-register", label: "Sales register", roles: ["ACCOUNTS_OFFICER", "ACCOUNTANT", "MANAGER", "ADMIN"], icon: ReceiptText },
     { href: "/accounting/sales-ledger", label: "Sales ledger", roles: ["ACCOUNTS_OFFICER", "ACCOUNTANT", "MANAGER", "ADMIN"], icon: BookOpen },

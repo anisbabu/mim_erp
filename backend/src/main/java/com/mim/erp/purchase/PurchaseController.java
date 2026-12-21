@@ -76,6 +76,13 @@ public class PurchaseController {
     @GetMapping("/orders/progress")
     public java.util.Collection<java.util.Map<String, Object>> progress() { return service.progress(); }
 
+    /** Supplier-wise PO report: ordered, received and balance quantity per PO line. */
+    @GetMapping("/reports/supplier-po")
+    public List<java.util.Map<String, Object>> supplierPoReport(@RequestParam(required = false) UUID supplierId,
+            @RequestParam(required = false) java.time.LocalDate from, @RequestParam(required = false) java.time.LocalDate to) {
+        return service.supplierPoReport(supplierId, from, to);
+    }
+
     /** Full details for the PO details page. */
     @GetMapping("/orders/{poId}")
     public PurchaseDtos.PoDetails details(@PathVariable UUID poId) {

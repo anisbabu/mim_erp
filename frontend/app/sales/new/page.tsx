@@ -116,11 +116,12 @@ export default function NewSalePage() {
   const chargesRef = useRef<HTMLInputElement>(null);   // first box under the lines: Discount
   const saveRef      = useRef<HTMLButtonElement>(null);
 
-  // keyboard-only entry: start at the shop when one must be chosen, else with the customer list open
+  // keyboard-only entry: the cursor starts on the shop when one must be chosen, else on the customer;
+  // the list stays closed until Enter or typing opens it
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("demo")) return;   // arrives already filled
     const el = shopRef.current ?? customerRef.current?.querySelector<HTMLElement>("button.inp");
-    if (el) enterField(el);
+    el?.focus();
   }, []);
 
   // stock-by-warehouse reference panel for whichever line's product was picked last — informational only;
