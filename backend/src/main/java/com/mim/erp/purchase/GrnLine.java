@@ -22,4 +22,6 @@ public class GrnLine {
     private BigDecimal qtyReceived;
     private BigDecimal unitPrice;   // supplier's billed price (PO price unless approved otherwise)
     private BigDecimal unitCost;    // landed: billed price + share of freight
+    private boolean pricePending;   // unitPrice is an estimate until the supplier's bill
+    private BigDecimal billedPrice; // the real price from the bill (set when a pending line is billed)
 }

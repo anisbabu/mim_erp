@@ -81,9 +81,11 @@ public class StockAdjustmentService {
                 // consume from source, recreate layers in destination at same cost+date
                 var consumed = inventory.consumeFifo(productId, fromWarehouseId, qty, "TRANSFER_OUT", adj.getId());
                 for (var c : consumed) {
-                    inventory.addLayer(productId, toWarehouseId, null,
+                    var in = inventory.addLayer(productId, toWarehouseId, null,
                         c.qty(), c.unitCost(), c.receivedDate(),
                         adj.getAdjDate(), "TRANSFER_IN", adj.getId());
+                    in.setSourceLayerId(c.stockLayerId());   // a later price fix follows the stock here
+                    layers.save(in);
                 }
                 // no journal entry: inventory value unchanged, just relocated
             }

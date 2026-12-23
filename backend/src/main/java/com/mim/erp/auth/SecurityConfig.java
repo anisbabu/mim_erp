@@ -95,6 +95,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.PUT, "/api/sales/orders/*").hasAnyRole("MANAGER", "ADMIN")
                 .requestMatchers(HttpMethod.POST, "/api/sales/orders/*/cancel", "/api/sales/orders/*/close").hasAnyRole("MANAGER", "ADMIN")
                 // customer page and top / quiet customers: accounts follow dues too
+                // sales profit shows cost prices: not for the sales floor
+                .requestMatchers("/api/sales/reports/profit").hasAnyRole("MANAGER", "ACCOUNTANT", "ADMIN")
                 // commission: rates set by manager / admin; report also for accounts (a salesperson sees only their own)
                 .requestMatchers(HttpMethod.PUT, "/api/sales/reports/commission/rates").hasAnyRole("MANAGER", "ADMIN")
                 .requestMatchers("/api/sales/reports/commission/rates").hasAnyRole("MANAGER", "ACCOUNTANT", "ADMIN")

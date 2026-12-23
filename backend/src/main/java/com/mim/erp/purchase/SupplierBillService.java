@@ -25,9 +25,15 @@ import java.util.*;
 @Service
 public class SupplierBillService {
 
-    public static final String GRNI = "2010", PRICE_VARIANCE = "5000";
+    public static final String GRNI = "2010", PRICE_VARIANCE = "5000", INVENTORY = "1200";
 
-    public record Line(UUID grnId, BigDecimal amount) {}   // amount blank = the receipt's value
+    /** prices: the real price of receipt lines (blank = the receipt's own price); when given, amount is worked out. */
+    public record Line(UUID grnId, BigDecimal amount, List<LinePrice> prices) {
+        @com.fasterxml.jackson.annotation.JsonCreator
+        public Line {}
+        public Line(UUID grnId, BigDecimal amount) { this(grnId, amount, null); }
+    }
+    public record LinePrice(UUID grnLineId, BigDecimal price) {}
     public record CreateRequest(String supplierInvoiceNo, LocalDate billDate, LocalDate dueDate, String note, List<Line> lines) {}
     public record CancelRequest(String reason) {}
 
@@ -37,11 +43,13 @@ public class SupplierBillService {
     private final DocNumberService docNo;
     private final CurrentUserService currentUser;
     private final PoStatusService poStatus;
+    private final PriceFixService priceFix;
 
     public SupplierBillService(JdbcTemplate jdbc, AccountingService accounting, LedgerService ledgers,
-                               DocNumberService docNo, CurrentUserService currentUser, PoStatusService poStatus) {
+                               DocNumberService docNo, CurrentUserService currentUser, PoStatusService poStatus,
+                               PriceFixService priceFix) {
         this.jdbc = jdbc; this.accounting = accounting; this.ledgers = ledgers;
-        this.docNo = docNo; this.currentUser = currentUser; this.poStatus = poStatus;
+        this.docNo = docNo; this.currentUser = currentUser; this.poStatus = poStatus; this.priceFix = priceFix;
     }
 
     // ------------------------------------------------------------------ reads
@@ -78,6 +86,8 @@ public class SupplierBillService {
     public List<Map<String, Object>> unbilled(UUID supplierId) {
         return jdbc.queryForList("""
             select g.id as grn_id, g.grn_no, g.receipt_date, g.bill_no, g.bill_date, g.due_date, gb.to_bill,
+                   g.supplier_challan_no, g.vat, g.freight, g.freight_on_bill,
+                   exists (select 1 from grn_line x where x.grn_id = g.id and x.price_pending and x.billed_price is null) as price_pending,
                    po.id as po_id, po.po_no, s.id as supplier_id, s.code as supplier_code,
                    s.name as supplier_name, s.name_bn as supplier_name_bn
             from grn_billing gb
@@ -87,6 +97,24 @@ public class SupplierBillService {
             where gb.bill_id is null and gb.to_bill > 0 and (?::uuid is null or s.id = ?::uuid)
             order by g.receipt_date, g.grn_no
         """, supplierId, supplierId);
+    }
+
+    /** The lines of a supplier's unbilled receipts, for entering the bill price of each line. */
+    public List<Map<String, Object>> unbilledLines(UUID supplierId) {
+        return jdbc.queryForList("""
+            select gl.id as grn_line_id, gl.grn_id, coalesce(p.full_name, p.name) as product_name, p.name_bn as product_name_bn,
+                   p.sku, p.unit, gl.qty_received, gl.unit_price, (gl.price_pending and gl.billed_price is null) as price_pending,
+                   coalesce(pl.free_product, false) as free,
+                   coalesce((select sum(rl.qty) from purchase_return_line rl where rl.grn_line_id = gl.id), 0) as qty_returned
+            from grn_line gl
+            join grn_billing gb on gb.grn_id = gl.grn_id
+            join goods_receipt g on g.id = gl.grn_id
+            join purchase_order po on po.id = g.po_id
+            join product p on p.id = gl.received_product_id
+            left join po_line pl on pl.id = gl.po_line_id
+            where gb.bill_id is null and gb.to_bill > 0 and po.supplier_id = ?
+            order by g.receipt_date, g.grn_no, pl.line_no nulls last, p.name
+        """, supplierId);
     }
 
     /** Is this receipt billed yet? (A receipt with nothing to bill counts as billed.) */
@@ -124,6 +152,7 @@ public class SupplierBillService {
         BigDecimal grnValue = BigDecimal.ZERO, total = BigDecimal.ZERO;
         List<Object[]> lineRows = new ArrayList<>();
         UUID billId = UUID.randomUUID();
+        List<PriceFixService.Change> changes = new ArrayList<>();
         for (Line l : req.lines()) {
             Map<String, Object> g = grns.get(l.grnId());
             if (g == null) throw new ApiException("Goods receipt not found");
@@ -131,8 +160,15 @@ public class SupplierBillService {
             BigDecimal toBill = bd(g.get("to_bill"));
             if (toBill.signum() <= 0) throw new ApiException(g.get("grn_no") + " has nothing left to bill");
             if (poId == null) { poId = (UUID) g.get("po_id"); supplierId = (UUID) g.get("supplier_id"); }
-            else if (!poId.equals(g.get("po_id"))) throw new ApiException("One bill covers receipts of one purchase order");
-            BigDecimal amount = l.amount() == null ? toBill : l.amount().setScale(2, java.math.RoundingMode.HALF_UP);
+            else if (!poId.equals(g.get("po_id"))) throw new ApiException("One bill covers receipts of one purchase invoice");
+            // real prices per line: the bill is the receipt's value plus the price differences
+            List<PriceFixService.Change> mine = priceFix.changes(l.grnId(), l.prices());
+            changes.addAll(mine);
+            BigDecimal amount = l.prices() != null && !l.prices().isEmpty()
+                ? toBill.add(mine.stream().map(PriceFixService.Change::value).reduce(BigDecimal.ZERO, BigDecimal::add))
+                : l.amount() == null ? toBill : l.amount().setScale(2, java.math.RoundingMode.HALF_UP);
+            if (priceFix.hasPending(l.grnId()) && (l.prices() == null || l.prices().isEmpty()))
+                throw new ApiException(g.get("grn_no") + " is at estimated prices - enter the bill price of each line");
             if (amount.signum() <= 0) throw new ApiException("The billed amount for " + g.get("grn_no") + " must be more than zero");
             grnValue = grnValue.add(toBill);
             total = total.add(amount);
@@ -157,11 +193,16 @@ public class SupplierBillService {
         jdbc.update("update goods_receipt set bill_no = coalesce(bill_no, ?), bill_date = coalesce(bill_date, ?), due_date = ? where id in (" + in + ")",
             concat(new Object[]{invoice, billDate, due}, seen.toArray()));
 
+        // a fixed price changes the cost of what is still in stock (Inventory); the rest went out already (5000)
+        BigDecimal toStock = priceFix.apply(billId, changes);
+        BigDecimal toCogs = variance.subtract(toStock);
         List<Leg> legs = new ArrayList<>();
         legs.add(Leg.debit(GRNI, grnValue));
-        if (variance.signum() > 0) legs.add(Leg.debit(PRICE_VARIANCE, variance));
+        if (toStock.signum() > 0) legs.add(Leg.debit(INVENTORY, toStock));
+        if (toCogs.signum() > 0) legs.add(Leg.debit(PRICE_VARIANCE, toCogs));
         legs.add(Leg.credit(ledgers.supplierLedger(supplierId).getCode(), total));
-        if (variance.signum() < 0) legs.add(Leg.credit(PRICE_VARIANCE, variance.negate()));
+        if (toStock.signum() < 0) legs.add(Leg.credit(INVENTORY, toStock.negate()));
+        if (toCogs.signum() < 0) legs.add(Leg.credit(PRICE_VARIANCE, toCogs.negate()));
         UUID journal = accounting.post(billDate, "Supplier bill " + billNo + " - invoice " + invoice,
             "SUPPLIER_BILL", billId, legs).getId();
         jdbc.update("update supplier_bill set journal_id = ? where id = ?", journal, billId);
@@ -192,6 +233,7 @@ public class SupplierBillService {
             throw new ApiException("A payment or debit note is matched to this bill - undo the match in Party statement first");
         jdbc.update("update supplier_bill set status = 'CANCELLED', cancelled_at = now(), cancel_reason = ? where id = ?", reason, id);
         accounting.reverse((UUID) b.get("journal_id"), "cancel supplier bill " + b.get("bill_no") + ": " + reason, LocalDate.now());
+        priceFix.undo(id);   // stock and sale costs back to the estimate
         poStatus.refresh((UUID) b.get("po_id"), null);
         return Map.of("id", id, "status", "CANCELLED");
     }

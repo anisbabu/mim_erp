@@ -79,6 +79,10 @@ public class PoStatusService implements BillService.PartyListener, ApplicationRu
         m.put("billed", billed);
         m.put("paid", billed.subtract(remaining.max(java.math.BigDecimal.ZERO)));
         m.put("remaining", remaining);
+        long pendingLines = r.get("price_pending_lines") == null ? 0 : ((Number) r.get("price_pending_lines")).longValue();
+        m.put("priceStatus", pendingLines > 0 ? "NOT_GIVEN" : "GIVEN");   // goods at an estimated price wait for the bill
+        m.put("pricePendingLines", pendingLines);
+        m.put("challans", r.get("challans"));                              // supplier challan nos. of the receipts
         return m;
     }
 

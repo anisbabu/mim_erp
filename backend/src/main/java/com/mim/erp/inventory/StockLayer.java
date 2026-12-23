@@ -22,6 +22,7 @@ public class StockLayer {
     @Column(name = "product_id")   private UUID productId;
     @Column(name = "warehouse_id") private UUID warehouseId;
     @Column(name = "grn_line_id")  private UUID grnLineId;
+    @Column(name = "source_layer_id") private UUID sourceLayerId;   // transfer-in: the layer it came from
 
     private BigDecimal unitCost;
     private BigDecimal qtyReceived;

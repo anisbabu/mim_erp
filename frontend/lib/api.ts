@@ -178,7 +178,7 @@ export type PoLineView = {
   qtyOrdered: number; qtyBalance: number; unitPrice: number; freeProduct: boolean;
   qtyReceived: number; qtyClosed: number;   // arrived so far; closed short (will never come)
 };
-export type PoView = { poId: string; poNo: string; supplierId: string; status: string; lines: PoLineView[] };
+export type PoView = { poId: string; poNo: string; supplierId: string; status: string; lines: PoLineView[]; pricePending?: boolean };
 export type PoDetails = {
   poId: string; poNo: string;
   supplierId?: string; supplierName: string;
@@ -186,10 +186,13 @@ export type PoDetails = {
   lines: PoLineView[];
   totalQty: number; totalValue: number;
   revision: number; changeReason?: string; supplierCode?: string;   // times edited; why last edited / cancelled / closed
+  pricePending?: boolean;   // the supplier has not given prices: line prices are estimates until the bill
   progress?: PoProgress;
   receipts?: PoReceiptBill[];
 };
 /** Document numbers of one saved direct purchase. */
+/** Goods received on the supplier's challan: the PI made for it (price not given) and its receipt. */
+export type ChallanReceiptResult = { poId: string; poNo: string; grnNo: string; challanNo: string; value: number };
 export type DirectPurchaseResult = {
   poId: string; poNo: string; grnNo: string; billNo: string; total: number; dueDate: string;
 };
@@ -209,6 +212,7 @@ export type PoProgress = {
   billStatus: "NONE" | "PARTIAL" | "BILLED";
   payStatus: "UNPAID" | "PARTIAL" | "PAID";
   unbilled: number; billed: number; paid: number; remaining: number;
+  priceStatus?: "NOT_GIVEN" | "GIVEN"; pricePendingLines?: number; challans?: string | null;
 };
 export type PoReceiptBill = {
   grn_id: string; grn_no: string; receipt_date: string; to_bill: number;
@@ -250,8 +254,14 @@ export type UnbilledGrn = {
   grn_id: string; grn_no: string; receipt_date: string; bill_no?: string; bill_date?: string; due_date?: string;
   to_bill: number; po_id: string; po_no: string;
   supplier_id: string; supplier_code: string; supplier_name: string; supplier_name_bn?: string;
+  supplier_challan_no?: string | null; vat?: number; freight?: number; freight_on_bill?: boolean; price_pending?: boolean;
 };
-export type PurchaseOrder = { id: string; poNo: string; supplierId: string; status: string; orderDate: string; note?: string; createdAt?: string };
+/** One line of an unbilled receipt, for entering its bill price. */
+export type UnbilledGrnLine = {
+  grn_line_id: string; grn_id: string; product_name: string; product_name_bn?: string | null; sku?: string; unit?: string;
+  qty_received: number; unit_price: number; price_pending: boolean; free: boolean; qty_returned: number;
+};
+export type PurchaseOrder = { id: string; poNo: string; supplierId: string; status: string; orderDate: string; note?: string; createdAt?: string; pricePending?: boolean };
 /** A sale as the edit screen sees it: each line with what has been delivered and what is still to go. */
 export type SoEditView = {
   soId: string; soNo: string; customerId: string; customerName: string; workflow: string; paymentMode: string; status: string;
@@ -460,6 +470,12 @@ export type BankAccountSave = {
 };
 
 export type Role = "SALESPERSON" | "MANAGER" | "ACCOUNTANT" | "ADMIN" | "INVENTORY" | "ACCOUNTS_OFFICER";
+/** Sales profit (GET /api/sales/reports/profit): sold less cost, grouped one way. */
+export type ProfitBy = "product" | "customer" | "shop" | "salesperson" | "supplier";
+export type ProfitKind = "all" | "cash" | "credit";
+export type ProfitRow = { id: string; name: string; nameBn?: string | null; code?: string | null; qty: number; tokens: number;
+  amount: number; cost: number; profit: number; profitPct: number | null };
+export type ProfitReport = { from: string; to: string; by: ProfitBy; rows: ProfitRow[]; amount: number; cost: number; profit: number; profitPct: number | null };
 /** Sales Person Commission report (GET /api/sales/reports/commission). */
 export type CommissionRow = { soId: string; date: string; invoiceNo: string; kind: "PCT" | "FLAT"; rate: number; net: number; commission: number };
 export type CommissionGroup = { salespersonId: string; name: string; nameBn: string | null; label: string; labelBn: string | null;
@@ -557,6 +573,9 @@ export const endpoints = {
   createPo:    (b: unknown) => api.post<PurchaseOrder>("/api/purchase/orders", b),
   /** Goods in hand: order, receipt and supplier bill in one save; the bill is paid later. */
   directPurchase: (b: unknown) => api.post<DirectPurchaseResult>("/api/purchase/direct", b),
+  challanReceipt: (b: { supplierId: string; challanNo: string; date?: string; warehouseId: string; note?: string;
+                        lines: { productId: string; qty: number; estimate: number; freeProduct: boolean }[] }) =>
+    api.post<ChallanReceiptResult>("/api/purchase/challan-receipts", b),
   allPos:      () => api.get<PurchaseOrder[]>("/api/purchase/orders"),
   openPos:     () => api.get<PurchaseOrder[]>("/api/purchase/orders/open"),
   poProgress:  () => api.get<PoProgress[]>("/api/purchase/orders/progress"),
@@ -582,10 +601,12 @@ export const endpoints = {
   changeTokenProducts: (token: string, b: { reason: string; lines: { productId: string; qty: number; unitPrice: number; discountAmt: number }[] }) =>
     api.post<{ dcId: string; tokenNo: string | null; gateToken: string }>(`/api/gate/${token}/change`, b),
   confirmPickup: (token: string) => api.post<GatePass>(`/api/gate/${token}/collect`, {}),
+  unbilledGrnLines: (supplierId: string) =>
+    api.get<UnbilledGrnLine[]>(`/api/accounting/supplier-bills/unbilled-lines?supplierId=${supplierId}`),
   unbilledGrns: (supplierId?: string) =>
     api.get<UnbilledGrn[]>(`/api/accounting/supplier-bills/unbilled${supplierId ? `?supplierId=${supplierId}` : ""}`),
   createSupplierBill: (b: { supplierInvoiceNo: string; billDate?: string | null; dueDate?: string | null; note?: string | null;
-                            lines: { grnId: string; amount?: number | null }[] }) =>
+                            lines: { grnId: string; amount?: number | null; prices?: { grnLineId: string; price: number }[] }[] }) =>
     api.post<{ id: string; billNo: string; total: number; variance: number; dueDate: string }>("/api/accounting/supplier-bills", b),
   cancelSupplierBill: (id: string, reason: string) => api.post(`/api/accounting/supplier-bills/${id}/cancel`, { reason }),
   purchaseReturns: () => api.get<PurchaseReturnRow[]>("/api/purchase/returns"),
@@ -745,6 +766,8 @@ export const endpoints = {
                   api.get<GeneralLedger>(`/api/accounting/reports/ledger?accountId=${accountId}&from=${from}&to=${to}`),
   partySummary: (type: "CUSTOMER" | "SUPPLIER", from: string, to: string) =>
                   api.get<PartySummary>(`/api/accounting/reports/parties?type=${type}&from=${from}&to=${to}`),
+  profitReport: (from: string, to: string, by: ProfitBy, kind: ProfitKind = "all") =>
+    api.get<ProfitReport>(`/api/sales/reports/profit?from=${from}&to=${to}&by=${by}&kind=${kind}`),
   commissionReport: (from: string, to: string, salespersonId = "") =>
     api.get<CommissionReport>(`/api/sales/reports/commission?from=${from}&to=${to}${salespersonId ? "&salespersonId=" + salespersonId : ""}`),
   commissionPdf: (from: string, to: string, salespersonId: string, lang: "en" | "bn") =>
@@ -924,7 +947,7 @@ export type JournalEntryView = {
   createdBy?: string | null; createdAt?: string; reversalOfNo?: string | null; reversedByNo?: string | null;
   lines: JournalLineView[];
 };
-export type ReceiptView = { grnNo: string; receiptDate: string; productName: string; warehouseId?: string; qtyReceived: number };
+export type ReceiptView = { grnNo: string; receiptDate: string; productName: string; warehouseId?: string; qtyReceived: number; supplierChallanNo?: string | null };
 
 /** Customer page: everything about one customer (GET /api/sales/customers/{id}/overview). */
 export type CustomerOverview = {

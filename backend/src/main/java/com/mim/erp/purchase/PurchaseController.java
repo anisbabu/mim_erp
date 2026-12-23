@@ -11,9 +11,11 @@ public class PurchaseController {
     private final PurchaseService service;
     private final PurchaseReturnService returns;
     private final DirectPurchaseService direct;
+    private final ChallanReceiptService challans;
 
-    public PurchaseController(PurchaseService service, PurchaseReturnService returns, DirectPurchaseService direct) {
-        this.service = service; this.returns = returns; this.direct = direct;
+    public PurchaseController(PurchaseService service, PurchaseReturnService returns, DirectPurchaseService direct,
+                              ChallanReceiptService challans) {
+        this.service = service; this.returns = returns; this.direct = direct; this.challans = challans;
     }
 
     /** Goods receipts with their supplier bill details (optionally one supplier). */
@@ -52,6 +54,12 @@ public class PurchaseController {
     }
 
     /** Goods in hand: order, receipt and supplier bill in one save; the bill is paid later. */
+    /** Goods in on the supplier's challan, before the invoice: makes the PI (price not given) and receives it. */
+    @PostMapping("/challan-receipts")
+    public java.util.Map<String, Object> challanReceipt(@RequestBody ChallanReceiptService.Request req) {
+        return challans.create(req);
+    }
+
     @PostMapping("/direct")
     public java.util.Map<String, Object> directPurchase(@RequestBody DirectPurchaseService.Request req) {
         return direct.create(req);
@@ -125,6 +133,9 @@ public class PurchaseController {
     @PostMapping("/orders/{poId}/receive")
     public GoodsReceipt receive(@PathVariable UUID poId,
                                 @RequestBody PurchaseDtos.ReceiveRequest req) {
+        // goods from a supplier always come with its delivery challan: the screen must give its number
+        if (req.supplierChallanNo() == null || req.supplierChallanNo().isBlank())
+            throw new com.mim.erp.common.ApiException("Enter the supplier's Challan No");
         return service.receive(poId, req);
     }
 }
