@@ -45,7 +45,7 @@ public class DirectPurchaseService {
                 throw new ApiException("Enter the unit price on every line, or tick Free");
         }
         if (r.lines().stream().allMatch(PurchaseDtos.CreatePoLine::freeProduct))
-            throw new ApiException("Every line is free - there is nothing to bill. Use a purchase order instead");
+            throw new ApiException("Every line is free - there is nothing to bill. Use a purchase invoice instead");
         LocalDate date = r.date() == null ? LocalDate.now() : r.date();
 
         PurchaseOrder po = purchase.createPo(new PurchaseDtos.CreatePoRequest(

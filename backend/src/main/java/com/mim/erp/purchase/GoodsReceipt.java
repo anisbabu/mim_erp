@@ -28,6 +28,7 @@ public class GoodsReceipt {
     private boolean freightOnBill = true;      // false = freight paid to a carrier in cash
     private String priceApprovedBy;            // who approved a billed price that differs from the PO
     private BigDecimal vat = BigDecimal.ZERO;   // input VAT on the supplier VAT invoice, inside goodsValue
+    private String supplierChallanNo;           // the supplier's delivery challan the goods came with
 
     @JsonIgnore
     @OneToMany(mappedBy = "grn", cascade = CascadeType.ALL, orphanRemoval = true)

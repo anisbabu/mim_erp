@@ -53,7 +53,7 @@ public class PurchaseService {
     @Transactional
     public PurchaseOrder createPo(PurchaseDtos.CreatePoRequest req) {
         if (req.lines() == null || req.lines().isEmpty())
-            throw new ApiException("A purchase order needs at least one line");
+            throw new ApiException("A purchase invoice needs at least one line");
 
         PurchaseOrder po = new PurchaseOrder();
         // honour a manually-entered PO number; otherwise auto-generate one.
@@ -62,7 +62,7 @@ public class PurchaseService {
             po.setPoNo(docNo.nextHash("PI", "PI"));
         } else {
             if (pos.existsByPoNo(manual))
-                throw new ApiException("PO number '" + manual + "' is already in use");
+                throw new ApiException("PI number '" + manual + "' is already in use");
             po.setPoNo(manual);
         }
         po.setSupplierId(req.supplierId());
@@ -71,9 +71,12 @@ public class PurchaseService {
             throw new ApiException("The purchase date can't be in the future");
         po.setOrderDate(orderDate);
         po.setNote(req.note());
+        po.setPricePending(Boolean.TRUE.equals(req.pricePending()));
 
         int n = 1;
         for (var l : req.lines()) {
+            if (po.isPricePending() && !l.freeProduct() && (l.unitPrice() == null || l.unitPrice().signum() <= 0))
+                throw new ApiException("Prices not given yet: enter an estimated price above 0 on every line (the last purchase price is filled in)");
             PoLine line = new PoLine();
             line.setPo(po);
             line.setProductId(l.productId());
@@ -104,9 +107,9 @@ public class PurchaseService {
     @Transactional
     public GoodsReceipt receive(UUID poId, PurchaseDtos.ReceiveRequest req) {
         PurchaseOrder po = pos.findById(poId)
-            .orElseThrow(() -> new ApiException("Purchase order not found"));
+            .orElseThrow(() -> new ApiException("Purchase Invoice not found"));
         if (!"OPEN".equals(po.getStatus()))
-            throw new ApiException("Purchase order is not open");
+            throw new ApiException("Purchase Invoice is not open");
         if (req.warehouseId() == null)
             throw new ApiException("Select a warehouse to receive into");
 
@@ -120,7 +123,14 @@ public class PurchaseService {
             throw new ApiException("Goods can't be received before the order date " + com.mim.erp.common.PdfKit.date(po.getOrderDate()));
         accounting.assertPeriodOpen(received);
         grn.setReceiptDate(received);
-        applyBill(grn, po.getSupplierId(), req.billNo(), req.billDate(), req.dueDate());
+        boolean pending = po.isPricePending();
+        if (pending && ((req.billNo() != null && !req.billNo().isBlank()) || Boolean.TRUE.equals(req.createBill())))
+            throw new ApiException("The supplier has not given prices on this order - receive the goods now and enter the bill later in \"Supplier bill (prices)\"");
+        if (pending && req.vat() != null && req.vat().signum() != 0)
+            throw new ApiException("Input VAT is entered with the supplier bill, not with goods at an estimated price");
+        String challan = req.supplierChallanNo() == null ? "" : req.supplierChallanNo().trim();
+        grn.setSupplierChallanNo(challan.isEmpty() ? null : challan.length() > 60 ? challan.substring(0, 60) : challan);
+        applyBill(grn, po.getSupplierId(), pending ? null : req.billNo(), pending ? null : req.billDate(), req.dueDate());
 
         BigDecimal freight = req.freight() == null ? BigDecimal.ZERO : req.freight().setScale(2, RoundingMode.HALF_UP);
         if (freight.signum() < 0) throw new ApiException("Freight can't be negative");
@@ -133,7 +143,7 @@ public class PurchaseService {
         for (var rl : req.lines()) {
             if (rl.qtyReceived() == null || rl.qtyReceived().signum() <= 0) continue; // skip blanks
             PoLine poLine = poLines.findById(rl.poLineId())
-                .orElseThrow(() -> new ApiException("PO line not found"));
+                .orElseThrow(() -> new ApiException("PI line not found"));
 
             // received qty can be <= balance, never more
             if (rl.qtyReceived().compareTo(poLine.getQtyBalance()) > 0)
@@ -141,7 +151,8 @@ public class PurchaseService {
                     ") exceeds open balance (" + poLine.getQtyBalance() + ")");
 
             // the supplier's billed price; a free line stays free
-            BigDecimal price = poLine.isFreeProduct() || rl.billPrice() == null ? poLine.getUnitPrice() : rl.billPrice();
+            // price not given yet: the PO's estimated price, fixed later from the bill
+            BigDecimal price = poLine.isFreeProduct() || pending || rl.billPrice() == null ? poLine.getUnitPrice() : rl.billPrice();
             if (price.signum() < 0) throw new ApiException("Billed price can't be negative");
             if (price.compareTo(poLine.getUnitPrice()) != 0) priceChanged = true;
 
@@ -166,6 +177,7 @@ public class PurchaseService {
             gl.setReceivedProductId(receivedProductId);
             gl.setQtyReceived(rl.qtyReceived());
             gl.setUnitPrice(price);
+            gl.setPricePending(pending && !poLine.isFreeProduct());
             grn.getLines().add(gl);
 
             totalValue = totalValue.add(rl.qtyReceived().multiply(price).setScale(2, RoundingMode.HALF_UP));
@@ -175,7 +187,7 @@ public class PurchaseService {
             throw new ApiException("Nothing to receive — enter a quantity on at least one line");
         if (priceChanged) {
             if (req.priceApprovedBy() == null || req.priceApprovedBy().isBlank())
-                throw new ApiException("The billed price differs from the PO price - name who approved it");
+                throw new ApiException("The billed price differs from the PI price - name who approved it");
             grn.setPriceApprovedBy(req.priceApprovedBy().trim());
         }
         grn.setGoodsValue(totalValue);
@@ -228,7 +240,7 @@ public class PurchaseService {
         }
 
         // the supplier's bill came with the goods: post it now (blank flag = when a bill no. is given)
-        boolean billNow = req.createBill() != null ? req.createBill() : saved.getBillNo() != null;
+        boolean billNow = !pending && (req.createBill() != null ? req.createBill() : saved.getBillNo() != null);
         if (billNow && payable.signum() > 0) {
             if (saved.getBillNo() == null) throw new ApiException("Enter the supplier's bill number, or untick 'bill came with the goods'");
             supplierBills.create(new SupplierBillService.CreateRequest(saved.getBillNo(),
@@ -282,7 +294,8 @@ public class PurchaseService {
                 String name = products.findById(gl.getReceivedProductId())
                     .map(p -> p.getFullName() != null ? p.getFullName() : p.getName()).orElse("—");
                 result.add(new PurchaseDtos.ReceiptView(
-                    grn.getGrnNo(), grn.getReceiptDate(), name, grn.getWarehouseId(), gl.getQtyReceived()));
+                    grn.getGrnNo(), grn.getReceiptDate(), name, grn.getWarehouseId(), gl.getQtyReceived(),
+                    grn.getSupplierChallanNo()));
             }
         }
         return result;
@@ -291,14 +304,14 @@ public class PurchaseService {
     @Transactional(readOnly = true)
     public PurchaseDtos.PoView view(UUID poId) {
         PurchaseOrder po = pos.findById(poId)
-            .orElseThrow(() -> new ApiException("Purchase order not found"));
+            .orElseThrow(() -> new ApiException("Purchase Invoice not found"));
         var lines = po.getLines().stream().map(l -> {
             String name = products.findById(l.getProductId())
                 .map(p -> p.getFullName() != null ? p.getFullName() : p.getName()).orElse("?");
             return PurchaseDtos.PoLineView.of(l, name);
         }).toList();
         return new PurchaseDtos.PoView(po.getId(), po.getPoNo(), po.getSupplierId(),
-            null, po.getStatus(), lines);
+            null, po.getStatus(), lines, po.isPricePending());
     }
 
     /** POs with something still to receive (an OPEN PO may be fully received but not yet billed or paid). */
@@ -348,9 +361,11 @@ public class PurchaseService {
     public java.util.Map<UUID, java.math.BigDecimal> lastPrices() {
         java.util.Map<UUID, java.math.BigDecimal> out = new java.util.LinkedHashMap<>();
         for (java.util.Map<String, Object> r : jdbc.queryForList("""
-                select distinct on (l.product_id) l.product_id, l.unit_price
+                -- a price-not-given line counts at the price the bill brought, once billed
+                select distinct on (l.product_id) l.product_id,
+                       coalesce((select max(gl.billed_price) from grn_line gl where gl.po_line_id = l.id), l.unit_price) as unit_price
                 from po_line l join purchase_order po on po.id = l.po_id
-                where not l.free_product
+                where not l.free_product and po.status <> 'CANCELLED'
                 order by l.product_id, po.order_date desc, po.created_at desc
             """))
             out.put((UUID) r.get("product_id"), (java.math.BigDecimal) r.get("unit_price"));
@@ -361,7 +376,7 @@ public class PurchaseService {
     @Transactional(readOnly = true)
     public PurchaseDtos.PoDetails viewDetails(UUID poId) {
         PurchaseOrder po = pos.findById(poId)
-            .orElseThrow(() -> new ApiException("Purchase order not found"));
+            .orElseThrow(() -> new ApiException("Purchase Invoice not found"));
         String supplierName = po.getSupplierId() == null ? "—"
             : suppliers.findById(po.getSupplierId()).map(s -> s.getName()).orElse("—");
         // mutable accumulators (BigDecimal is immutable; the array trick keeps them in scope for the lambda)
@@ -382,7 +397,8 @@ public class PurchaseService {
             lines, totalQty[0], totalValue[0],
             poStatus.progress(List.of(po.getId())).get(po.getId()), receiptsWithBills(po.getId()),
             po.getRevision(), po.getChangeReason(),
-            po.getSupplierId() == null ? null : suppliers.findById(po.getSupplierId()).map(s -> s.getCode()).orElse(null));
+            po.getSupplierId() == null ? null : suppliers.findById(po.getSupplierId()).map(s -> s.getCode()).orElse(null),
+            po.isPricePending());
     }
 
     private static String reason(String r) {
@@ -392,9 +408,9 @@ public class PurchaseService {
     }
 
     private PurchaseOrder openPo(UUID poId) {
-        PurchaseOrder po = pos.findById(poId).orElseThrow(() -> new ApiException("Purchase order not found"));
+        PurchaseOrder po = pos.findById(poId).orElseThrow(() -> new ApiException("Purchase Invoice not found"));
         if (!"OPEN".equals(po.getStatus()))
-            throw new ApiException("Purchase order " + po.getPoNo() + " is " + po.getStatus().toLowerCase() + " and can't be changed");
+            throw new ApiException("Purchase Invoice " + po.getPoNo() + " is " + po.getStatus().toLowerCase() + " and can't be changed");
         return po;
     }
 
@@ -417,11 +433,11 @@ public class PurchaseService {
         if (received && po.getLines().stream().allMatch(l -> l.getQtyBalance().signum() == 0))
             throw new ApiException("Everything on " + po.getPoNo() + " has been received - use a purchase return instead");
         if (req.lines() == null || req.lines().isEmpty())
-            throw new ApiException("A purchase order needs at least one line");
+            throw new ApiException("A purchase invoice needs at least one line");
 
         String no = req.poNo() == null ? "" : req.poNo().trim();
         if (!no.isEmpty() && !no.equals(po.getPoNo())) {
-            if (pos.existsByPoNo(no)) throw new ApiException("PO number '" + no + "' is already in use");
+            if (pos.existsByPoNo(no)) throw new ApiException("PI number '" + no + "' is already in use");
             po.setPoNo(no);
         }
         if (req.supplierId() != null && !req.supplierId().equals(po.getSupplierId())) {
@@ -434,6 +450,10 @@ public class PurchaseService {
             po.setOrderDate(req.orderDate());
         }
         po.setNote(req.note());
+        if (req.pricePending() != null && req.pricePending() != po.isPricePending()) {
+            if (received) throw new ApiException("Goods have been received on this order, so 'prices not given' can't change");
+            po.setPricePending(req.pricePending());
+        }
 
         java.util.Map<UUID, PoLine> old = new java.util.HashMap<>();
         po.getLines().forEach(l -> old.put(l.getId(), l));
@@ -444,6 +464,8 @@ public class PurchaseService {
             if (l.qty() == null || l.qty().signum() <= 0) throw new ApiException("Enter a quantity above 0 on every line");
             BigDecimal price = l.freeProduct() ? BigDecimal.ZERO : l.unitPrice() == null ? BigDecimal.ZERO : l.unitPrice();
             if (price.signum() < 0) throw new ApiException("The price can't be negative");
+            if (po.isPricePending() && !l.freeProduct() && price.signum() == 0)
+                throw new ApiException("Prices not given yet: enter an estimated price above 0 on every line");
             String name = products.findById(l.productId()).map(p -> p.getFullName() != null ? p.getFullName() : p.getName()).orElse("?");
             if (l.id() == null) {
                 PoLine n = new PoLine();
@@ -453,8 +475,8 @@ public class PurchaseService {
                 continue;
             }
             PoLine line = old.get(l.id());
-            if (line == null) throw new ApiException("PO line not found");
-            if (!kept.add(line.getId())) throw new ApiException("A PO line is listed twice");
+            if (line == null) throw new ApiException("PI line not found");
+            if (!kept.add(line.getId())) throw new ApiException("A PI line is listed twice");
             BigDecimal got = line.received();
             if (got.signum() > 0 && !line.getProductId().equals(l.productId()))
                 throw new ApiException(name + " has already been received, so its product can't change");

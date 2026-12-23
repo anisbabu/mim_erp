@@ -25,6 +25,7 @@ export default function NewPoPage() {
   const [note, setNote]   = useState("");
   const [poNo, setPoNo]   = useState("");
   const [orderDate, setOrderDate] = useState(today());   // purchase date; earlier dates allowed, not future
+  const [pricePending, setPricePending] = useState(false);   // supplier has not given prices: estimates until the bill
   const [lines, setLines] = useState<Line[]>([{ productId: "", qty: "", unitPrice: "", free: false }]);
   const [msg, setMsg]     = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [busy, setBusy]   = useState(false);
@@ -48,6 +49,7 @@ export default function NewPoPage() {
       if (got && d.lines.every((l) => l.qtyBalance === 0)) { setLoadErr(t("Everything on this order has been received. Use a purchase return instead.")); return; }
       setEditNo(d.poNo); setPoNo(d.poNo); setOrderDate(d.orderDate); setSupplierId(d.supplierId ?? ""); setNote(d.note ?? "");
       setLocked(got);
+      setPricePending(!!d.pricePending);
       setLines(d.lines.map((l) => ({ id: l.poLineId, productId: l.productId, qty: String(l.qtyOrdered),
         unitPrice: l.freeProduct ? "" : String(l.unitPrice), free: l.freeProduct, received: l.qtyReceived })));
     }).catch((e) => setLoadErr(e?.message || t("Failed to load purchase order")));
@@ -113,11 +115,12 @@ export default function NewPoPage() {
       if (!(Number(l.qty) > 0)) return { key: `qty-${i}`, text: t("Enter the quantity.") + row };
       if ((l.received ?? 0) > 0 && Number(l.qty) < l.received!)
         return { key: `qty-${i}`, text: `${t("Already received")}: ${l.received}. ${t("The quantity can't be less than that.")}` + row };
-      if (!l.free && !(Number(l.unitPrice) > 0)) return { key: `price-${i}`, text: t("Enter the unit price (or tick Free).") + row };
+      if (!l.free && !(Number(l.unitPrice) > 0))
+        return { key: `price-${i}`, text: (pricePending ? t("Enter an estimated price (the last purchase price is used when known).") : t("Enter the unit price (or tick Free).")) + row };
     }
     if (editId && !reason.trim()) return { key: "reason", text: t("Write the reason for the change.") };
     return null;
-  }, [poNo, supplierId, orderDate, lines, t, editId, reason]);
+  }, [poNo, supplierId, orderDate, lines, t, editId, reason, pricePending]);
 
   const check = useStepCheck(problem);
   const bad = check.bad;
@@ -130,6 +133,7 @@ export default function NewPoPage() {
       supplierId, note,
       manualPoNo: poNo.trim() || undefined,
       orderDate: orderDate || undefined,
+      pricePending,
       lines: lines.filter((l) => l.productId && Number(l.qty) > 0).map((l) => ({
         productId: l.productId, qty: Number(l.qty),
         unitPrice: l.free ? 0 : Number(l.unitPrice), freeProduct: l.free,
@@ -139,7 +143,7 @@ export default function NewPoPage() {
     if (editId) {
       try {
         await endpoints.editPo(editId, {
-          supplierId, poNo: poNo.trim(), orderDate, note, reason: reason.trim(),
+          supplierId, poNo: poNo.trim(), orderDate, note, reason: reason.trim(), pricePending,
           lines: lines.filter((l) => l.productId && Number(l.qty) > 0).map((l) => ({
             id: l.id ?? null, productId: l.productId, qty: Number(l.qty),
             unitPrice: l.free ? 0 : Number(l.unitPrice), freeProduct: l.free,
@@ -152,7 +156,7 @@ export default function NewPoPage() {
     try {
       const po: any = await endpoints.createPo(payload);
       setMsg({ kind: "ok", text: `${t("New purchase order")} ${po.poNo} ✓` });
-      setLines([{ productId: "", qty: "", unitPrice: "", free: false }]); setNote(""); setPoNo(""); check.reset();
+      setLines([{ productId: "", qty: "", unitPrice: "", free: false }]); setNote(""); setPoNo(""); setPricePending(false); check.reset();
       poNoRef.current?.focus();   // ready for the next order
     } catch (e: any) { setMsg({ kind: "err", text: e.message }); } finally { setBusy(false); }
   }
@@ -180,13 +184,21 @@ export default function NewPoPage() {
             }} placeholder={t("Search…")} /></div>
       </div>
 
+      <label className="flex items-center gap-2 mb-1 cursor-pointer w-fit">
+        <input type="checkbox" checked={pricePending} disabled={locked} onChange={(e) => setPricePending(e.target.checked)} />
+        <span className="font-medium">{t("Supplier has not given prices")}</span>
+      </label>
+      <div className="h-4 leading-4 mb-3 text-[12px] muted">
+        {pricePending ? t("Prices below are estimates (last purchase price). Enter the real prices later in Supplier bill (prices).") : ""}
+      </div>
+
       <div className="card table-wrap mb-4">
         <table className="tbl">
           <thead><tr>
             <th className="over-inp" style={{ minWidth: 220 }}>{t("Product")}</th>
             <th className="text-center">{t("Free")}</th>
             <th className="num over-inp">{t("Qty")}</th>
-            <th className="num over-inp">{t("Unit price")}</th>
+            <th className="num over-inp">{pricePending ? t("Estimated price") : t("Unit price")}</th>
             <th className="num">{t("Line total")}</th>
             <th></th>
           </tr></thead>

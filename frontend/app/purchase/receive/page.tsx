@@ -31,6 +31,7 @@ export default function ReceivePage() {
   const [bill, setBill] = useState({ billNo: "", billDate: "", freight: "", freightOnBill: true });
   const [receiptDate, setReceiptDate] = useState(today());   // goods arrived on; an earlier date = late entry
   const [billNow, setBillNow] = useState(true);   // the supplier's bill came with the goods: post it with the receipt
+  const [challanNo, setChallanNo] = useState("");   // the supplier's delivery challan no.
   const [msg, setMsg] = useState<Msg>(null);
   const [busy, setBusy] = useState(false);
 
@@ -60,6 +61,7 @@ export default function ReceivePage() {
     });
     setRecv(sq); setRecvProduct(sp); setReceived(sr);
     setBill({ billNo: "", billDate: "", freight: "", freightOnBill: true });
+    setChallanNo("");
   }
   function loadPo(id: string) {
     if (!id) { setPo(null); setHistory([]); return; }
@@ -69,6 +71,8 @@ export default function ReceivePage() {
   useEffect(() => { loadPo(poId); }, [poId]);
 
   const isClosed = po?.status === "CLOSED";
+  const pending = !!po?.pricePending;   // supplier has not given prices: estimates now, bill later
+  const withBill = billNow && !pending;
   const priceOf = (l: PoView["lines"][number]) => (l.freeProduct ? 0 : l.unitPrice);   // always the order price
   const goodsValue = (po?.lines ?? []).reduce((s, l) => s + (received[l.poLineId] ? Number(recv[l.poLineId] || 0) * priceOf(l) : 0), 0);
   const freight = Number(bill.freight) || 0;
@@ -85,8 +89,9 @@ export default function ReceivePage() {
   const anyLine = (po?.lines ?? []).some((l) => received[l.poLineId] && Number(recv[l.poLineId] || 0) > 0);
   const problem: Problem =
     !warehouseId ? { key: "warehouse", text: t("Select a warehouse to receive into.") }
+    : !challanNo.trim() ? { key: "challan", text: t("Enter the supplier's Challan No.") }
     : !anyLine ? { key: "lines", text: t("Tick at least one line as received with a quantity.") }
-    : billNow && !bill.billNo.trim() ? { key: "billNo", text: t("Enter the supplier's bill number, or untick 'bill came with the goods'.") }
+    : withBill && !bill.billNo.trim() ? { key: "billNo", text: t("Enter the supplier's bill number, or untick 'bill came with the goods'.") }
     : null;
   const check = useStepCheck(problem);
 
@@ -100,17 +105,20 @@ export default function ReceivePage() {
       }))
       .filter((l) => l.qtyReceived > 0);
     if (lines.length === 0) { setMsg({ kind: "err", text: t("Tick at least one line as received with a quantity.") }); return; }
-    if (billNow && !bill.billNo.trim()) { setMsg({ kind: "err", text: t("Enter the supplier's bill number, or untick 'bill came with the goods'.") }); return; }
+    if (withBill && !bill.billNo.trim()) { setMsg({ kind: "err", text: t("Enter the supplier's bill number, or untick 'bill came with the goods'.") }); return; }
     setBusy(true); setMsg(null);
     try {
       const grn = await endpoints.receive(poId, {
         warehouseId, lines, receiptDate: receiptDate || undefined,   // blank = today
-        billNo: bill.billNo.trim() || null, billDate: bill.billDate || null,   // due = bill date + supplier credit days
+        billNo: withBill ? bill.billNo.trim() || null : null, billDate: withBill ? bill.billDate || null : null,   // due = bill date + supplier credit days
+        supplierChallanNo: challanNo.trim() || null,
         freight: Number(bill.freight) || 0, freightOnBill: bill.freightOnBill,
         vat: 0,
-        createBill: billNow,
+        createBill: withBill,
       });
-      setMsg({ kind: "ok", text: `${grn.grnNo} · ` + (billNow
+      setMsg({ kind: "ok", text: `${grn.grnNo} · ` + (pending
+        ? t("Goods received at estimated prices. Enter the real prices in Supplier bill (prices) when the bill comes.")
+        : withBill
         ? t("Goods received. Stock created, PO balance updated and the supplier bill posted.")
         : t("Goods received. Stock created and PO balance updated. Enter the supplier bill in Accounting when it arrives.")) });
       const v = await endpoints.receiveView(poId); setPo(v); seed(v); setReceiptDate(today());
@@ -125,11 +133,10 @@ export default function ReceivePage() {
     <div>
       <h1 className="page-title mb-1">{t("Receive")}</h1>
       <p className="text-sm muted mb-6">
-        Tick the lines the supplier actually delivered. Untick a line if it wasn’t received — only ticked lines are taken in.
-        A line can arrive as a different colour/SKU; price and balance stay tied to the order.
+        {t("Tick the lines the supplier actually delivered. Untick a line if it wasn't received - only ticked lines are taken in. A line can arrive as a different colour/SKU; price and balance stay tied to the invoice.")}
       </p>
 
-      <div className="form-grid cols-3 mb-6">
+      <div className="form-grid cols-4 mb-6">
         <div className="field"><label>{t("Purchase orders")}</label>
           <SearchSelect autoFocus={!poId} required
             options={allPosList.map((p) => {
@@ -148,6 +155,9 @@ export default function ReceivePage() {
             <option value="">—</option>
             {warehouses.map((w) => <option key={w.id} value={w.id}>{dn(w)}</option>)}
           </Select></div>
+        <div className="field"><label>{t("Challan No")} <span className="req">*</span></label>
+          <input className={`inp ${check.bad("challan")}`} value={challanNo} maxLength={60} disabled={isClosed}
+            onChange={(e) => setChallanNo(e.target.value)} placeholder={t("The challan the goods came with")} /></div>
       </div>
 
       {po && (
@@ -163,7 +173,7 @@ export default function ReceivePage() {
               <th className="text-center">{t("Balance")}</th>
               <th className="text-center">{t("Qty")}</th>
               <th className="text-center">{t("New bal.")}</th>
-              <th className="text-right">{t("PO price")}</th>
+              <th className="text-right">{pending ? t("Estimated price") : t("PO price")}</th>
               <th className="text-right">{t("Amount")}</th>
             </tr></thead>
             <tbody>
@@ -206,12 +216,16 @@ export default function ReceivePage() {
             <div className="px-4 py-4 border-t border-slate-200">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                 <div className="section-label tone-warn"><ReceiptText size={16} />{t("Supplier bill")}</div>
-                <label className="flex items-center gap-1.5 text-[13px]">
-                  <input type="checkbox" checked={billNow} onChange={(e) => setBillNow(e.target.checked)} />
-                  {t("Supplier bill came with the goods")}
-                </label>
+                {pending
+                  ? <span className="chip" style={{ background: "#fff4cc", color: "#8a6100" }}>{t("Price not given")}</span>
+                  : <label className="flex items-center gap-1.5 text-[13px]">
+                      <input type="checkbox" checked={billNow} onChange={(e) => setBillNow(e.target.checked)} />
+                      {t("Supplier bill came with the goods")}
+                    </label>}
               </div>
+              {pending && <div className="note mb-3">{t("The supplier has not given prices. Goods are taken in at the estimated price; enter the real prices in Supplier bill (prices) when the bill comes.")}</div>}
               <div className="form-grid cols-3">
+                {!pending && <>
                 <div className="field"><label>{t("Supplier bill no.")}{billNow && <span className="req"> *</span>}</label>
                   <input className={`inp ${check.bad("billNo")}`} value={bill.billNo} onChange={(e) => setBill({ ...bill, billNo: e.target.value })}
                     placeholder={billNow ? "" : t("Can be keyed later")} />
@@ -219,6 +233,7 @@ export default function ReceivePage() {
                 <div className="field"><label>{t("Bill date")}</label>
                   <DateInput className="inp" value={bill.billDate} max={today()}
                     onChange={(e) => setBill({ ...bill, billDate: e.target.value })} /></div>
+                </>}
                 <div className="field"><label>{t("Freight / carriage")}</label>
                   <input className="inp num" type="text" inputMode="decimal" value={bill.freight}
                     onChange={(e) => setBill({ ...bill, freight: e.target.value.replace(/[^0-9.]/g, "") })} />
@@ -235,12 +250,12 @@ export default function ReceivePage() {
               <div className="flex justify-end gap-6 text-sm mt-2">
                 <span className="muted">{t("Goods")}: <b className="num">{money(goodsValue)}</b></span>
                 {freight > 0 && <span className="muted">{t("Freight")}: <b className="num">{money(freight)}</b></span>}
-                <span>{billNow ? t("Payable to supplier") : t("Goods received, not billed")}: <b className="num">{money(goodsValue + (bill.freightOnBill ? freight : 0))}</b></span>
+                <span>{withBill ? t("Payable to supplier") : t("Goods received, not billed")}: <b className="num">{money(goodsValue + (bill.freightOnBill ? freight : 0))}</b></span>
               </div>
             </div>
           )}
           <div className="flex items-center justify-between px-4 py-3 border-t border-slate-200">
-            <span className="text-xs muted">PO {po.poNo} · {po.status}</span>
+            <span className="text-xs muted">{t("PI")} {po.poNo} · {t(po.status)}</span>
             {!isClosed && (
               <button className="btn inline-flex items-center gap-1.5" onClick={submit} disabled={busy}>
                 {busy ? "…" : <><ReceiveIcon /> {t("Receive")}</>}
@@ -257,18 +272,19 @@ export default function ReceivePage() {
           <div className="section-label tone-teal mb-3"><History size={16} />{t("Receipt history")}</div>
           <div className="card table-wrap">
             <table className="tbl">
-              <thead><tr><th>{t("Date")}</th><th>GRN</th><th>{t("Product")}</th><th>{t("Warehouse")}</th><th className="text-right">{t("Qty")}</th></tr></thead>
+              <thead><tr><th>{t("Date")}</th><th>GRN</th><th>{t("Challan No")}</th><th>{t("Product")}</th><th>{t("Warehouse")}</th><th className="text-right">{t("Qty")}</th></tr></thead>
               <tbody>
                 {history.map((h, i) => (
                   <tr key={i}>
                     <td>{fmtDate(h.receiptDate)}</td>
                     <td className="font-mono text-[13px]">{h.grnNo}</td>
+                    <td className="font-mono text-[13px]">{h.supplierChallanNo ?? "—"}</td>
                     <td>{h.productName}</td>
                     <td>{h.warehouseId ? (warehouses.find((w) => w.id === h.warehouseId)?.name ?? "—") : "—"}</td>
                     <td className="num">{h.qtyReceived}</td>
                   </tr>
                 ))}
-                {history.length === 0 && <tr><td colSpan={4} className="muted text-sm">No receipts yet against this PO.</td></tr>}
+                {history.length === 0 && <tr><td colSpan={6} className="muted text-sm">{t("No receipts yet against this PI.")}</td></tr>}
               </tbody>
             </table>
           </div>

@@ -36,7 +36,7 @@ const W: Record<string, [string, string]> = {
   Token: ["Token", "টোকেন"], "Sales invoice": ["Sales invoice", "বিক্রয় চালান"], Customer: ["Customer", "গ্রাহক"],
   Items: ["Items", "পরিমাণ"], Waiting: ["Waiting", "অপেক্ষা"], "Loaded at": ["Loaded at", "লোডের সময়"],
   By: ["By", "যিনি"], Product: ["Product", "পণ্য"], "Still to deliver": ["Still to deliver", "ডেলিভারি বাকি"],
-  "Purchase order": ["Purchase order", "ক্রয় আদেশ"], Supplier: ["Supplier", "সরবরাহকারী"], "Still to receive": ["Still to receive", "আসা বাকি"],
+  "Purchase order": ["Purchase Invoice", "ক্রয় ইনভয়েস"], "Purchase Invoice": ["Purchase Invoice", "ক্রয় ইনভয়েস"], Supplier: ["Supplier", "সরবরাহকারী"], "Still to receive": ["Still to receive", "আসা বাকি"],
   "Ordered on": ["Ordered on", "অর্ডারের তারিখ"], "In stock": ["In stock", "স্টকে"], "Sold in 30 days": ["Sold in 30 days", "৩০ দিনে বিক্রি"],
   Amount: ["Amount", "পরিমাণ (টাকা)"], Payment: ["Payment", "পরিশোধ"], Sales: ["Sales", "বিক্রয়"], "Credit limit": ["Credit limit", "ক্রেডিট সীমা"],
   "Used %": ["Used %", "ব্যবহৃত %"], Slip: ["Slip", "স্লিপ"], "Made on": ["Made on", "তৈরির তারিখ"], Due: ["Due", "বকেয়া"],
@@ -118,7 +118,7 @@ export default function RoleDashboard() {
       case "toLoad": return bn ? "গেটে অপেক্ষমাণ টোকেন" : "Tokens waiting at the gate";
       case "loadedToday": return bn ? "গেট পাস নিশ্চিত" : "Gate pass confirmed";
       case "waitingStock": return bn ? `${s.lines ?? 0}টি লাইন বাকি` : `${s.lines ?? 0} lines still to go`;
-      case "comingIn": return bn ? "গ্রহণ বাকি ক্রয় আদেশ" : "Purchase orders to receive";
+      case "comingIn": return bn ? "গ্রহণ বাকি ক্রয় ইনভয়েস" : "Purchase Invoices to receive";
       case "runningLow": return bn ? "এক সপ্তাহের বিক্রির কম স্টক" : "Less than a week's sales left";
       case "mySalesToday": case "mySalesMonth": case "receivedToday": case "paidToday": case "collectedToday":
         return (s.month != null ? (bn ? `এ মাসে ${tk(s.month)} · ` : `This month ${tk(s.month)} · `) : "") + (bn ? `${s.count ?? 0}টি` : `${s.count ?? 0} ${s.count === 1 ? "entry" : "entries"}`);

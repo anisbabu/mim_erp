@@ -21,6 +21,7 @@ public class PurchaseOrder {
     private String note;
     private int revision;           // times edited
     private String changeReason;    // why it was last edited, cancelled or closed
+    private boolean pricePending;   // the supplier has not given prices: lines carry an estimate until the bill
 
     @Column(name = "created_at", insertable = false, updatable = false)
     private java.time.OffsetDateTime createdAt;

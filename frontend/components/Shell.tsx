@@ -13,7 +13,7 @@ import {
   ClipboardList, FileText, History, Home, Landmark, LayoutDashboard, LayoutGrid, ListTree, LogOut, Menu, Moon, Package, PackageCheck,
   ReceiptText, Scale, Settings, Sun, Trophy, UserRound,
   FilePen, ShoppingCart, Store, Truck, Undo2, UserCog, Users, Wallet, Warehouse, type LucideIcon,
-  Percent, ListChecks,
+  Percent, ListChecks, TrendingUp,
 } from "lucide-react";
 
 // menu text only, all languages: capitalises the first letter of every word (no-op on Bangla, which has no case)
@@ -32,10 +32,12 @@ type Group = { label: string; icon: LucideIcon; color: string; items: Entry[] };
 const groups: Group[] = [
   { label: "", icon: LayoutDashboard, color: "#1d4f91", items: [{ href: "/", label: "Dashboard", roles: ALL, icon: LayoutDashboard }] },
   { label: "Purchase", icon: ShoppingCart, color: "#0f8a7e", items: [
+    { href: "/purchase/challan", label: "Receive by Challan", roles: ["MANAGER", "ADMIN"], icon: Truck },
     { href: "/purchase/orders/new", label: "Purchase Invoice", roles: ["MANAGER", "ADMIN"], icon: ShoppingCart },
     { href: "/purchase/direct", label: "Direct purchase", roles: ["ADMIN"], icon: HandCoins },
     { href: "/purchase/orders", label: "Purchase Invoice List", roles: ["MANAGER", "ADMIN"], icon: ClipboardList },
     { href: "/purchase/receive", label: "Receive goods", roles: ["MANAGER", "ADMIN"], icon: PackageCheck },
+    { href: "/purchase/bills", label: "Supplier bill (prices)", roles: ["MANAGER", "ACCOUNTANT", "ADMIN"], icon: FileText },
     { href: "/purchase/returns", label: "Purchase returns", roles: ["MANAGER", "ADMIN"], icon: Undo2 },
     { heading: "Reports" },
     { href: "/purchase/reports/supplier-po", label: "Supplier-wise Due report", roles: ["MANAGER", "ADMIN"], icon: ListChecks },
@@ -62,6 +64,7 @@ const groups: Group[] = [
     { heading: "Reports" },
     { href: "/sales/customer", label: "Customer page", roles: [...SALES, "ACCOUNTANT"], icon: UserRound },
     { href: "/sales/commission", label: "Sales Person Commission", roles: [...SALES, "ACCOUNTANT"], icon: Percent },
+    { href: "/sales/profit", label: "Sales profit", roles: ["MANAGER", "ACCOUNTANT", "ADMIN"], icon: TrendingUp },
     { href: "/sales/top-customers", label: "Top customers", roles: [...SALES, "ACCOUNTANT"], icon: Trophy },
     { href: "/sales/customer-report", label: "Customer wise report", roles: SALES, icon: Contact },
     { href: "/sales/customer-groups", label: "Customer Groups", roles: SALES, icon: Building2 },
@@ -69,8 +72,7 @@ const groups: Group[] = [
   { label: "Accounting", icon: Landmark, color: "#5b8dd9", items: [
     { heading: "Transactions", inline: true },
     { href: "/accounting/journal", label: "Journal", roles: BOOKS, icon: BookOpen },
-    { href: "/accounting/supplier-bills", label: "Supplier bills", roles: ["ACCOUNTANT", "MANAGER", "ADMIN"], icon: FileText,
-      also: ["/purchase/bills"] },
+    { href: "/accounting/supplier-bills", label: "Supplier bills", roles: ["ACCOUNTANT", "MANAGER", "ADMIN"], icon: FileText },
     { href: "/accounting/payments", label: "Payments", roles: BOOKS, icon: Banknote },
     { href: "/accounting/customer-invoices", label: "Customer invoices", roles: ["ACCOUNTANT", "MANAGER", "ADMIN"], icon: ReceiptText },
     { href: "/accounting/receipts", label: "Receipts", roles: BOOKS, icon: HandCoins },

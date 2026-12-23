@@ -76,7 +76,8 @@ public class PurchaseReturnService {
         if (head.isEmpty()) throw new ApiException("Goods receipt not found");
         List<Map<String, Object>> lines = jdbc.queryForList("""
             select gl.id as grn_line_id, gl.received_product_id as product_id, p.name as product_name, p.name_bn as product_name_bn,
-                   gl.qty_received, coalesce(gl.unit_price, pl.unit_price) as unit_price, sl.unit_cost, sl.id as stock_layer_id,
+                   gl.qty_received, coalesce(gl.billed_price, gl.unit_price, pl.unit_price) as unit_price, sl.unit_cost, sl.id as stock_layer_id,
+                   (gl.price_pending and gl.billed_price is null) as price_pending,
                    coalesce((select sum(rl.qty) from purchase_return_line rl where rl.grn_line_id = gl.id), 0) as qty_returned,
                    coalesce(sl.qty_remaining, 0) as qty_in_stock
             from grn_line gl join po_line pl on pl.id = gl.po_line_id join product p on p.id = gl.received_product_id
@@ -175,6 +176,8 @@ public class PurchaseReturnService {
             if (!seen.add(l.grnLineId())) throw new ApiException("A receipt line appears twice in the return");
             Map<String, Object> gl = byLine.get(l.grnLineId());
             if (gl == null) throw new ApiException("That line is not on this goods receipt");
+            if (Boolean.TRUE.equals(gl.get("price_pending")))
+                throw new ApiException(gl.get("product_name") + " is still at an estimated price - enter the supplier bill first, then return it");
             UUID layer = (UUID) gl.get("stock_layer_id");
             if (layer == null) throw new ApiException("No stock layer for " + gl.get("product_name"));
             jdbc.queryForList("select id from stock_layer where id = ? for update", UUID.class, layer);   // lock vs. a sale

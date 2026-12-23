@@ -254,7 +254,7 @@ public class DashboardService {
             group by po.id, po.po_no, sp.name, po.order_date order by po.order_date
         """, p);
         Map<String, Object> c = card("comingIn", r.size(), false, "blue", "/purchase/receive", null,
-            List.of("Purchase order", "Supplier", "#Still to receive", "Ordered on"), r.stream().limit(ROWS).toList());
+            List.of("Purchase Invoice", "Supplier", "#Still to receive", "Ordered on"), r.stream().limit(ROWS).toList());
         c.put("drill", drill("""
             select po.po_no, coalesce(pr.full_name, pr.name), l.qty_ordered, l.qty_ordered - l.qty_balance - coalesce(l.qty_closed, 0), l.qty_balance
             from po_line l join purchase_order po on po.id = l.po_id join product pr on pr.id = l.product_id
@@ -571,7 +571,7 @@ public class DashboardService {
             select sp.name, g.grn_no, g.receipt_date, po.po_no, g.goods_value
             from goods_receipt g join purchase_order po on po.id = g.po_id join supplier sp on sp.id = po.supplier_id
             where g.receipt_date >= :monthStart order by sp.name, g.receipt_date desc
-        """, p, List.of("Goods receipt", "Received", "Purchase order", "$Value"), "/purchase/receive"));
+        """, p, List.of("Goods receipt", "Received", "Purchase Invoice", "$Value"), "/purchase/receive"));
         cards.add(buyCard);
 
         Map<String, Object> in = money(p, "in", "collectedToday", ":today", "green");

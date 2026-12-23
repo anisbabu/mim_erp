@@ -143,7 +143,7 @@ export default function NewSupplierBillPage() {
             <tbody>
               {byPo.map(([po, list]) => (
                 <Fragment key={po}>
-                  <tr><td colSpan={6} className="font-mono text-[12px] muted" style={{ background: "var(--bg)" }}>PO {po}</td></tr>
+                  <tr><td colSpan={6} className="font-mono text-[12px] muted" style={{ background: "var(--bg)" }}>{t("PI")} {po}</td></tr>
                   {list.map((g) => {
                     const on = picked[g.grn_id] !== undefined;
                     return (

@@ -22,6 +22,10 @@ public class SupplierBillController {
     @GetMapping("/unbilled")
     public List<Map<String, Object>> unbilled(@RequestParam(required = false) UUID supplierId) { return bills.unbilled(supplierId); }
 
+    /** Lines of a supplier's unbilled receipts, with their (estimated) price. */
+    @GetMapping("/unbilled-lines")
+    public List<Map<String, Object>> unbilledLines(@RequestParam UUID supplierId) { return bills.unbilledLines(supplierId); }
+
     @PostMapping
     public Map<String, Object> create(@RequestBody SupplierBillService.CreateRequest req) { return bills.create(req); }
 
