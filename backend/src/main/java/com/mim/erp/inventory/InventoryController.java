@@ -144,10 +144,32 @@ public class InventoryController {
     /** A table exactly as shown on the stock page (current tab + filters, every row), printed as PDF. */
     public record PdfColumn(String label, String align, Float weight) {}
     public record PdfTable(String title, String subtitle, List<PdfColumn> columns, List<List<String>> rows, List<String> total,
-                           List<Integer> boldRows, Float fontSize, List<Integer> spanRows, Boolean fixedWidths) {}
+                           List<Integer> boldRows, Float fontSize, List<Integer> spanRows, Boolean fixedWidths,
+                           Boolean noAsOf) {}
     // boldRows: 0-based rows printed bold (group headings); fontSize: table text, default 9;
     // spanRows: rows printed as one cell across the whole table (its first value; e.g. a supplier heading);
     // fixedWidths: column weights are widths in points and the table is not stretched to the page (shrunk only if too wide)
+    // noAsOf: leave out the "As of <today>" date before the subtitle (the subtitle carries the report's own period)
+
+    /** Bottom of every page of a table PDF: "ARMR TECH printed <date> on <time>" left, "Page n" right
+     *  (same as the accounting reports). */
+    private static final class TableFooter extends PdfPageEventHelper {
+        private final String printed = "ARMR TECH printed " + java.time.LocalDateTime.now(java.time.ZoneId.of("Asia/Dhaka"))
+            .format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy 'on' hh:mm a", Locale.ENGLISH));
+
+        @Override public void onEndPage(PdfWriter w, Document d) {
+            try {
+                BaseFont f = BaseFont.createFont(BaseFont.HELVETICA, BaseFont.WINANSI, false);
+                PdfContentByte cb = w.getDirectContent();
+                cb.beginText();
+                cb.setFontAndSize(f, 8);
+                cb.setColorFill(Color.BLACK);
+                cb.showTextAligned(Element.ALIGN_LEFT, printed, d.left(), 16, 0);
+                cb.showTextAligned(Element.ALIGN_RIGHT, "Page " + w.getPageNumber(), d.right(), 16, 0);
+                cb.endText();
+            } catch (Exception ignored) { }
+        }
+    }
 
     @PostMapping(value = "/stock-report/table", produces = "application/pdf")
     public ResponseEntity<byte[]> stockTablePdf(@RequestParam(defaultValue = "en") String lang, @RequestBody PdfTable t) {
@@ -161,6 +183,7 @@ public class InventoryController {
             Document doc = new Document(size, 28.35f, 28.35f, 28.35f, 36f);
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             PdfWriter writer = PdfWriter.getInstance(doc, out);
+            writer.setPageEvent(new TableFooter());   // "ARMR TECH printed ..." and the page number, as on the other reports
             doc.open();
             PdfContentByte cb = writer.getDirectContent();
             BanglaPdf.Cache cache = new BanglaPdf.Cache();
@@ -175,8 +198,10 @@ public class InventoryController {
                 doc.add(co);
             }
             String title = t.title() == null || t.title().isBlank() ? (bn ? "মজুদ পণ্য" : "STOCK ON HAND") : t.title();
-            String sub = (bn ? "তারিখ: " + bnDigits(PdfKit.date(LocalDate.now())) : "As of " + PdfKit.date(LocalDate.now()))
-                + (t.subtitle() == null || t.subtitle().isBlank() ? "" : "  ·  " + t.subtitle());
+            String own = t.subtitle() == null || t.subtitle().isBlank() ? "" : t.subtitle();
+            String sub = Boolean.TRUE.equals(t.noAsOf()) ? own
+                : (bn ? "তারিখ: " + bnDigits(PdfKit.date(LocalDate.now())) : "As of " + PdfKit.date(LocalDate.now()))
+                    + (own.isEmpty() ? "" : "  ·  " + own);
             addLine(doc, cb, cache, title, true, 11, Color.BLACK, pageW, 0);
             addLine(doc, cb, cache, sub, false, 9, grey, pageW, 6);
 
@@ -198,7 +223,7 @@ public class InventoryController {
             PdfPTable tbl = new PdfPTable(n);
             tbl.setTotalWidth(colW);
             tbl.setLockedWidth(true);
-            tbl.setHorizontalAlignment(Element.ALIGN_LEFT);
+            tbl.setHorizontalAlignment(fixed ? Element.ALIGN_CENTER : Element.ALIGN_LEFT);   // a narrow fixed-width table sits under the centred title
             tbl.setHeaderRows(1);
             for (int i = 0; i < n; i++) {
                 PdfPCell h = pdfText(true, cb, cache, nz(t.columns().get(i).label()), true, PdfKit.INK, aligns[i], colW[i], 3, fs);

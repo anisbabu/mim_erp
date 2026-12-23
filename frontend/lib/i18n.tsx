@@ -7,6 +7,17 @@ export type Lang = "en" | "bn";
 // Translation dictionary. Keys are English; bn holds the Bangla string.
 // Add keys here and use t("key") anywhere. Missing bn falls back to the key.
 export const DICT: Record<string, { en: string; bn: string }> = {
+  "Due No": { en: "Due No", bn: "ডিউ নং" },
+  "Month Wise": { en: "Month Wise", bn: "মাসভিত্তিক" },
+  "Month": { en: "Month", bn: "মাস" },
+  // customer wise sales report
+  "Customer wise report": { en: "Customer wise report", bn: "গ্রাহকভিত্তিক রিপোর্ট" },
+  "Customer wise sales report": { en: "Customer wise sales report", bn: "গ্রাহকভিত্তিক বিক্রয় রিপোর্ট" },
+  "Every customer's bills: total, paid and balance due.": { en: "Every customer's bills: total, paid and balance due.", bn: "প্রতিটি গ্রাহকের বিল: মোট, পরিশোধিত ও বাকি।" },
+  "Bill no": { en: "Bill no", bn: "বিল নং" },
+  "Due only": { en: "Due only", bn: "শুধু বাকি" },
+  "Total due": { en: "Total due", bn: "মোট বাকি" },
+  "No bills found.": { en: "No bills found.", bn: "কোনো বিল পাওয়া যায়নি।" },
   // back-dated receipt, discount by salesperson, held items
   "Blank = today; set an earlier date for late entry": { en: "Blank = today; set an earlier date for late entry", bn: "খালি = আজ; দেরিতে লিখলে আগের তারিখ দিন" },
   "Discount by salesperson": { en: "Discount by salesperson", bn: "বিক্রয়কর্মী অনুযায়ী বাট্টা" },
@@ -899,7 +910,7 @@ export const DICT: Record<string, { en: string; bn: string }> = {
   "Balance": { en: "Balance", bn: "ব্যালেন্স" },
   "Without zero balance": { en: "Without zero balance", bn: "শূন্য ব্যালেন্স বাদে" },
   "All suppliers": { en: "All suppliers", bn: "সব সরবরাহকারী" },
-  "Supplier-wise PO report": { en: "Supplier-wise PO report", bn: "সরবরাহকারী অনুযায়ী পিও রিপোর্ট" },
+  "Supplier-wise Due report": { en: "Supplier-wise Due report", bn: "সরবরাহকারী অনুযায়ী ডিউ রিপোর্ট" },
   "Only with balance": { en: "Only with balance", bn: "শুধু বাকি আছে এমন" },
   "PO No": { en: "PO No", bn: "পিও নং" },
   "Due qty": { en: "Due qty", bn: "অর্ডার পরিমাণ" },
