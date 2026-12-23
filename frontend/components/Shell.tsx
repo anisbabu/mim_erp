@@ -38,7 +38,7 @@ const groups: Group[] = [
     { href: "/purchase/receive", label: "Receive goods", roles: ["MANAGER", "ADMIN"], icon: PackageCheck },
     { href: "/purchase/returns", label: "Purchase returns", roles: ["MANAGER", "ADMIN"], icon: Undo2 },
     { heading: "Reports" },
-    { href: "/purchase/reports/supplier-po", label: "Supplier-wise PO report", roles: ["MANAGER", "ADMIN"], icon: ListChecks },
+    { href: "/purchase/reports/supplier-po", label: "Supplier-wise Due report", roles: ["MANAGER", "ADMIN"], icon: ListChecks },
   ]},
   { label: "Inventory", icon: Boxes, color: "#e99d00", items: [
     { href: "/inventory/stock", label: "Stock on hand", roles: ALL, icon: Boxes },

@@ -199,6 +199,7 @@ export type SupplierPoLine = {
   po_id: string; po_no: string; order_date: string; status: string;
   product_id: string; product_name: string; product_name_bn?: string | null; unit: string;
   ordered: number; received: number; closed: number; balance: number;
+  product_type: "BOARD" | "HARDWARE"; grns: string;   // grns: receipts (challans) as "GRN no|date|qty" joined by ";"
 };
 
 /** Receipt / bill / payment progress of a PO. A PO is CLOSED once received, billed and paid. */
@@ -311,7 +312,7 @@ export type DetailStockRow = { supplierId: string | null; productId: string; war
 /** A table exactly as shown, sent to the server to print as PDF. align: L | R | C. */
 export type PdfTable = { title: string; subtitle?: string; columns: { label: string; align: "L" | "R" | "C"; weight?: number }[];
   rows: string[][]; total?: string[]; boldRows?: number[]; fontSize?: number;
-  spanRows?: number[]; fixedWidths?: boolean };   // spanRows: one cell across the table; fixedWidths: weights are points, no stretching   // boldRows: 0-based rows printed bold; fontSize: table text pt (default 9)
+  spanRows?: number[]; fixedWidths?: boolean; noAsOf?: boolean };   // noAsOf: no "As of <today>" before the subtitle   // spanRows: one cell across the table; fixedWidths: weights are points, no stretching   // boldRows: 0-based rows printed bold; fontSize: table text pt (default 9)
 export type StockStatusRow = { productId: string; onHand: number; committed: number; available: number; onOrder: number; value: number };
 export type CommittedRow = { soId: string; soNo: string; orderDate: string; customerId: string; customerName: string; qtyPending: number };
 export type StockSummaryRow = {
