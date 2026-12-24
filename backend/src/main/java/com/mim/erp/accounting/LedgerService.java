@@ -89,22 +89,17 @@ public class LedgerService {
     }
 
     /**
-     * A customer's receivable just before and just after the entries posted for one sale, so a printed
+     * A customer's receivable just before and just after the entries posted for one document
+     * (of the given source types, e.g. a receipt's own {@code RECEIPT} journal), so a printed
      * slip keeps showing the balance as it stood then. Returns {before, after}; both equal the
-     * current balance when the sale posted nothing.
+     * current balance when it posted nothing.
      */
-    public java.math.BigDecimal[] customerBalanceAround(UUID customerId, UUID soId, java.time.LocalDate orderDate) {
-        return customerBalanceAround(customerId, soId, orderDate, List.of("SALES_DELIVERY", "SALES_INVOICE"));
-    }
-
-    /** Same as {@link #customerBalanceAround(UUID, UUID, java.time.LocalDate)}, for a document posted
-     *  under different source types (e.g. a receipt's own {@code RECEIPT}/{@code PAYMENT} journal). */
     public java.math.BigDecimal[] customerBalanceAround(UUID customerId, UUID sourceId, java.time.LocalDate orderDate,
                                                          List<String> sourceTypes) {
         return partyBalanceAround("CUSTOMER", customerId, sourceId, orderDate, sourceTypes);
     }
 
-    /** Same idea as {@link #customerBalanceAround(UUID, UUID, java.time.LocalDate, List)}, for a supplier's
+    /** Same idea as {@link #customerBalanceAround}, for a supplier's
      *  payable (e.g. a payment's own {@code RECEIPT}/{@code PAYMENT} journal). */
     public java.math.BigDecimal[] supplierBalanceAround(UUID supplierId, UUID sourceId, java.time.LocalDate orderDate,
                                                          List<String> sourceTypes) {

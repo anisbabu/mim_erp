@@ -1,0 +1,145 @@
+package com.mim.erp.accounting;
+
+import com.lowagie.text.pdf.PdfReader;
+import com.lowagie.text.pdf.parser.PdfTextExtractor;
+import com.mim.erp.auth.AuthPrincipal;
+import com.mim.erp.inventory.InventoryService;
+import com.mim.erp.sales.SalesDtos;
+import com.mim.erp.sales.SalesService;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** Cash Book (Detail) and Debtor Wise Profitability must agree with the ledgers. */
+@SpringBootTest
+@Testcontainers
+class OfficeReportTest {
+
+    @Container
+    @ServiceConnection
+    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16");
+
+    @Autowired OfficeReportService reports;
+    @Autowired ReportService books;
+    @Autowired SalesService sales;
+    @Autowired CashService cash;
+    @Autowired InventoryService inventory;
+    @Autowired JdbcTemplate jdbc;
+
+    private static final LocalDate TODAY = LocalDate.now();
+    private UUID shop, warehouse, product, user, party, year;
+
+    @BeforeEach
+    void setUp() {
+        int y = TODAY.getMonthValue() >= 7 ? TODAY.getYear() : TODAY.getYear() - 1;
+        jdbc.update("update financial_year set is_current = false");
+        jdbc.update("insert into financial_year (name, start_date, end_date, is_current) values (?,?,?,true) "
+            + "on conflict (name) do update set is_current = true", y + "-" + (y + 1), LocalDate.of(y, 7, 1), LocalDate.of(y + 1, 6, 30));
+        year = jdbc.queryForObject("select id from financial_year where is_current", UUID.class);
+        String k = UUID.randomUUID().toString().substring(0, 8);
+        user = UUID.randomUUID();
+        jdbc.update("insert into app_user (id, username, password_hash, role) values (?,?,?, 'ADMIN')", user, "t" + k, "x");
+        shop = UUID.randomUUID();
+        jdbc.update("insert into shop (id, code, name, primary_line) values (?,?,?, 'HARDWARE')", shop, "SH" + k, "Test shop");
+        warehouse = UUID.randomUUID();
+        jdbc.update("insert into warehouse (id, code, name) values (?,?,?)", warehouse, "W" + k, "TEST WH");
+        product = UUID.randomUUID();
+        jdbc.update("insert into product (id, sku, name, type) values (?,?,?, 'HARDWARE')", product, "P" + k, "Test hinge");
+        inventory.addLayer(product, warehouse, null, new BigDecimal("1000"), new BigDecimal("60"), TODAY, TODAY, "OPENING", null);
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+            new AuthPrincipal(user, "t" + k, "ADMIN", "Test"), null, List.of()));
+        party = customer("Alpha Traders " + k, customer("EVENTS " + k, null));
+    }
+
+    @AfterEach
+    void clearAuth() { SecurityContextHolder.clearContext(); }
+
+    private UUID customer(String name, UUID parent) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("insert into customer (id, code, name, type, credit_days, credit_limit, parent_id) values (?,?,?, 'PARTY', 0, 1000000, ?)",
+            id, "C" + id.toString().substring(0, 8), name, parent);
+        return id;
+    }
+
+    /** Two pieces at 100, cost 60 each, delivered now. */
+    private void sell(String mode) {
+        sales.createOrder(new SalesDtos.CreateOrderRequest(shop, party, user, mode,
+            List.of(new SalesDtos.Allocation(product, warehouse, new BigDecimal("2"), new BigDecimal("100"), null)),
+            null, "test", "test", null, "Dhaka", "01700-000000", null, null, null));
+    }
+
+    private void receive(String amount, String discount) {
+        cash.voucher(new CashService.VoucherRequest("IN", "CUSTOMER", party, TODAY, new BigDecimal(amount), new BigDecimal(discount),
+            "CASH", "1000", null, null, null, null, List.of(), null, null));
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> row(Map<String, Object> rep) {
+        return ((List<Map<String, Object>>) rep.get("groups")).stream().flatMap(g -> OfficeReportService.rowsOf(g).stream())
+            .filter(r -> party.equals(r.get("id"))).findFirst().orElseThrow();
+    }
+
+    private static void money(Map<String, Object> m, String key, String expected) {
+        assertThat((BigDecimal) m.get(key)).as(key).isEqualByComparingTo(expected);
+    }
+
+    @Test
+    void profitabilityLineTiesToTheCustomersLedger() throws Exception {
+        sell("CREDIT");
+        sell("CASH");
+        receive("150", "10");
+        UUID ledger = jdbc.queryForObject("select id from account where party_id = ?", UUID.class, party);
+        jdbc.update("insert into opening_balance (id, financial_year_id, account_id, debit, credit) values (gen_random_uuid(), ?, ?, 500, 0)", year, ledger);
+
+        // a range that begins before the financial year still finds the opening balance
+        for (LocalDate from : List.of(TODAY, TODAY.minusYears(1))) {
+            Map<String, Object> rep = reports.debtorProfit(from, TODAY, "name"), r = row(rep);
+            money(r, "opening", "500"); money(r, "qty", "4"); money(r, "bill", "400"); money(r, "total", "900");
+            money(r, "collection", "350"); money(r, "adjCr", "10"); money(r, "totalCollection", "360");
+            money(r, "cost", "240"); money(r, "profit", "160"); money(r, "closing", "540");
+        }
+        money(books.ledger(ledger, TODAY, TODAY), "closingBalance", "540");
+        String pdf = new PdfTextExtractor(new PdfReader(OfficeReportPdf.debtorProfit(reports.debtorProfit(TODAY, TODAY, "group"), false))).getTextFromPage(1);
+        assertThat(pdf).contains("Debtor Wise Profitability Statement", "Grand Total");
+    }
+
+    @Test
+    void cashBookListsTheOtherSideAndTiesToTheCashLedger() throws Exception {
+        sell("CASH");
+        receive("150", "10");
+        Map<String, Object> rep = reports.cashBook("1000", TODAY, TODAY);
+        UUID cashLedger = jdbc.queryForObject("select id from account where code = '1000'", UUID.class);
+        Map<String, Object> gl = books.ledger(cashLedger, TODAY, TODAY);
+        assertThat((BigDecimal) rep.get("closing")).isEqualByComparingTo((BigDecimal) gl.get("closingBalance"));
+        assertThat((BigDecimal) rep.get("totalDebit")).isEqualByComparingTo((BigDecimal) gl.get("totalDebit"));
+
+        for (Map<String, Object> r : OfficeReportService.rowsOf(rep)) {   // the details always add up to the cash
+            BigDecimal sum = OfficeReportService.details(r).stream().map(d -> (BigDecimal) d.get("amount")).reduce(BigDecimal.ZERO, BigDecimal::add);
+            assertThat(sum.negate()).isEqualByComparingTo(((BigDecimal) r.get("debit")).subtract((BigDecimal) r.get("credit")));
+        }
+        assertThat(OfficeReportService.rowsOf(rep)).anySatisfy(r -> {
+            assertThat(r.get("kind")).isEqualTo("SALES_DELIVERY");
+            assertThat(OfficeReportService.details(r)).singleElement().satisfies(d -> assertThat(d.get("name")).isEqualTo("Cash Sales A/c"));
+        }).anySatisfy(r -> {
+            assertThat(String.valueOf(r.get("voucher"))).startsWith("RV#");
+            assertThat(OfficeReportService.details(r)).hasSize(2);   // the customer, and the discount allowed
+        });
+        String pdf = new PdfTextExtractor(new PdfReader(OfficeReportPdf.cashBook(rep, false))).getTextFromPage(1);
+        assertThat(pdf).contains("Cash Book (Detail)", "As per Details", "Closing Balance");
+    }
+}
