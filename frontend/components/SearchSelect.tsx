@@ -8,7 +8,8 @@ import { ENTER_FIELD, nextField } from "@/lib/enterNav";
 
 // keywords: extra hidden text to search on (e.g. supplier, colour, thickness) - not displayed
 // tone: optional colour of the row - "ok" green, "warn" amber, "bad" red (e.g. stock on hand / sold out / none)
-export type Option = { value: string; label: string; sublabel?: string; keywords?: string; tone?: "ok" | "warn" | "bad" };
+// searchOnly: left out of the list until the user types something (e.g. out-of-stock products)
+export type Option = { value: string; label: string; sublabel?: string; keywords?: string; tone?: "ok" | "warn" | "bad"; searchOnly?: boolean };
 
 const TONE: Record<NonNullable<Option["tone"]>, { bg: string; bar: string }> = {
   ok:   { bg: "rgba(16, 185, 129, 0.12)", bar: "#10b981" },
@@ -23,6 +24,8 @@ function searchTokens(s: string): string[] {
   const t = s.toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).flatMap((x) => x.match(/\p{N}+|[\p{L}\p{M}]+/gu) ?? []);
   return t.filter((w, i) => !(w === "x" && isNum(t[i - 1]) && isNum(t[i + 1])));
 }
+// searchOnly rows (out of stock) go below the rest; order is otherwise kept
+const stockFirst = (list: Option[]) => [...list.filter((o) => !o.searchOnly), ...list.filter((o) => o.searchOnly)];
 const isNum = (w?: string) => !!w && /^\p{N}+$/u.test(w);
 
 // true if word w is within one edit (insert/delete/replace) of the start of token tk
@@ -83,6 +86,9 @@ export default function SearchSelect({
 
   const selected = useMemo(() => options.find((o) => o.value === value) || null, [options, value]);
 
+  // what the list shows before anything is typed; the current value always stays in it
+  const browse = useMemo(() => options.filter((o) => !o.searchOnly || o.value === value), [options, value]);
+
   // split every option into search words once per options list, not on every keystroke
   const tokens = useMemo(
     () => options.map((o) => searchTokens(`${o.label} ${o.sublabel ?? ""} ${o.keywords ?? ""}`)),
@@ -95,7 +101,7 @@ export default function SearchSelect({
 
   function search(text: string): Option[] {
     const words = searchTokens(text);
-    if (words.length === 0) return options;
+    if (words.length === 0) return browse;
     // a full name typed: show that name only, not others that merely contain the same words
     // ("12mm garjon ply (ahmed)" hides "12MM DAMAGE GARJON PLY (AHMED)"). Names that carry on from
     // the typed text stay below it, so "Rahim" does not hide "Rahim Store".
@@ -105,7 +111,7 @@ export default function SearchSelect({
       if (!words.every((w, k) => name[k] === w || (k === last && !isNum(w) && !!name[k]?.startsWith(w)))) return;
       (name.length === words.length && name[last] === words[last] ? full : longer).push(o);
     });
-    if (full.length) return [...full, ...longer];
+    if (full.length) return [...stockFirst(full), ...stockFirst(longer)];
     // every typed word must start some word of the option (label, sublabel or keywords), in any order:
     // "18 ahmed ply" / "12mela" / "12 mela" - numbers match whole-number starts, so "12" never hits SKU "P5126"
     // Ranked in tiers, list order kept within a tier:
@@ -121,9 +127,9 @@ export default function SearchSelect({
       else if (words.every(hit)) numPrefix.push(o);
       else if (words.every((w) => hit(w) || (w.length >= 4 && !/\p{N}/u.test(w) && toks.some((tk) => nearPrefix(w, tk))))) fuzzy.push(o);
     });
-    return [...exact, ...numPrefix, ...fuzzy];
+    return stockFirst([...exact, ...numPrefix, ...fuzzy]);
   }
-  const filtered = useMemo(() => search(dq), [dq, options, tokens, labelTokens]); // eslint-disable-line react-hooks/exhaustive-deps
+  const filtered = useMemo(() => search(dq), [dq, options, browse, tokens, labelTokens]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const hic = Math.min(hi, Math.max(filtered.length - 1, 0));
 
@@ -179,12 +185,12 @@ export default function SearchSelect({
   // the current value is highlighted, or nothing: arrow down then starts at the first row
   function openUntouched() {
     touched.current = false;
-    setHi(options.findIndex((o) => o.value === value));
+    setHi(browse.findIndex((o) => o.value === value));
     openList();
   }
   // the value can be filled in while the list is already open (e.g. the only warehouse with stock): follow it
   useEffect(() => {
-    if (open && !touched.current) setHi(options.findIndex((o) => o.value === value));
+    if (open && !touched.current) setHi(browse.findIndex((o) => o.value === value));
   }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
   const openRef = useRef(openUntouched);
   openRef.current = openUntouched;
@@ -224,10 +230,11 @@ export default function SearchSelect({
       className={`w-full text-left px-3 py-2 text-sm transition-colors ${
         i === hic ? "bg-brand-soft" : o.value === value ? "bg-slate-50" : "bg-white"
       }`}
-      style={o.tone ? { boxShadow: `inset 3px 0 0 ${TONE[o.tone].bar}`,
-                        ...(i === hic ? {} : { background: TONE[o.tone].bg }) } : undefined}>
+      // coloured rows (products): the row under the mouse / arrow keys turns solid blue with white text
+      style={o.tone ? { boxShadow: `inset ${i === hic ? 6 : 3}px 0 0 ${TONE[o.tone].bar}`,
+                        ...(i === hic ? { background: "var(--brand)", color: "#fff" } : { background: TONE[o.tone].bg }) } : undefined}>
       <div className={`truncate ${i === hic ? "font-semibold" : ""}`}>{o.label}</div>
-      {o.sublabel && <div className="text-[12px] muted truncate">{o.sublabel}</div>}
+      {o.sublabel && <div className={`text-[12px] truncate ${o.tone && i === hic ? "" : "muted"}`}>{o.sublabel}</div>}
     </button>
   );
 
