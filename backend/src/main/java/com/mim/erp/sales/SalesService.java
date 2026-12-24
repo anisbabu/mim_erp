@@ -135,8 +135,11 @@ public class SalesService {
      * Resolve which salesperson this sale/challan is attributed to:
      *   SALESPERSON — always themselves (request value ignored)
      *   others      — must explicitly choose one (e.g. manager raising on someone's behalf)
+     * A Market Bill ledger belongs to one salesperson, so its sales always count for that salesperson.
      */
-    private UUID resolveSalesperson(UUID requested) {
+    private UUID resolveSalesperson(UUID requested, UUID customerId) {
+        UUID owner = marketBillSeller(customerId);
+        if (owner != null) return owner;
         AppUser u = currentUser.me();
         if ("SALESPERSON".equals(u.getRole())) return u.getId();
         if (requested == null) throw new ApiException("Select a salesperson");
@@ -144,6 +147,24 @@ public class SalesService {
         if (users.findById(requested).map(x -> "ACCOUNTS_OFFICER".equals(x.getRole())).orElse(false))
             throw new ApiException("An accounts officer cannot be the salesperson. Choose who made the sale");
         return requested;
+    }
+
+    /** Market Bill ledgers ("MARKET BILL (CASH) (RUHUL)") hold a salesperson's sales to walk-in clients. */
+    private static boolean isMarketBill(Customer c) {
+        return c != null && c.getName() != null && c.getName().toUpperCase(Locale.ROOT).contains("MARKET BILL");
+    }
+
+    /** Login of the salesperson a Market Bill ledger (or its top group) belongs to; null when not one or not linked. */
+    private UUID marketBillSeller(UUID customerId) {
+        Customer c = customerId == null ? null : customers.findById(customerId).orElse(null);
+        if (!isMarketBill(c)) return null;
+        UUID employeeId = c.getSalespersonId() != null ? c.getSalespersonId()
+            : com.mim.erp.master.CustomerHierarchy.resolveRoot(customers, c).getSalespersonId();
+        if (employeeId == null) return null;
+        return users.findAllByOrderByUsername().stream()
+            .filter(u -> employeeId.equals(u.getEmployeeId()) && u.isActive()
+                && !Set.of("ACCOUNTANT", "INVENTORY", "ACCOUNTS_OFFICER").contains(u.getRole()))
+            .map(AppUser::getId).findFirst().orElse(null);
     }
 
     // ===================================================================
@@ -155,7 +176,7 @@ public class SalesService {
             throw new ApiException("A sales order needs at least one allocation");
 
         UUID shopId = resolveShop(req.shopId());
-        UUID salespersonId = resolveSalesperson(req.salespersonId());
+        UUID salespersonId = resolveSalesperson(req.salespersonId(), req.customerId());
 
         checkNotGroup(req.customerId());
         // validate GROSS unit price against band (discount is separately authorised via discountBy)
@@ -185,6 +206,7 @@ public class SalesService {
         so.setLifting(liftingPart(req.lifting(), soTransport));
         so.setDeliveryAddress(blankToNull(req.deliveryAddress()));
         so.setDeliveryMobile(blankToNull(req.deliveryMobile()));
+        so.setClientName(blankToNull(req.clientName()));
         so.setCashAccount(blankToNull(req.cashAccount()));
         int ln = 1;
         boolean anyPending = false, anyDelivered = false;
@@ -400,7 +422,7 @@ public class SalesService {
             throw new ApiException("A challan must ship from one warehouse");
         checkNotGroup(req.customerId());
         UUID shopId = resolveShop(req.shopId());
-        UUID salespersonId = resolveSalesperson(req.salespersonId());
+        UUID salespersonId = resolveSalesperson(req.salespersonId(), req.customerId());
         for (var a : req.allocations()) {
             if (!req.warehouseId().equals(a.warehouseId()))
                 throw new ApiException("All challan lines must be from the challan's warehouse");
@@ -711,7 +733,11 @@ public class SalesService {
         so.setTransportAndLifting(transport);
         so.setLifting(req.transportAndLifting() == null ? so.getLifting() : liftingPart(req.lifting(), transport));
 
-        if (newCustomer) so.setCustomerId(req.customerId());
+        if (newCustomer) {
+            so.setCustomerId(req.customerId());
+            UUID seller = marketBillSeller(req.customerId());
+            if (seller != null) so.setSalespersonId(seller);
+        }
         BigDecimal after = orderTotal(so);
         if ("CREDIT".equals(so.getPaymentMode()) && (newCustomer || after.compareTo(before) > 0))
             checkCredit(so.getCustomerId(), newCustomer ? after : after.subtract(before), req.creditOverrideBy());
@@ -806,7 +832,7 @@ public class SalesService {
             // payment mode and "discount by" are not printed (the balance box already says cash or credit)
             String[][] invFacts = {{"Invoice No", PdfKit.docNo(so.getSoNo())}, {"Date", PdfKit.date(so.getOrderDate())}};
             doc.add(slipMeta(kit, bn, invFacts, custOpt.orElse(null), so.getSalespersonId(), so.getShopId(),
-                null, delivery.mobile(), delivery.address()));
+                null, delivery));
 
             // every token this invoice covers, just above the lines: "Against Ref: 12, 13" (token numbers —
             // the customer holds the token; an old challan with no token falls back to its challan number)
@@ -874,7 +900,7 @@ public class SalesService {
             doc.add(slipMeta(kit, bn, new String[][]{
                     {"Sales Invoice", PdfKit.docNo(so.getSoNo())},
                     {"Date", PdfKit.date(so.getOrderDate())}},
-                custOpt.orElse(null), so.getSalespersonId(), so.getShopId(), null, delivery.mobile(), delivery.address()));
+                custOpt.orElse(null), so.getSalespersonId(), so.getShopId(), null, delivery));
 
             // goods and quantities only — no prices, no warehouse on the customer's challan
             qtyLinesTable(doc, kit, qtyLines);
@@ -923,7 +949,7 @@ public class SalesService {
                 dc.getSalespersonId() != null ? dc.getSalespersonId() : dcSo != null ? dcSo.getSalespersonId() : null,
                 dc.getShopId(),
                 null,   // the customer's challan shows no warehouse; the token carries it
-                delivery.mobile(), delivery.address()));
+                delivery));
 
             // goods and quantities only — no prices on a challan
             qtyLinesTable(doc, kit, qtyLines);
@@ -1217,7 +1243,7 @@ public class SalesService {
                 doc.add(slipMeta(kit, bn, new String[][]{
                         {"Sales Invoice", PdfKit.docNo(so.getSoNo())},
                         {"Date", PdfKit.date(dc.getChallanDate())}},
-                    custOpt.orElse(null), so.getSalespersonId(), so.getShopId(), null, delivery.mobile(), delivery.address()));
+                    custOpt.orElse(null), so.getSalespersonId(), so.getShopId(), null, delivery));
 
                 // goods and quantities only — no prices on a token; the warehouse is in the badge above
                 qtyLinesTable(doc, kit, qtyLines(List.of(dc), productNames, productUnits, Map.of(), bn));
@@ -1533,11 +1559,11 @@ public class SalesService {
     }
 
     /** Delivery contact for a document: the order's override, else the customer's own. */
-    private record DeliveryInfo(String mobile, String address) {}
+    private record DeliveryInfo(String mobile, String address, String clientName) {}
     private DeliveryInfo resolveDelivery(SalesOrder so, Customer c) {
         String mobile  = (so != null && so.getDeliveryMobile()  != null) ? so.getDeliveryMobile()  : (c != null ? c.getMobile()  : null);
         String address = (so != null && so.getDeliveryAddress() != null) ? so.getDeliveryAddress() : (c != null ? c.getAddress() : null);
-        return new DeliveryInfo(mobile, address);
+        return new DeliveryInfo(mobile, address, so != null ? so.getClientName() : null);
     }
 
     /** Net line value = qty × unitPrice − flat discount amount. */
@@ -1877,10 +1903,12 @@ public class SalesService {
      * Slip header, the same on invoice, challan and token:
      *   left column  — document no, date, customer (Bangla name under the English one)
      *   right column — salesperson ("name - mobile"), branch name, then any extra facts
-     *   full width   — customer mobile, then address
+     *   full width   — customer mobile, then address; on a Market Bill sale one "Client Name" block instead:
+     *                  ledger, client, address, mobile, one per line
      */
     private PdfPTable slipMeta(PdfKit kit, boolean bn, String[][] docFacts, Customer c, UUID salespersonId,
-                               UUID shopId, String[][] rightExtra, String mobile, String address) {
+                               UUID shopId, String[][] rightExtra, DeliveryInfo delivery) {
+        String mobile = delivery.mobile(), address = delivery.address();
         List<String[]> custNames = c == null ? Collections.singletonList(new String[]{"Customer", "—"})
             : nameRows("Customer", bn, c.getName(), c.getNameBn(), null);
         String spMobile = null;
@@ -1910,6 +1938,21 @@ public class SalesService {
         try { t.setWidths(new float[]{68f, 82f, 61f, 157f}); } catch (Exception ignored) { }
         t.addCell(metaColumn(kit, left, w[0], w[1]));
         t.addCell(metaColumn(kit, right, w[2], w[3]));
+        if (isMarketBill(c)) {
+            t.addCell(compactCell(kit, kit.l("Client Name"), true, w[0], 1));
+            float valueW = w[1] + w[2] + w[3];
+            PdfPTable lines = new PdfPTable(1);
+            lines.addCell(compactCell(kit, custNames.get(0)[1], true, valueW, 1));
+            for (String line : new String[]{delivery.clientName(), address, mobile})
+                if (line != null && !line.isBlank()) lines.addCell(compactCell(kit, line.trim(), false, valueW, 1));
+            PdfPCell block = new PdfPCell(lines);
+            block.setBorder(Rectangle.NO_BORDER);
+            block.setPadding(0);
+            block.setColspan(3);
+            t.addCell(block);
+            t.setSpacingAfter(12);
+            return t;
+        }
         // everything about the customer sits together underneath, full width; labels centred on their value
         List<String[]> contact = List.of(
             new String[]{"Customer", custNames.get(0)[1] + custBn},

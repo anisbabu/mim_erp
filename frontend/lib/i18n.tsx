@@ -939,6 +939,7 @@ export const DICT: Record<string, { en: string; bn: string }> = {
   "Add detail": { en: "Add detail", bn: "বিস্তারিত যোগ" },
   "Service": { en: "Service", bn: "সেবা" },
   "Delivery details (for driver)": { en: "Delivery details (for driver)", bn: "ডেলিভারি তথ্য (চালকের জন্য)" },
+  "Client name": { en: "Client name", bn: "ক্লায়েন্টের নাম" },
   "Delivery address": { en: "Delivery address", bn: "ডেলিভারি ঠিকানা" },
   "Landmark": { en: "Landmark", bn: "নিকটবর্তী চিহ্ন" },
   "Contact person": { en: "Contact person", bn: "যোগাযোগের ব্যক্তি" },

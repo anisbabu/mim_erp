@@ -16,7 +16,7 @@ import { useI18n } from "@/lib/i18n";
 import TransportRows, { transportSum } from "@/components/TransportRows";
 import { shareOnWhatsApp, whatsappAuto } from "@/lib/whatsapp";
 import { enterField } from "@/lib/enterNav";
-import { salesCustomers } from "@/lib/salesCustomers";
+import { isMarketBill, salesCustomers } from "@/lib/salesCustomers";
 import TopMessage from "@/components/TopMessage";
 import { useStepCheck, type Problem } from "@/lib/useStepCheck";
 import { banglaName } from "@/lib/banglaName";
@@ -93,6 +93,7 @@ export default function NewSalePage() {
   const [pinned, setPinned] = useState<string | null>(null);          // customer just created or from a demo: always listed
 
   const [customerId, setCustomerId]     = useState("");
+  const [clientName, setClientName] = useState("");   // Market Bill sale: who actually bought
   const [deliveryAddress, setDeliveryAddress] = useState("");
   const [deliveryMobile, setDeliveryMobile]   = useState("");
   const [salespersonId, setSalespersonId] = useState("");
@@ -202,20 +203,25 @@ export default function NewSalePage() {
   const seller = needsSalesperson ? salespeople.find((x) => x.id === salespersonId) : salespeople.find((x) => x.username === user?.username);
   const sellerEmployee = seller?.employeeId;
   const isAdmin = user?.role === "ADMIN";
-  /** Cash/Bank: cash (Individual) customers and anyone who paid cash/bank before. Credit: the salesperson's own
+  /** The employee a customer belongs to: their own salesperson, else the one on their top group. */
+  const ownerOf = useMemo(() => {
+    const byId = new Map(customers.map((c) => [c.id, c]));
+    const topOf = (c: Customer) => { let x = c; for (let i = 0; x.parentId && byId.has(x.parentId) && i < 20; i++) x = byId.get(x.parentId)!; return x; };
+    return (c: Customer) => c.salespersonId || topOf(c).salespersonId;
+  }, [customers]);
+  /** Cash/Bank: cash (Individual) customers and anyone who paid cash/bank before, never a Market Bill ledger. Credit: the salesperson's own
    *  credit customers, sub-customers of their groups included (salesperson is set on the top group); admins also
    *  see credit customers with no salesperson. */
   const allowedCustomers = useMemo(() => {
-    const byId = new Map(customers.map((c) => [c.id, c]));
-    const topOf = (c: Customer) => { let x = c; for (let i = 0; x.parentId && byId.has(x.parentId) && i < 20; i++) x = byId.get(x.parentId)!; return x; };
     return salesCustomers(customers).filter((c) => {
+      if (paymentMode !== "CREDIT" && isMarketBill(c)) return false;
       if (c.id === pinned) return true;
       if (paymentMode !== "CREDIT") return c.type === "INDIVIDUAL" || cashIds.has(c.id);
       if (c.type !== "PARTY") return false;
-      const sp = c.salespersonId || topOf(c).salespersonId;
+      const sp = ownerOf(c);
       return sp ? !!sellerEmployee && sp === sellerEmployee : isAdmin;
     });
-  }, [customers, cashIds, paymentMode, sellerEmployee, isAdmin, pinned]);
+  }, [customers, ownerOf, cashIds, paymentMode, sellerEmployee, isAdmin, pinned]);
   const customerOpts: Option[] = useMemo(
     () => allowedCustomers.map((c) => ({ value: c.id, label: `${dn(c)} (${t(c.type)})`, sublabel: c.mobile, keywords: dnBoth(c) })),
     [allowedCustomers, lang]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -253,6 +259,11 @@ export default function NewSalePage() {
   function pickCustomer(id: string, fresh?: Customer) {
     setCustomerId(id);
     const c = fresh ?? customers.find((x) => x.id === id);
+    setClientName("");
+    // a Market Bill ledger's sales always count for the salesperson it belongs to
+    const owner = c && isMarketBill(c) ? ownerOf(c) : undefined;
+    const ownerUser = owner ? salespeople.find((x) => x.employeeId === owner) : undefined;
+    if (ownerUser) setSalespersonId(ownerUser.id);
     setDeliveryAddress(c ? (c.deliveryAddress || c.address || "") : "");
     setDeliveryMobile(c ? (c.deliveryContactPhone || c.mobile || "") : "");
   }
@@ -376,6 +387,7 @@ export default function NewSalePage() {
   const anyDiscount   = totalDiscount > 0;
 
   const shopId = activeShopId || localShopId;
+  const marketBill = isMarketBill(customers.find((c) => c.id === customerId));
 
   /** First thing missing, in form order: shop, customer, salesperson, then line by line, detail by detail. */
   const problem = useMemo((): Problem => {
@@ -439,6 +451,7 @@ export default function NewSalePage() {
         discountBy:          anyDiscount ? "MIM Enterprise" : null,
         transportAndLifting: totalTransport || null,
         lifting:             totalTransport ? totalLifting : null,
+        clientName:          marketBill ? clientName.trim() || null : null,
         deliveryAddress:     deliveryAddress.trim() || null,
         deliveryMobile:      deliveryMobile.trim() || null,
         cashAccount:         paymentMode === "BANK" ? (bankLedger || null) : null,
@@ -458,7 +471,7 @@ export default function NewSalePage() {
           .catch((e: any) => addToMsg(`${t("Invoice not sent to WhatsApp")}: ${e.message}`));
       });
       setMasters([blankMaster()]);
-      setBillDiscount(""); setTransport([""]); setLifting(""); setDeliveryAddress(""); setDeliveryMobile("");
+      setBillDiscount(""); setTransport([""]); setLifting(""); setClientName(""); setDeliveryAddress(""); setDeliveryMobile("");
       setPanelProductId(""); setStockPanel([]);
       customerRef.current?.querySelector<HTMLElement>("button.inp")?.focus();   // ready for the next order
     } catch (e: any) {
@@ -570,6 +583,13 @@ export default function NewSalePage() {
               : !seller ? t("Choose a salesperson first") : !sellerEmployee && !isAdmin ? t("Salesperson not linked to an employee")
               : t("Search name or mobile…")} />
         </div>
+        {marketBill && (
+          <div className="field">
+            <label>{t("Client name")}</label>
+            <input className="inp" maxLength={200} value={clientName} onChange={(e) => setClientName(e.target.value)}
+              placeholder={t("Client name")} />
+          </div>
+        )}
         <div className="field">
           <label>{t("Delivery address")}</label>
           <input className="inp" value={deliveryAddress} onChange={(e) => setDeliveryAddress(e.target.value)}

@@ -268,6 +268,7 @@ public final class PdfKit {
         Map.entry("Branch", "শাখা"),
         Map.entry("Branch Name", "শাখার নাম"),
         Map.entry("Address", "ঠিকানা"),
+        Map.entry("Client Name", "ক্লায়েন্টের নাম"),
         Map.entry("Maturity date", "পাকার তারিখ"),
         Map.entry("Amount", "টাকার পরিমাণ"),
         Map.entry("Description", "বিবরণ"),

@@ -60,8 +60,18 @@ public class SalesDtos {
         String deliveryAddress,                             // overrides customer address for this order only
         String deliveryMobile,
         String cashAccount,                                 // bank ledger code when paymentMode = BANK; null = default deposit bank
-        BigDecimal lifting                                  // the lifting part of transportAndLifting; null = not split
-    ) {}
+        BigDecimal lifting,                                 // the lifting part of transportAndLifting; null = not split
+        String clientName                                   // Market Bill sale: who actually bought
+    ) {
+        /** A sale with no separate client name. */
+        public CreateOrderRequest(UUID shopId, UUID customerId, UUID salespersonId, String paymentMode,
+                                  List<Allocation> allocations, String creditOverrideBy, String priceOverrideBy,
+                                  String discountBy, BigDecimal transportAndLifting, String deliveryAddress,
+                                  String deliveryMobile, String cashAccount, BigDecimal lifting) {
+            this(shopId, customerId, salespersonId, paymentMode, allocations, creditOverrideBy, priceOverrideBy,
+                discountBy, transportAndLifting, deliveryAddress, deliveryMobile, cashAccount, lifting, null);
+        }
+    }
 
     /** DC_FIRST: issue one challan now (single warehouse). */
     public record IssueChallanRequest(
