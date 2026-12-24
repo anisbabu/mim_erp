@@ -14,6 +14,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -242,6 +243,44 @@ public class MasterController {
         if (!sameMoney(oldLower, saved.getPriceLower()) || !sameMoney(oldUpper, saved.getPriceUpper()))
             auditBand(saved.getId(), oldLower, oldUpper, saved.getPriceLower(), saved.getPriceUpper());
         return saved;
+    }
+
+    /** One selling price for many products. old* = the price the user saw on screen. */
+    public record BulkPriceItem(UUID id, BigDecimal oldLower, BigDecimal oldUpper) {}
+    public record BulkPriceReq(BigDecimal price, List<BulkPriceItem> items) {}
+
+    /** Sets low = high = price on every listed product, or on none of them if one no longer has the price the user saw. */
+    @CacheEvict(cacheNames = MasterCache.NAME, allEntries = true)
+    @Transactional
+    @PostMapping("/products/bulk-price")
+    public Map<String, Object> bulkPrice(@RequestBody BulkPriceReq req) {
+        BigDecimal price = req.price();
+        if (price == null || price.signum() <= 0) throw new ApiException("Price must be above 0");
+        if (price.stripTrailingZeros().scale() > 2) throw new ApiException("Price can have at most 2 decimals");
+        if (req.items() == null || req.items().isEmpty()) throw new ApiException("Select at least one product");
+        Map<UUID, BulkPriceItem> seen = new HashMap<>();
+        for (BulkPriceItem i : req.items()) {
+            if (i.id() == null) throw new ApiException("Product not found");
+            if (seen.put(i.id(), i) != null) throw new ApiException("The same product is listed twice");
+        }
+
+        List<Product> rows = products.lockAllByIdIn(seen.keySet());
+        if (rows.size() != seen.size()) throw new ApiException("Product not found");
+        for (Product p : rows) {
+            BulkPriceItem was = seen.get(p.getId());
+            if (!sameMoney(p.getPriceLower(), was.oldLower()) || !sameMoney(p.getPriceUpper(), was.oldUpper()))
+                throw new ApiException("Prices were changed by someone else. Nothing was saved. Check the list and try again.");
+        }
+        int updated = 0;
+        for (Product p : rows) {
+            BigDecimal oldLower = p.getPriceLower(), oldUpper = p.getPriceUpper();
+            if (sameMoney(oldLower, price) && sameMoney(oldUpper, price)) continue;
+            p.setPriceLower(price); p.setPriceUpper(price);
+            products.save(p);
+            auditBand(p.getId(), oldLower, oldUpper, price, price);
+            updated++;
+        }
+        return Map.of("updated", updated);
     }
 
     /** Who changed a product's selling price band, newest first. */
