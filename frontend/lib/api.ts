@@ -370,6 +370,16 @@ export type GeneralLedger = {
   from: string; to: string; openingBalance: number; rows: GlRow[];
   totalDebit: number; totalCredit: number; closingBalance: number;
 };
+/** Cash Book (Detail); balances and detail amounts are debit-positive. */
+export type CashBookRow = { date: string; entryNo: string; kind: string; reversal: boolean; voucher: string; narration?: string | null;
+  debit: number; credit: number; balance: number; details: { name: string; nameBn?: string | null; amount: number }[] };
+export type CashBook = { from: string; to: string; opening: number; rows: CashBookRow[]; totalDebit: number; totalCredit: number; closing: number; grandTotal: number };
+/** Debtor Wise Profitability Statement. */
+export type DebtorSums = { opening: number; qty: number; bill: number; adjDr: number; total: number; collection: number; adjCr: number;
+  totalCollection: number; returns: number; cost: number; profit: number; closing: number };
+export type DebtorRow = DebtorSums & { id: string; code: string; name: string; nameBn?: string | null };
+export type DebtorProfit = { from: string; to: string; customers: number; totals: DebtorSums;
+  groups: { name: string; nameBn?: string | null; rows: DebtorRow[]; totals: DebtorSums }[] };
 /** One line per customer / supplier; balances are debit-positive. */
 export type RegisterSums = { count: number; qty: number; subTotal: number; transport: number; discount: number; net: number };
 export type RegisterBill = {
@@ -777,6 +787,8 @@ export const endpoints = {
     api.put<CommissionRate[]>("/api/sales/reports/commission/rates", b),
   salesRegister: (from: string, to: string) => api.get<SalesRegister>(`/api/accounting/reports/sales-register?from=${from}&to=${to}`),
   salesLedger: (from: string, to: string, mode: string) => api.get<SalesLedger>(`/api/accounting/reports/sales-ledger?from=${from}&to=${to}&mode=${mode}`),
+  cashBook: (account: string, from: string, to: string) => api.get<CashBook>(`/api/accounting/reports/cash-book?account=${account}&from=${from}&to=${to}`),
+  debtorProfit: (from: string, to: string, order: "name" | "group") => api.get<DebtorProfit>(`/api/accounting/reports/debtor-profit?from=${from}&to=${to}&order=${order}`),
   dailyDue:     (date: string) => api.get<DailyDue>(`/api/accounting/reports/daily-due?date=${date}`),
   aging:        (type: "CUSTOMER" | "SUPPLIER", asOf: string) =>
                   api.get<AgingReport>(`/api/accounting/reports/aging?type=${type}&asOf=${asOf}`),
@@ -859,7 +871,7 @@ export const endpoints = {
     return res.blob();
   },
   /** PDF of a non-year report; `query` is the already-encoded query string without lang. */
-  reportPdfQuery: async (path: "reports/ledger" | "reports/sales-register" | "reports/sales-ledger" | "reports/daily-due" | "reports/parties" | "reports/aging" | "reports/tax" | "reports/checks", query: string, lang: "en" | "bn"): Promise<Blob> => {
+  reportPdfQuery: async (path: "reports/ledger" | "reports/cash-book" | "reports/debtor-profit" | "reports/sales-register" | "reports/sales-ledger" | "reports/daily-due" | "reports/parties" | "reports/aging" | "reports/tax" | "reports/checks", query: string, lang: "en" | "bn"): Promise<Blob> => {
     const token = loadToken();
     const res = await fetch(`${BASE}/api/accounting/${path}/pdf?${query}${query ? "&" : ""}lang=${lang}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
