@@ -1,8 +1,10 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import Select from "@/components/Select";
 import { endpoints, type Brand, type Product, type ProductGroup, type Supplier } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
+import { useAuth } from "@/lib/auth";
 import { CopyIcon, EditIcon, TrashIcon } from "@/components/Icons";
 import TopMessage from "@/components/TopMessage";
 import GroupField from "@/components/GroupField";
@@ -35,6 +37,7 @@ function SwitchField({ id, label, on, good, disabled, onToggle }: {
 
 export default function ProductsPage() {
   const { t, dn, dnBoth } = useI18n();
+  const { user } = useAuth();
   const [rows, setRows]         = useState<Product[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [groups, setGroups]    = useState<ProductGroup[]>([]);
@@ -166,7 +169,10 @@ export default function ProductsPage() {
 
   return (
     <div>
-      <h1 className="page-title mb-5">{t("Products")}</h1>
+      <div className="mb-5 flex items-center justify-between gap-3 flex-wrap">
+        <h1 className="page-title">{t("Products")}</h1>
+        {user?.role === "ADMIN" && <Link className="btn-ghost" href="/master/products/bulk-price">{t("Set price for many")}</Link>}
+      </div>
 
       <div className="card p-5 mb-6">
         {copyOf && (

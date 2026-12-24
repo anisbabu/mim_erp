@@ -572,6 +572,9 @@ export const endpoints = {
   updateCustomer:  (id: string, b: Partial<Customer>)  => api.put<Customer>(`/api/master/customers/${id}`, b),
   updateWarehouse: (id: string, b: Partial<Warehouse>) => api.put<Warehouse>(`/api/master/warehouses/${id}`, b),
   updateShop:      (id: string, b: Partial<Shop>)      => api.put<Shop>(`/api/master/shops/${id}`, b),
+  /** One price (low = high) for many products; old prices are what the user saw, the server refuses if they changed. */
+  bulkPrice:       (price: number, items: { id: string; oldLower: number | null; oldUpper: number | null }[]) =>
+    dropProducts(api.post<{ updated: number }>("/api/master/products/bulk-price", { price, items })),
   deleteProduct:   (id: string) => dropProducts(api.del(`/api/master/products/${id}`)),
   deleteSupplier:  (id: string) => api.del(`/api/master/suppliers/${id}`),
   deleteSupplierGroup: (id: string) => api.del(`/api/master/supplier-groups/${id}`),
