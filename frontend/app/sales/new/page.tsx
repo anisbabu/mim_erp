@@ -237,6 +237,9 @@ export default function NewSalePage() {
   function loadStock() {
     endpoints.stockStatus().then((r) => setStockStatus(Object.fromEntries(r.map((x) => [x.productId, x])))).catch(() => {});
   }
+  // the list opens with what is in stock; out-of-stock products come up only when searched.
+  // Until the stock figures are in (or if they fail to load) every product is listed.
+  const stockLoaded = Object.keys(stockStatus).length > 0;
   const productOpts: Option[] = useMemo(
     () => products.filter((p) => p.active !== false).map((p) => {
       const supplierName = p.supplierId && supplierById[p.supplierId] ? dn(supplierById[p.supplierId]) : undefined;
@@ -250,7 +253,7 @@ export default function NewSalePage() {
         : tone === "warn" ? `${t("All sold, awaiting pickup")} ${onHand}` : t("Out of stock");
       const sub = [stockText, p.sku, supplierName, thickness].filter(Boolean).join(" · ");
       return { value: p.id, label: lang === "bn" && p.nameBn ? p.nameBn : p.fullName || (p.name + (p.thicknessMm ? ` (${p.thicknessMm}mm)` : "")), sublabel: sub,
-        tone, keywords: productKeywords(p, p.supplierId ? supplierById[p.supplierId] : undefined) };
+        tone, searchOnly: stockLoaded && tone === "bad", keywords: productKeywords(p, p.supplierId ? supplierById[p.supplierId] : undefined) };
     }),
     [products, supplierById, lang, stockStatus]);   // eslint-disable-line react-hooks/exhaustive-deps
 
