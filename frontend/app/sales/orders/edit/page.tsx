@@ -11,6 +11,7 @@ import PageHeader from "@/components/PageHeader";
 import TopMessage from "@/components/TopMessage";
 import { TrashIcon } from "@/components/Icons";
 import { fmtMoney } from "@/lib/fmt";
+import { useProductStock } from "@/lib/productStock";
 
 /** One line on the form. id/delivered: a line of the sale (delivered = qty that has already gone out). */
 type Line = { id?: string; productId: string; name?: string; qty: string; unitPrice: string; discount: string; delivered: number };
@@ -56,8 +57,10 @@ export default function EditSalePage() {
   }, [soId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const customerOpts: Option[] = useMemo(() => customers.map((c) => ({ value: c.id, label: dn(c), sublabel: c.code })), [customers, dn]);
+  const stockOf = useProductStock();
   const productOpts: Option[] = useMemo(() => products.filter((p) => !p.service)
-    .map((p) => ({ value: p.id, label: p.fullName || dn(p), sublabel: p.sku })), [products, dn]);
+    .map((p) => ({ value: p.id, label: p.fullName || dn(p), ...stockOf(p).option,
+      sublabel: [stockOf(p).text, p.sku].filter(Boolean).join(" · ") })), [products, dn, stockOf]);
 
   const update = (i: number, patch: Partial<Line>) => setLines((ls) => ls.map((l, k) => (k === i ? { ...l, ...patch } : l)));
   const lineTotal = (l: Line) => Math.round(n(l.qty) * n(l.unitPrice) * 100) / 100 - n(l.discount);

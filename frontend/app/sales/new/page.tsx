@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import Select from "@/components/Select";
 import {
-  endpoints, type Product, type Warehouse, type Shop, type Customer, type Supplier, type WarehouseStock, type UserView, type StockStatusRow, type Account,
+  endpoints, type Product, type Warehouse, type Shop, type Customer, type Supplier, type WarehouseStock, type UserView, type Account,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { TrashIcon } from "@/components/Icons";
@@ -12,6 +12,7 @@ import QuickCustomer from "@/components/QuickCustomer";
 import SearchSelect, { type Option } from "@/components/SearchSelect";
 import BankSelect from "@/components/BankSelect";
 import { productKeywords } from "@/lib/productSearch";
+import { useProductStock } from "@/lib/productStock";
 import { useI18n } from "@/lib/i18n";
 import TransportRows, { transportSum } from "@/components/TransportRows";
 import { shareOnWhatsApp, whatsappAuto } from "@/lib/whatsapp";
@@ -132,7 +133,6 @@ export default function NewSalePage() {
 
   useEffect(() => {
     endpoints.products().then(setProducts).catch(() => {});
-    loadStock();
     endpoints.warehouses().then(setWarehouses).catch(() => {});
     endpoints.shops().then(setShops).catch(() => {});
     endpoints.customers().then(setCustomers).catch(() => {});
@@ -232,30 +232,17 @@ export default function NewSalePage() {
   const salespersonOpts: Option[] = useMemo(
     () => salespeople.map((s) => ({ value: s.id, label: s.fullName || s.username })),
     [salespeople]);
-  // stock colour in the product list: green = free to sell, amber = on hand but all sold (awaiting pickup), red = none
-  const [stockStatus, setStockStatus] = useState<Record<string, StockStatusRow>>({});
-  function loadStock() {
-    endpoints.stockStatus().then((r) => setStockStatus(Object.fromEntries(r.map((x) => [x.productId, x])))).catch(() => {});
-  }
-  // the list opens with what is in stock; out-of-stock products come up only when searched.
-  // Until the stock figures are in (or if they fail to load) every product is listed.
-  const stockLoaded = Object.keys(stockStatus).length > 0;
+  const stockOf = useProductStock();
   const productOpts: Option[] = useMemo(
     () => products.filter((p) => p.active !== false).map((p) => {
       const supplierName = p.supplierId && supplierById[p.supplierId] ? dn(supplierById[p.supplierId]) : undefined;
       const thickness = p.thicknessLabel ?? (p.thicknessMm != null ? `${p.thicknessMm}mm` : undefined);
-      const st = stockStatus[p.id];
-      const onHand = Number(st?.onHand ?? 0), avail = Number(st?.available ?? 0);
-      // a Service item (e.g. Pasting) never carries stock — always sellable, nothing to warn about
-      const tone: Option["tone"] = p.service ? "ok" : avail > 0 ? "ok" : onHand > 0 ? "warn" : "bad";
-      const stockText = p.service ? t("Service")
-        : tone === "ok" ? `${t("In stock")} ${avail}`
-        : tone === "warn" ? `${t("All sold, awaiting pickup")} ${onHand}` : t("Out of stock");
-      const sub = [stockText, p.sku, supplierName, thickness].filter(Boolean).join(" · ");
+      const stock = stockOf(p);
+      const sub = [stock.text, p.sku, supplierName, thickness].filter(Boolean).join(" · ");
       return { value: p.id, label: lang === "bn" && p.nameBn ? p.nameBn : p.fullName || (p.name + (p.thicknessMm ? ` (${p.thicknessMm}mm)` : "")), sublabel: sub,
-        tone, searchOnly: stockLoaded && tone === "bad", keywords: productKeywords(p, p.supplierId ? supplierById[p.supplierId] : undefined) };
+        ...stock.option, keywords: productKeywords(p, p.supplierId ? supplierById[p.supplierId] : undefined) };
     }),
-    [products, supplierById, lang, stockStatus]);   // eslint-disable-line react-hooks/exhaustive-deps
+    [products, supplierById, lang, stockOf]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // choosing a customer fills the delivery address/mobile from their record (both stay editable);
   // payment is chosen first and decides which customers are listed

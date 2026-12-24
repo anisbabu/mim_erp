@@ -11,6 +11,7 @@ import { useAuth } from "@/lib/auth";
 import { endpoints, fmtDate, type Customer, type DemoInvoiceRow, type Product, type UserView } from "@/lib/api";
 import TopMessage from "@/components/TopMessage";
 import { productKeywords } from "@/lib/productSearch";
+import { useProductStock } from "@/lib/productStock";
 import { History, Printer, UserRound } from "lucide-react";
 
 type Row = { pid: string; custom: boolean; name: string; unit: string; qty: string; price: string; disc: string };
@@ -66,12 +67,13 @@ export default function DemoInvoicePage() {
   // same product names as the sales invoice: product table name (Bangla in Bangla mode), with thickness
   const productLabel = (p: Product) =>
     lang === "bn" && p.nameBn ? p.nameBn : p.fullName || (p.name + (p.thicknessMm ? ` (${p.thicknessMm}mm)` : ""));
+  const stockOf = useProductStock();
   const productOpts: Option[] = useMemo(
     () => products.filter((p) => p.active !== false).map((p) => ({
-      value: p.id, label: productLabel(p),
-      sublabel: [p.sku, p.unit, p.priceLower != null && p.priceUpper != null ? `${p.priceLower}–${p.priceUpper}` : ""].filter(Boolean).join(" · "),
+      value: p.id, label: productLabel(p), ...stockOf(p).option,
+      sublabel: [stockOf(p).text, p.sku, p.unit, p.priceLower != null && p.priceUpper != null ? `${p.priceLower}–${p.priceUpper}` : ""].filter(Boolean).join(" · "),
       keywords: productKeywords(p),
-    })), [products, lang]);
+    })), [products, lang, stockOf]);
   const productById = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
 
   function pickCustomer(id: string) {
