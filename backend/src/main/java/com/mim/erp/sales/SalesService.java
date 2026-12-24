@@ -829,7 +829,7 @@ public class SalesService {
             doc.add(kit.title(kit.l("SALES INVOICE") + mark, 13, Color.BLACK, Element.ALIGN_CENTER, 0, 6));
 
             // meta: invoice details, customer and salesperson in one compact grid
-            // payment mode and "discount by" are not printed (the balance box already says cash or credit)
+            // payment mode and "discount by" are not printed
             String[][] invFacts = {{"Invoice No", PdfKit.docNo(so.getSoNo())}, {"Date", PdfKit.date(so.getOrderDate())}};
             doc.add(slipMeta(kit, bn, invFacts, custOpt.orElse(null), so.getSalespersonId(), so.getShopId(),
                 null, delivery));
@@ -852,7 +852,7 @@ public class SalesService {
             BigDecimal transport = so.getTransportAndLifting() != null ? so.getTransportAndLifting() : BigDecimal.ZERO;
             BigDecimal grandTotal = pricedLinesTable(doc, kit, lines, transport, so.getLifting(), true);
 
-            balanceBox(doc, kit, bn, so.getCustomerId(), so.getId(), so.getOrderDate(), so.getPaymentMode(), grandTotal);
+            closingLines(doc, kit, bn, grandTotal);
             })));
         } catch (Exception e) {
             log.error("generateInvoicePdf failed for SO {}", soId, e);
@@ -1622,23 +1622,6 @@ public class SalesService {
         tbl.addCell(vc);
     }
 
-    /** Row of the separate account box; the bold last row (balance due) is highlighted. */
-    private static void acctRow(PdfPTable t, PdfKit kit, String label, String amount, boolean strong,
-                                float labelW, float amountW) {
-        Color teal = PdfKit.TINT;
-        Color fg = strong ? PdfKit.INK : Color.BLACK;
-        PdfPCell lc = kit.cell(label, strong, 9, fg, Element.ALIGN_LEFT, labelW, 5);
-        PdfPCell vc = kit.cell(amount, strong, 9, fg, Element.ALIGN_RIGHT, amountW, 5);
-        lc.setHorizontalAlignment(Element.ALIGN_LEFT);
-        vc.setHorizontalAlignment(Element.ALIGN_RIGHT);
-        if (strong) { lc.setBackgroundColor(teal); vc.setBackgroundColor(teal); }
-        lc.setVerticalAlignment(Element.ALIGN_MIDDLE);
-        centerInk(lc, label);
-        vc.setVerticalAlignment(Element.ALIGN_MIDDLE);
-        t.addCell(lc);
-        t.addCell(vc);
-    }
-
     /** One challan row: product (or Set) and quantity; {@code warehouse} non-null = list it under that warehouse heading. */
     private record QtyLine(String warehouse, String name, BigDecimal qty, String unit) {}
 
@@ -1795,48 +1778,16 @@ public class SalesService {
         return grandTotal;
     }
 
-    /**
-     * In-words line + Previous Balance / This Invoice / Balance Due box + "Thank you" footer — the
-     * invoice's closing section, shared by every priced document so every page for one order shows
-     * the exact same three figures (the order's whole running balance), regardless of which lines that
-     * particular page's own product table shows above it.
-     */
-    private void balanceBox(Document doc, PdfKit kit, boolean bn, UUID customerId, UUID soId, LocalDate orderDate,
-                             String paymentMode, BigDecimal grandTotal) throws DocumentException {
+    /** Under the invoice's product table: the total in words, then the thank-you line. No account balances are printed. */
+    private void closingLines(Document doc, PdfKit kit, boolean bn, BigDecimal grandTotal) throws DocumentException {
         String inWords = bn ? com.mim.erp.accounting.ChequeReceiptPdf.banglaWords(grandTotal) + "।"
             : invoiceWords(grandTotal);
         doc.add(kit.para(kit.l("Inword") + ": " + inWords, true, false, 9, Color.BLACK, Element.ALIGN_LEFT, 0, 4));
-
-        BigDecimal[] bal = ledgers.customerBalanceAround(customerId, soId, orderDate);
-        boolean credit = "CREDIT".equals(paymentMode);
-        if (!credit) {
-            // paid in full when saved, so the sale leaves the balance as it was. Day-end orders bill their challans
-            // before the order exists: there the balance without this sale is the one after its invoice.
-            boolean dayEnd = orders.findById(soId).map(o -> "DC_FIRST".equals(o.getWorkflow())).orElse(false);
-            BigDecimal rest = bal[dayEnd ? 1 : 0];
-            bal = new BigDecimal[]{rest, rest};
-        }
-        float boxW = kit.pageWidth() * 0.6f;
-        PdfPTable acct = new PdfPTable(2);
-        acct.setTotalWidth(boxW);
-        acct.setLockedWidth(true);
-        acct.setWidths(new float[]{3f, 2f});
-        acct.setHorizontalAlignment(Element.ALIGN_RIGHT);
-        acct.setSpacingBefore(6);
-        acct.setSpacingAfter(8);
-        acctRow(acct, kit, kit.l(bal[0].signum() < 0 ? "Advance Balance" : "Previous Balance"), fmt(bal[0].abs()), true, boxW * 0.6f, boxW * 0.4f);
-        acctRow(acct, kit, kit.l(credit ? "This Invoice (On Credit)" : "This Invoice"), fmt(grandTotal), false, boxW * 0.6f, boxW * 0.4f);
-        if (!credit)
-            acctRow(acct, kit, PdfKit.date(orderDate) + "  " + kit.l("BANK".equals(paymentMode) ? "Bank Deposit" : "Cash Deposit"),
-                fmt(grandTotal.negate()), false, boxW * 0.6f, boxW * 0.4f);
-        acctRow(acct, kit, kit.l(bal[1].signum() < 0 ? "Advance Balance" : "Balance Due"), fmt(bal[1].abs()), true, boxW * 0.6f, boxW * 0.4f);
-        doc.add(acct);
-
         doc.add(kit.para(kit.l("Thank you for your business with us."), false, true, 9, Color.BLACK, Element.ALIGN_CENTER, 18, 0));
     }
 
     /** This order's own priced lines, grouped by (challan, product) exactly like the invoice — used to
-     *  get the order's whole grand total for the balance box on documents that only print part of the
+     *  get the order's whole grand total for documents that only print part of the
      *  order's lines (one challan, or one pickup's token). */
     private List<PricedLine> wholeOrderPricedLines(SalesOrder so, boolean bn) {
         Set<UUID> pids = so.getLines().stream().map(SoLine::getProductId).collect(Collectors.toSet());
@@ -1877,7 +1828,7 @@ public class SalesService {
     }
 
     /** The whole order's grand total (goods, net of discount, plus transport) — what the invoice bills
-     *  in total, used as the balance box's "This Invoice" figure on every document for this order. */
+     *  in total. */
     private BigDecimal wholeOrderGrandTotal(SalesOrder so, boolean bn) {
         BigDecimal grossSum = BigDecimal.ZERO, discSum = BigDecimal.ZERO;
         for (PricedLine l : wholeOrderPricedLines(so, bn)) {

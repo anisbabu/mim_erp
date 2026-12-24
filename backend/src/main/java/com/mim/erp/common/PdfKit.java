@@ -5,15 +5,18 @@ import com.lowagie.text.Element;
 import com.lowagie.text.Font;
 import com.lowagie.text.FontFactory;
 import com.lowagie.text.Image;
+import com.lowagie.text.PageSize;
 import com.lowagie.text.Paragraph;
 import com.lowagie.text.Phrase;
 import com.lowagie.text.Rectangle;
 import com.lowagie.text.pdf.PdfBoolean;
 import com.lowagie.text.pdf.PdfName;
 import com.lowagie.text.pdf.PdfPCell;
+import com.lowagie.text.pdf.PdfReader;
 import com.lowagie.text.pdf.PdfWriter;
 
 import java.awt.Color;
+import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -83,6 +86,34 @@ public final class PdfKit {
     public static void printActualSize(PdfWriter writer) {
         writer.addViewerPreference(PdfName.PRINTSCALING, PdfName.NONE);
         writer.addViewerPreference(PdfName.PICKTRAYBYPDFSIZE, PdfBoolean.PDFTRUE);
+    }
+
+    /**
+     * The same slip pages, each centred across the top of a Letter sheet, for printing. The shop printers have no
+     * 5.5 x 8.5 in paper setting: they print as if on Letter while the slip feeds through the middle of the tray, so a
+     * page of the slip's own size came out 1.5 in too far left. Nothing is scaled and the top edge stays the top edge.
+     */
+    public static byte[] onLetter(byte[] slip) {
+        try {
+            Rectangle sheet = PageSize.LETTER;
+            PdfReader in = new PdfReader(slip);
+            Document doc = new Document(sheet);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            PdfWriter writer = PdfWriter.getInstance(doc, out);
+            doc.open();
+            writer.addViewerPreference(PdfName.PRINTSCALING, PdfName.NONE);
+            for (int i = 1; i <= in.getNumberOfPages(); i++) {
+                Rectangle p = in.getPageSize(i);
+                if (i > 1) doc.newPage();
+                writer.getDirectContent().addTemplate(writer.getImportedPage(in, i),
+                    (sheet.getWidth() - p.getWidth()) / 2, sheet.getHeight() - p.getHeight());
+                writer.setPageEmpty(false);
+            }
+            doc.close();
+            return out.toByteArray();
+        } catch (Exception e) {
+            throw new ApiException("Could not create the PDF: " + e.getMessage());
+        }
     }
 
     /**

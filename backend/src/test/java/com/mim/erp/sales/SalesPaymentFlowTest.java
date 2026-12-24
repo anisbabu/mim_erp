@@ -171,7 +171,7 @@ class SalesPaymentFlowTest {
     }
 
     @Test
-    void cashPaysItsOwnSaleAndNeverAnOlderCreditBill() {
+    void cashPaysItsOwnSaleAndNeverAnOlderCreditBill() throws Exception {
         UUID c = customer();
         var old = order(c, "CREDIT", null, now("5", "100", null));          // still owed: 500
         var paid = order(c, "CASH", null, later("4", "100", null));          // 400 in cash, goods later
@@ -184,8 +184,12 @@ class SalesPaymentFlowTest {
         fulfil(paid.soId(), "3");
         assertThat(status(paid.soId())).isEqualTo("CLOSED");
         assertThat(status(old.soId())).isEqualTo("DELIVERED");
-        String slip = text(sales.generateInvoicePdf(paid.soId(), false));   // owes 500 before and after the cash sale
-        assertThat(slip).contains("SALES INVOICE", "This Invoice", "Cash Deposit", "-400.00", "Balance Due").contains("500.00");
+        String slip = text(sales.generateInvoicePdf(paid.soId(), false));   // the sale's own total, never the customer's balance
+        assertThat(slip).contains("SALES INVOICE", "TOTAL", "400.00", "Inword", "Thank you")
+            .doesNotContain("Previous Balance", "Advance Balance", "This Invoice", "Cash Deposit", "Balance Due", "500.00");
+        // the printed copy: same slip, in the middle of a Letter sheet, because the shop printers know no smaller paper
+        byte[] print = com.mim.erp.common.PdfKit.onLetter(sales.generateInvoicePdf(paid.soId(), false));
+        assertThat(new com.lowagie.text.pdf.PdfReader(print).getPageSize(1).getWidth()).isEqualTo(612f);
         String challan = text(sales.generateOrderChallanPdf(paid.soId(), false, null));   // goods and quantities only
         assertThat(challan).contains("DELIVERY CHALLAN", "Product", "Qty")
             .doesNotContain("Warehouse:", "Unit Price", "This Invoice", "Balance Due", "400.00");
