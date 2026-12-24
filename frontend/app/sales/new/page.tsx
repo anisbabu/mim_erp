@@ -209,11 +209,12 @@ export default function NewSalePage() {
     const topOf = (c: Customer) => { let x = c; for (let i = 0; x.parentId && byId.has(x.parentId) && i < 20; i++) x = byId.get(x.parentId)!; return x; };
     return (c: Customer) => c.salespersonId || topOf(c).salespersonId;
   }, [customers]);
-  /** Cash/Bank: cash (Individual) customers and anyone who paid cash/bank before. Credit: the salesperson's own
+  /** Cash/Bank: cash (Individual) customers and anyone who paid cash/bank before, never a Market Bill ledger. Credit: the salesperson's own
    *  credit customers, sub-customers of their groups included (salesperson is set on the top group); admins also
    *  see credit customers with no salesperson. */
   const allowedCustomers = useMemo(() => {
     return salesCustomers(customers).filter((c) => {
+      if (paymentMode !== "CREDIT" && isMarketBill(c)) return false;
       if (c.id === pinned) return true;
       if (paymentMode !== "CREDIT") return c.type === "INDIVIDUAL" || cashIds.has(c.id);
       if (c.type !== "PARTY") return false;
