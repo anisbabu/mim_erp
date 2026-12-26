@@ -37,6 +37,8 @@ class BillWiseTest {
     @Autowired BillService bills;
     @Autowired LedgerService ledgers;
     @Autowired ReportService reports;
+    @Autowired BillWiseReportService billWise;
+    @Autowired CreditCustomerService creditCustomers;
     @Autowired JdbcTemplate jdbc;
 
     private static final LocalDate TODAY = LocalDate.now();
@@ -89,6 +91,70 @@ class BillWiseTest {
     }
 
     private static BigDecimal bd(String s) { return new BigDecimal(s); }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void billWiseReportListsOpenBillsWithTheirPaymentsAndTiesToTheLedger() {
+        UUID s = supplier();
+        String ap = ledgers.supplierLedger(s).getCode();
+        for (Object[] b : new Object[][]{{40, "1000"}, {20, "500"}, {2, "300"}})
+            accounting.post(TODAY.minusDays((int) b[0]), "Test bill", "JOURNAL", null, List.of(
+                Leg.debit("1200", bd((String) b[1])), Leg.credit(ap, bd((String) b[1]))));
+        accounting.post(TODAY.minusDays(10), "Test payment", "JOURNAL", null, List.of(
+            Leg.debit(ap, bd("1200")), Leg.credit("1000", bd("1200"))));   // clears the oldest bill, 200 of the second
+
+        Map<String, Object> now = billWise.billWise("SUPPLIER", TODAY, s, null);
+        Map<String, Object> party = BillWiseReportService.partiesOf(((List<Map<String, Object>>) now.get("groups")).get(0)).get(0);
+        List<Map<String, Object>> open = (List<Map<String, Object>>) party.get("bills");
+        assertThat(open).hasSize(2);
+        assertThat((BigDecimal) open.get(0).get("balance")).isEqualByComparingTo("300");
+        assertThat(open.get(0).get("overdueDays")).isEqualTo(20L);
+        assertThat((List<?>) open.get(0).get("payments")).hasSize(1);
+        assertThat((List<?>) open.get(1).get("payments")).isEmpty();
+        assertThat((BigDecimal) party.get("settled")).isEqualByComparingTo("1000");
+        assertThat((BigDecimal) now.get("billed")).isEqualByComparingTo("1800");
+        assertThat((BigDecimal) now.get("paid")).isEqualByComparingTo("1200");
+        assertThat((BigDecimal) now.get("balance")).isEqualByComparingTo("600");
+
+        // before the payment: both bills of that day are open in full, the later bill is not there yet
+        Map<String, Object> before = billWise.billWise("SUPPLIER", TODAY.minusDays(15), s, null);
+        assertThat((BigDecimal) before.get("balance")).isEqualByComparingTo("1500");
+        assertThat((BigDecimal) before.get("paid")).isEqualByComparingTo("0");
+
+        // the whole list agrees with the aging report
+        BigDecimal aged = (BigDecimal) ((Map<String, Object>) reports.aging("SUPPLIER", TODAY).get("totals")).get("total");
+        assertThat((BigDecimal) billWise.billWise("SUPPLIER", TODAY, null, null).get("balance")).isEqualByComparingTo(aged);
+        for (boolean bn : new boolean[]{false, true}) assertThat(StatementPdf.billWise(now, bn)).startsWith("%PDF".getBytes());
+    }
+
+    @Test
+    void eachLetterOnlyForTheCustomersItIsTrueFor() {
+        UUID owes = customer(0), paid = customer(0), never = customer(0);
+        invoice(owes, TODAY.minusDays(3), "100");
+        invoice(paid, TODAY.minusDays(3), "100");
+        cash.voucher(receipt(paid, "100", null, null));
+
+        Map<Object, Map<String, Object>> list = creditCustomers.list(TODAY).stream()
+            .collect(java.util.stream.Collectors.toMap(r -> r.get("id"), r -> r));
+        assertThat((BigDecimal) list.get(owes).get("balance")).isEqualByComparingTo("100");
+        assertThat((BigDecimal) list.get(paid).get("balance")).isEqualByComparingTo("0");
+        assertThat(list).containsKey(never);
+
+        assertThat(creditCustomers.letters(new CreditCustomerService.LetterRequest(List.of(paid, never), TODAY, TODAY, true, false)))
+            .startsWith("%PDF".getBytes());
+        assertThatThrownBy(() -> creditCustomers.letters(new CreditCustomerService.LetterRequest(List.of(paid, owes), TODAY, TODAY, true, false)))
+            .hasMessageContaining("still owe");
+        assertThatThrownBy(() -> creditCustomers.letters(new CreditCustomerService.LetterRequest(List.of(paid), TODAY, TODAY.plusDays(5), true, false)))
+            .hasMessageContaining("future");
+        // the letter with the amount due is the other way round
+        assertThat(creditCustomers.letters(new CreditCustomerService.LetterRequest(List.of(owes), TODAY, TODAY, false, true)))
+            .startsWith("%PDF".getBytes());
+        assertThatThrownBy(() -> creditCustomers.letters(new CreditCustomerService.LetterRequest(List.of(owes, paid), TODAY, TODAY, true, true)))
+            .hasMessageContaining("owe nothing");
+        // yesterday the receipt was not there yet
+        assertThatThrownBy(() -> creditCustomers.letters(new CreditCustomerService.LetterRequest(List.of(paid), TODAY, TODAY.minusDays(1), true, false)))
+            .hasMessageContaining("still owe");
+    }
 
     @Test
     void receiptSettlesOldestBillFirstAndLeavesAdvance() {

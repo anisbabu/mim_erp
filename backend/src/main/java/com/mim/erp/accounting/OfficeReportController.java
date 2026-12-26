@@ -5,16 +5,22 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
-/** Cash Book (Detail) and Debtor Wise Profitability Statement, on screen and as PDF. Cost prices: accountant, manager, admin only. */
+/** Bill wise details, Cash Book (Detail) and Debtor Wise Profitability Statement, on screen and as PDF. Cost prices: accountant, manager, admin only. */
 @RestController
 @RequestMapping("/api/accounting/reports")
 public class OfficeReportController {
 
     private final OfficeReportService service;
+    private final BillWiseReportService billWise;
+    private final CreditCustomerService creditCustomers;
 
-    public OfficeReportController(OfficeReportService service) { this.service = service; }
+    public OfficeReportController(OfficeReportService service, BillWiseReportService billWise, CreditCustomerService creditCustomers) {
+        this.service = service; this.billWise = billWise; this.creditCustomers = creditCustomers;
+    }
 
     private static LocalDate date(String s, LocalDate fallback) { return s == null || s.isBlank() ? fallback : LocalDate.parse(s); }
 
@@ -44,6 +50,32 @@ public class OfficeReportController {
     public ResponseEntity<byte[]> debtorProfitPdf(@RequestParam(required = false) String from, @RequestParam(required = false) String to,
                                                   @RequestParam(defaultValue = "name") String order, @RequestParam(defaultValue = "en") String lang) {
         return pdf(OfficeReportPdf.debtorProfit(debtorProfit(from, to, order), PdfKit.isBn(lang)), "debtor-profitability");
+    }
+
+    /** Open bills on a date with the payments against each; partyId / groupId narrow it to one party or group. */
+    @GetMapping("/bill-wise")
+    public Map<String, Object> billWise(@RequestParam(defaultValue = "SUPPLIER") String type, @RequestParam(required = false) String asOf,
+                                        @RequestParam(required = false) UUID partyId, @RequestParam(required = false) UUID groupId) {
+        return billWise.billWise(type, date(asOf, LocalDate.now()), partyId, groupId);
+    }
+
+    @GetMapping(value = "/bill-wise/pdf", produces = "application/pdf")
+    public ResponseEntity<byte[]> billWisePdf(@RequestParam(defaultValue = "SUPPLIER") String type, @RequestParam(required = false) String asOf,
+                                              @RequestParam(required = false) UUID partyId, @RequestParam(required = false) UUID groupId,
+                                              @RequestParam(defaultValue = "en") String lang) {
+        return pdf(StatementPdf.billWise(billWise(type, asOf, partyId, groupId), PdfKit.isBn(lang)), "bill-wise-details");
+    }
+
+    /** Every credit customer with the balance on a date. */
+    @GetMapping("/credit-customers")
+    public List<Map<String, Object>> creditCustomers(@RequestParam(required = false) String asOf) {
+        return creditCustomers.list(date(asOf, LocalDate.now()));
+    }
+
+    /** New Year letters (dues cleared, or amount due), one page per chosen customer; refused if untrue for one of them. */
+    @PostMapping(value = "/credit-customers/letters", produces = "application/pdf")
+    public ResponseEntity<byte[]> letters(@RequestBody CreditCustomerService.LetterRequest r) {
+        return pdf(creditCustomers.letters(r), "customer-letters");
     }
 
     private static ResponseEntity<byte[]> pdf(byte[] body, String name) {

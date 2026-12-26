@@ -424,6 +424,15 @@ export type AgingReport = {
   partyType: "CUSTOMER" | "SUPPLIER"; asOf: string; rows: AgingRow[];
   totals: { current: number; d31_60: number; d61_90: number; over90: number; unapplied: number; total: number };
 };
+export type CreditCustomer = { id: string; code: string; name: string; nameBn?: string; mobile?: string;
+  groupId?: string; group?: string; groupBn?: string; balance: number; lastSale?: string };   // balance > 0 = owes us
+export type BillWiseSums = { billed: number; paid: number; balance: number };   // balance > 0 = owed (supplier Cr, customer Dr)
+export type BillWiseLine = { docNo: string; ref?: string | null; date: string; amount: number };
+export type BillWiseBill = BillWiseLine & { dueDate: string; overdueDays: number; payments: BillWiseLine[]; paid: number; balance: number };
+export type BillWiseParty = BillWiseSums & { partyId: string; code: string; name: string; nameBn?: string;
+  bills: BillWiseBill[]; advances: BillWiseLine[]; settled: number };
+export type BillWiseReport = BillWiseSums & { partyType: "CUSTOMER" | "SUPPLIER"; asOf: string; parties: number;
+  groups: (BillWiseSums & { name?: string | null; nameBn?: string | null; parties: BillWiseParty[] })[] };
 export type CheckItem = { code: string; title: string; status: "OK" | "FAIL" | "INFO"; detail: string; figures: Record<string, number> };
 export type ChecksReport = { ok: boolean; asOf: string; checks: CheckItem[] };
 export type TaxSummary = {
@@ -795,6 +804,18 @@ export const endpoints = {
   dailyDue:     (date: string) => api.get<DailyDue>(`/api/accounting/reports/daily-due?date=${date}`),
   aging:        (type: "CUSTOMER" | "SUPPLIER", asOf: string) =>
                   api.get<AgingReport>(`/api/accounting/reports/aging?type=${type}&asOf=${asOf}`),
+  creditCustomers: (asOf: string) => api.get<CreditCustomer[]>(`/api/accounting/reports/credit-customers?asOf=${asOf}`),
+  customerLettersPdf: async (b: { customerIds: string[]; letterDate: string; paidUpTo: string; letterhead: boolean; due: boolean }): Promise<Blob> => {
+    const token = loadToken();
+    const res = await fetch(`${BASE}/api/accounting/reports/credit-customers/letters`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify(b),
+    });
+    if (!res.ok) throw new Error((await res.json().catch(() => null))?.message ?? "Failed to generate the PDF");
+    return res.blob();
+  },
+  billWise:     (query: string) => api.get<BillWiseReport>(`/api/accounting/reports/bill-wise?${query}`),
   checks:       () => api.get<ChecksReport>("/api/accounting/reports/checks"),
   taxSummary:   (from: string, to: string) => api.get<TaxSummary>(`/api/accounting/reports/tax?from=${from}&to=${to}`),
   taxSettings:  () => api.get<{ enabled: boolean; defaultRate: number }>("/api/accounting/tax-settings"),
@@ -874,7 +895,7 @@ export const endpoints = {
     return res.blob();
   },
   /** PDF of a non-year report; `query` is the already-encoded query string without lang. */
-  reportPdfQuery: async (path: "reports/ledger" | "reports/cash-book" | "reports/debtor-profit" | "reports/sales-register" | "reports/sales-ledger" | "reports/daily-due" | "reports/parties" | "reports/aging" | "reports/tax" | "reports/checks", query: string, lang: "en" | "bn"): Promise<Blob> => {
+  reportPdfQuery: async (path: "reports/ledger" | "reports/cash-book" | "reports/debtor-profit" | "reports/sales-register" | "reports/sales-ledger" | "reports/daily-due" | "reports/parties" | "reports/aging" | "reports/bill-wise" | "reports/tax" | "reports/checks", query: string, lang: "en" | "bn"): Promise<Blob> => {
     const token = loadToken();
     const res = await fetch(`${BASE}/api/accounting/${path}/pdf?${query}${query ? "&" : ""}lang=${lang}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
