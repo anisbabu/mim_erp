@@ -108,9 +108,10 @@ public final class BanglaPdf {
                 if (outline.getBounds2D().isEmpty()) continue; // space
                 Point2D p = gv.getGlyphPosition(i);
                 PdfTemplate g = glyph(cb, cache, gv.getGlyphCode(i), outline, p, bold, size, color);
-                // glyph template: baseline sits GLYPH_BASE*size above its bottom edge, origin PAD*size in
+                // glyph template: baseline sits GLYPH_BASE*size above its bottom edge, origin PAD*size in;
+                // p.getY() is the shift of a mark above (-) or below (+) the line, e.g. the ra-phala of ট্র
                 tpl.addTemplate(g, x0 + (float) p.getX() - GLYPH_PAD * size,
-                                   (height - y) - GLYPH_BASE * size);
+                                   (height - y) - GLYPH_BASE * size - (float) p.getY());
             }
             y += l.getDescent() + l.getLeading();
         }
@@ -230,7 +231,7 @@ public final class BanglaPdf {
                     if (outline.getBounds2D().isEmpty()) continue;
                     Point2D p = gv.getGlyphPosition(g);
                     PdfTemplate glyphTpl = glyph(cb, cache, gv.getGlyphCode(g), outline, p, bold, size, color);
-                    tpl.addTemplate(glyphTpl, x + (float) p.getX() - GLYPH_PAD * size, (height - ascent) - GLYPH_BASE * size);
+                    tpl.addTemplate(glyphTpl, x + (float) p.getX() - GLYPH_PAD * size, (height - ascent) - GLYPH_BASE * size - (float) p.getY());
                 }
             }
             x += widths[i];
