@@ -78,12 +78,11 @@ final class CustomerLetterPdf {
         float dw = BanglaPdf.width(dated, false, SIZE);
         text(dated, false, SIZE, LEFT + WIDTH - dw, 178, dw + 40);
 
-        // the customer's name, made smaller when it is very long
-        String to = "মেসার্স ";
-        float tw = BanglaPdf.width(to, false, SIZE) + 6, room = WIDTH - tw - 4, size = SIZE + 1;
-        while (size > 8 && BanglaPdf.width(name, true, size) > room) size -= 0.5f;
-        text(to, false, SIZE, LEFT, 206, tw + 4);
-        text(name, true, size, LEFT + tw + 4, 206 - (size - SIZE), room + 60);
+        // one line of text, so both parts have the same size and a single space; smaller only when too long
+        String to = "মেসার্স " + name.strip();
+        float size = SIZE;
+        while (size > 8 && BanglaPdf.width(to, true, size) > WIDTH) size -= 0.5f;
+        text(to, true, size, LEFT, 206, WIDTH + 40);
 
         float y = 246;
         text("সম্মানিত ব্যবসায়িক অংশীদার,", true, SIZE, LEFT, y, WIDTH);
