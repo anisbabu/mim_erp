@@ -708,6 +708,86 @@ final class StatementPdf {
         }
     }
 
+    // ------------------------------------------------------------------ bill wise details (landscape)
+    @SuppressWarnings("unchecked")
+    static byte[] billWise(Map<String, Object> rep, boolean bn) {
+        try {
+            boolean supplier = "SUPPLIER".equals(rep.get("partyType"));
+            Ctx x = new Ctx(com.lowagie.text.PageSize.A4.rotate(), bn);
+            PdfKit k = x.kit;
+            header(x, bn ? "বিল অনুযায়ী বিস্তারিত" : "Bill wise details", (bn ? "তারিখ অনুযায়ী " : "As on ") + date(rep.get("asOf")), null);
+            float[] ratio = {2f, 2f, 1.2f, 1.2f, 1.3f, 1.7f, 1.7f, 1.9f, 1.1f};
+            float[] w = k.cols(ratio);
+            PdfPTable t = new PdfPTable(ratio);
+            t.setWidthPercentage(100);
+            t.setHeaderRows(1);
+            String[] heads = bn
+                ? new String[]{"বিল নং", "রেফারেন্স নং", "বিলের তারিখ", "শেষ তারিখ", "পরিশোধের তারিখ", "ডেবিট", "ক্রেডিট", "ব্যালেন্স", "মেয়াদোত্তীর্ণ (দিন)"}
+                : new String[]{"Bill No", "Ref No.", "Bill Date", "Due Date", "Payment Date", "Debit", "Credit", "Balance", "Over Due (Days)"};
+            for (int i = 0; i < 9; i++) t.addCell(head(k, heads[i], i < 5 ? Element.ALIGN_LEFT : Element.ALIGN_RIGHT, w[i]));
+            List<Map<String, Object>> groups = (List<Map<String, Object>>) rep.get("groups");
+            for (Map<String, Object> g : groups) {
+                String group = g.get("name") == null ? (bn ? "গ্রুপ নেই" : "No group") : pick(bn, g.get("name"), g.get("nameBn"));
+                t.addCell(billWiseSpan(k, group, 0));
+                for (Map<String, Object> p : BillWiseReportService.partiesOf(g)) {
+                    t.addCell(billWiseSpan(k, pick(bn, p.get("name"), p.get("nameBn")), 10));
+                    for (Map<String, Object> b : (List<Map<String, Object>>) p.get("bills")) {
+                        List<Map<String, Object>> pays = (List<Map<String, Object>>) b.get("payments");
+                        // a bill nothing was paid on carries its balance on its own line
+                        billWiseRow(t, k, w, supplier, false, new String[]{str(b.get("docNo")), str(b.get("ref")), date(b.get("date")), date(b.get("dueDate")), ""},
+                            b.get("amount"), null, pays.isEmpty() ? b.get("balance") : null, String.valueOf(b.get("overdueDays")));
+                        for (Map<String, Object> m : pays)
+                            billWiseRow(t, k, w, supplier, false, new String[]{str(m.get("docNo")), str(m.get("ref")), "", "", date(m.get("date"))}, null, m.get("amount"), null, "");
+                        if (!pays.isEmpty())
+                            billWiseRow(t, k, w, supplier, true, new String[]{bn ? "বিল মোট" : "Bill total"}, b.get("amount"), b.get("paid"), b.get("balance"), "");
+                    }
+                    for (Map<String, Object> a : (List<Map<String, Object>>) p.get("advances"))
+                        billWiseRow(t, k, w, supplier, false, new String[]{str(a.get("docNo")), bn ? "অগ্রিম" : "Advance", "", "", date(a.get("date"))},
+                            null, a.get("amount"), ((BigDecimal) a.get("amount")).negate(), "");
+                    if (((BigDecimal) p.get("settled")).signum() > 0)
+                        billWiseRow(t, k, w, supplier, false, new String[]{bn ? "সম্পূর্ণ পরিশোধিত বিল" : "Bills paid in full"}, p.get("settled"), p.get("settled"), null, "");
+                    billWiseRow(t, k, w, supplier, true, new String[]{bn ? "পার্টির মোট" : "Party total"}, p.get("billed"), p.get("paid"), p.get("balance"), "");
+                }
+                if (BillWiseReportService.partiesOf(g).size() > 1)
+                    billWiseRow(t, k, w, supplier, true, new String[]{(bn ? "গ্রুপের মোট: " : "Group total: ") + group}, g.get("billed"), g.get("paid"), g.get("balance"), "");
+            }
+            if (groups.isEmpty()) t.addCell(billWiseSpan(k, bn ? "কোনো বকেয়া নেই।" : "Nothing outstanding.", 0));
+            else billWiseRow(t, k, w, supplier, true, new String[]{bn ? "সর্বমোট" : "Grand total"}, rep.get("billed"), rep.get("paid"), rep.get("balance"), "");
+            x.doc.add(t);
+            return x.close();
+        } catch (Exception e) {
+            throw new ApiException("Could not create the PDF: " + e.getMessage());
+        }
+    }
+
+    private static String str(Object o) { return o == null ? "" : o.toString(); }
+
+    private static PdfPCell billWiseSpan(PdfKit k, String text, float indent) {
+        PdfPCell c = cell(k, text, true, Element.ALIGN_LEFT, k.pageWidth(), indent, 0, 0, 0.4f);
+        c.setColspan(9);
+        return c;
+    }
+
+    /** One line; text holds the five left columns, or a single label across them. Bills are credit for a supplier, debit for a customer. */
+    private static void billWiseRow(PdfPTable t, PdfKit k, float[] w, boolean supplier, boolean bold, String[] text,
+                                    Object billed, Object paid, Object balance, String days) {
+        float top = bold ? 0.6f : 0;
+        if (text.length == 1) {
+            PdfPCell c = cell(k, text[0], bold, Element.ALIGN_LEFT, w[0] + w[1] + w[2] + w[3] + w[4], 20, top, 0, 0.4f);
+            c.setColspan(5);
+            t.addCell(c);
+        } else for (int i = 0; i < 5; i++) t.addCell(cell(k, text[i], false, Element.ALIGN_LEFT, w[i], i == 0 ? 20 : 0, top, 0, 0.4f));
+        String bal = "";
+        if (balance != null) {
+            BigDecimal b = (BigDecimal) balance;
+            bal = b.signum() == 0 ? "-" : money(b.abs()) + ((b.signum() > 0) == supplier ? " Cr" : " Dr");
+        }
+        t.addCell(cell(k, money(supplier ? paid : billed), bold, Element.ALIGN_RIGHT, w[5], 0, top, 0, 0.4f));
+        t.addCell(cell(k, money(supplier ? billed : paid), bold, Element.ALIGN_RIGHT, w[6], 0, top, 0, 0.4f));
+        t.addCell(cell(k, bal, bold, Element.ALIGN_RIGHT, w[7], 0, top, 0, 0.4f));
+        t.addCell(cell(k, days, bold, Element.ALIGN_RIGHT, w[8], 0, top, 0, 0.4f));
+    }
+
     // ------------------------------------------------------------------ VAT and AIT summary
     static byte[] tax(Map<String, Object> s, boolean bn) {
         try {
