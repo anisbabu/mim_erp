@@ -13,8 +13,9 @@ import java.util.*;
 public class CreditCustomerService {
 
     private final JdbcTemplate jdbc;
+    private final OfficeReportService office;
 
-    public CreditCustomerService(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+    public CreditCustomerService(JdbcTemplate jdbc, OfficeReportService office) { this.jdbc = jdbc; this.office = office; }
 
     /** due = true: the letter that states the amount owed; false: the one that thanks for clearing all dues. */
     public record LetterRequest(List<UUID> customerIds, LocalDate letterDate, LocalDate paidUpTo, boolean letterhead, boolean due) {}
@@ -53,10 +54,40 @@ public class CreditCustomerService {
             throw new ApiException((r.due() ? "This letter states an amount due, but these customers owe nothing: "
                     : "This letter says all dues are paid, but these customers still owe money: ")
                 + String.join(", ", wrong.subList(0, Math.min(5, wrong.size()))) + (wrong.size() > 5 ? " and " + (wrong.size() - 5) + " more" : ""));
+        Map<UUID, CustomerLetterPdf.Summary> summaries = summaries(upTo);
+        // the summary comes from the ledger, the balance from the open bills: never print a letter in which they differ
+        List<String> differ = chosen.stream().filter(c -> {
+            CustomerLetterPdf.Summary s = summaries.get((UUID) c.get("id"));
+            return (s == null ? BigDecimal.ZERO : s.closing()).compareTo((BigDecimal) c.get("balance")) != 0;
+        }).map(c -> (String) c.get("name")).toList();
+        if (!differ.isEmpty())
+            throw new ApiException("The ledger does not agree with the open bills for: " + String.join(", ", differ.subList(0, Math.min(5, differ.size()))));
         List<CustomerLetterPdf.Letter> letters = chosen.stream().map(c -> {
             String bn = (String) c.get("nameBn");
-            return new CustomerLetterPdf.Letter(bn == null || bn.isBlank() ? (String) c.get("name") : bn, r.due() ? (BigDecimal) c.get("balance") : null);
+            return new CustomerLetterPdf.Letter(bn == null || bn.isBlank() ? (String) c.get("name") : bn, r.due() ? (BigDecimal) c.get("balance") : null,
+                summaries.get((UUID) c.get("id")));
         }).toList();
         return CustomerLetterPdf.render(letters, r.letterDate() == null ? LocalDate.now() : r.letterDate(), upTo, r.letterhead());
+    }
+
+    /**
+     * All business with each customer from the day the books start to {@code upTo}, as in the debtor wise report.
+     * What was bought before that day is known only as an opening balance, so the letter prints the period.
+     * Customers with no entries are left out.
+     */
+    Map<UUID, CustomerLetterPdf.Summary> summaries(LocalDate upTo) {
+        LocalDate start = jdbc.queryForObject("""
+            select coalesce((select min(f.start_date) from financial_year f
+                             where exists (select 1 from opening_balance o where o.financial_year_id = f.id)),
+                            (select min(entry_date) from journal_entry))
+        """, LocalDate.class);
+        LocalDate from = start == null || start.isAfter(upTo) ? upTo : start;
+        Map<UUID, CustomerLetterPdf.Summary> out = new HashMap<>();
+        for (Map<String, Object> g : OfficeReportService.rowsOf(Map.of("rows", office.debtorProfit(from, upTo, null).get("groups"))))
+            for (Map<String, Object> r : OfficeReportService.rowsOf(g))
+                out.put((UUID) r.get("id"), new CustomerLetterPdf.Summary(from,
+                    ((BigDecimal) r.get("bill")).subtract((BigDecimal) r.get("returns")), (BigDecimal) r.get("collection"),
+                    (BigDecimal) r.get("closing")));
+        return out;
     }
 }
