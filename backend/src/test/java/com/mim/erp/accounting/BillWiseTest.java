@@ -140,6 +140,14 @@ class BillWiseTest {
         assertThat((BigDecimal) list.get(paid).get("balance")).isEqualByComparingTo("0");
         assertThat(list).containsKey(never);
 
+        // the summary at the foot of the letter: total paid, and the ledger balance it is checked against
+        Map<UUID, CustomerLetterPdf.Summary> sums = creditCustomers.summaries(TODAY);
+        CustomerLetterPdf.Summary p = sums.get(paid);
+        assertThat(p.paid()).isEqualByComparingTo("100");
+        assertThat(p.closing()).isEqualByComparingTo("0");
+        assertThat(sums.get(owes).closing()).isEqualByComparingTo("100");
+        assertThat(sums).doesNotContainKey(never);
+
         assertThat(creditCustomers.letters(new CreditCustomerService.LetterRequest(List.of(paid, never), TODAY, TODAY, true, false)))
             .startsWith("%PDF".getBytes());
         assertThatThrownBy(() -> creditCustomers.letters(new CreditCustomerService.LetterRequest(List.of(paid, owes), TODAY, TODAY, true, false)))

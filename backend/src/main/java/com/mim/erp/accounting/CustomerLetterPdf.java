@@ -27,6 +27,7 @@ import java.util.Map;
 /**
  * The owner's New Year letter, one A4 page per customer, always in Bangla: it thanks the customer for clearing all
  * dues, or states the amount still due and asks for it.
+ * Beside the signature a small table gives the total bought and the total paid up to the same date.
  * With the letterhead it prints complete on plain paper; without it the top is left blank for the printed pad.
  * The signature is never printed: the space above the name is for signing by hand.
  */
@@ -36,8 +37,11 @@ final class CustomerLetterPdf {
     private static final float SIZE = 12f, LINE = 20f;
     private static final Color NAVY = new Color(0x2B, 0x2A, 0x6B);
 
-    /** due = null: all dues are cleared. */
-    record Letter(String name, BigDecimal due) {}
+    /** due = null: all dues are cleared. summary = null: no transactions, so no table. */
+    record Letter(String name, BigDecimal due, Summary summary) {}
+
+    /** From the day the books start: bought is net of returns; closing is the ledger balance, checked but not printed. */
+    record Summary(LocalDate from, BigDecimal bought, BigDecimal paid, BigDecimal closing) {}
 
     private final PdfContentByte cb;
     private final BanglaPdf.Cache cache = new BanglaPdf.Cache();
@@ -96,6 +100,7 @@ final class CustomerLetterPdf {
             y += justified(s, y) + 8;
         y += 22;
         text("আপনার সার্বিক সাফল্য ও মঙ্গল কামনায়।", true, SIZE, LEFT, y, WIDTH);
+        if (letter.summary() != null) summary(letter.summary(), upTo, y + 30);
         y += 78;   // room to sign
         text("আশিক মাহমুদ ফারুক", true, SIZE, LEFT, y, WIDTH);
         y += 21;
@@ -105,6 +110,32 @@ final class CustomerLetterPdf {
         }
         centered("সদা সত্য কথা বলুন, নামাজ কায়েম ও যাকাত আদায় করুন।", 742);
         centered("মিম এন্টারপ্রাইজ সর্বদা আপনার সাথে আছে।", 768);
+    }
+
+    /** Total bought and total paid side by side, at the right of the signature, under a heading with the period. */
+    private void summary(Summary s, String upTo, float top) throws Exception {
+        float w = 270, half = w / 2, x = LEFT + WIDTH - w, head = 40, h = 88;
+        cb.saveState();
+        cb.setColorFill(new Color(0xEC, 0xEE, 0xF6));
+        cb.rectangle(x, H - top - head, w, head);
+        cb.fill();
+        cb.setColorStroke(NAVY);
+        cb.setLineWidth(0.8f);
+        cb.rectangle(x, H - top - h, w, h);
+        cb.moveTo(x, H - top - head); cb.lineTo(x + w, H - top - head);
+        cb.moveTo(x + half, H - top - head); cb.lineTo(x + half, H - top - h);
+        cb.stroke();
+        cb.restoreState();
+        centeredIn("লেনদেনের সারসংক্ষেপ", true, 11.5f, x, w, top + 3);
+        centeredIn(bnDate(s.from()) + " থেকে " + upTo + " পর্যন্ত", false, 9.5f, x, w, top + 21);
+        centeredIn("মোট ক্রয় (টাকা)", false, 10.5f, x, half, top + head + 5);
+        centeredIn(bnDigits(money(s.bought())), true, 12.5f, x, half, top + head + 24);
+        centeredIn("মোট পরিশোধ (টাকা)", false, 10.5f, x + half, half, top + head + 5);
+        centeredIn(bnDigits(money(s.paid())), true, 12.5f, x + half, half, top + head + 24);
+    }
+
+    private void centeredIn(String s, boolean bold, float size, float x, float w, float top) throws Exception {
+        text(s, bold, size, x + (w - BanglaPdf.width(s, bold, size)) / 2, top, w + 40);
     }
 
     private static String due(BigDecimal amount, String upTo) {
