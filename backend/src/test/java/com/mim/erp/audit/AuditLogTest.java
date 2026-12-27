@@ -168,7 +168,7 @@ class AuditLogTest {
 
         // goods receipt: stock layers, stock movements and the auto-posted journal come from services, not the controller
         String poLineId = (String) line.get("record_id");
-        call(HttpMethod.POST, "/api/purchase/orders/" + poId + "/receive", adminToken, Map.of("warehouseId", warehouse,
+        call(HttpMethod.POST, "/api/purchase/orders/" + poId + "/receive", adminToken, Map.of("warehouseId", warehouse, "supplierChallanNo", "CH-1",
             "lines", List.of(Map.of("poLineId", poLineId, "qtyReceived", 4))), 200);
         for (String table : List.of("goods_receipt", "grn_line", "stock_layer", "stock_movement", "journal_entry", "journal_line"))
             assertThat(count("table_name = '" + table + "' and action = 'create' and username = 'admin' and module = 'purchase'"))
