@@ -13,9 +13,9 @@ import { followBanglaName } from "@/lib/banglaName";
 import SearchSelect, { type Option } from "@/components/SearchSelect";
 import QuickSupplier from "@/components/QuickSupplier";
 import {
-  CATEGORIES, EDGING_SIZES, VENEER_THICKNESSES, SIDES, SIDE_APPLICABLE_THICKNESSES, HW_UNITS,
-  thicknessOptionsFor, colorOptionsFor, unitForCategory, genBoardSku, genHardwareSku, genFullName,
-  missingProductFields, productSaveBody, isDamageName, nameFromCategory,
+  CATEGORIES, EDGING_SIZES, VENEER_THICKNESSES, SIDES, HW_UNITS,
+  thicknessOptionsFor, colorOptionsFor, unitForCategory, genBoardSku, genHardwareSku,
+  missingProductFields, productSaveBody, isDamageName, isAutoBoardName, withBoardName, formFullName,
 } from "@/lib/productForm";
 
 const R = () => <span className="text-red-500 ml-0.5">*</span>;
@@ -45,6 +45,7 @@ export default function ProductsPage() {
   const [f, setF]               = useState<Partial<Product>>({ type: "BOARD", unit: "PCS" });
   const [editId, setEditId]     = useState<string | null>(null);
   const [manualSku, setManualSku] = useState(false);
+  const [autoName, setAutoName] = useState(true);   // board name built from the fields; false once typed by hand
   const [copyOf, setCopyOf]     = useState<string | null>(null);   // name of the product being copied
   const [q, setQ]              = useState("");
   const [damageOnly, setDamageOnly] = useState(false);
@@ -62,25 +63,28 @@ export default function ProductsPage() {
       ? genBoardSku(f, suppliers)
       : genHardwareSku(f, suppliers);
     if (sku) setF((prev) => ({ ...prev, sku }));
-  }, [f.thicknessMm, f.edgingSize, f.name, f.category, f.color, f.supplierId, f.type, manualSku, suppliers]);
+  }, [f.thicknessMm, f.edgingSize, f.name, f.category, f.color, f.side, f.supplierId, f.type, manualSku, suppliers]);
+
+  // Auto-generate a board's name, by the same rule as the full name
+  useEffect(() => { setF((prev) => withBoardName(prev, autoName)); },
+    [f.type, f.thicknessMm, f.edgingSize, f.category, f.color, f.side, f.supplierTag, f.damage, autoName]);
 
   // Auto-generate full name
   useEffect(() => {
-    const fn = genFullName(f);
-    setF((prev) => ({ ...prev, fullName: fn || undefined }));
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [f.type, f.thicknessMm, f.edgingSize, f.name, f.category, f.color, f.side, f.supplierTag, f.damage]);
+    setF((prev) => ({ ...prev, fullName: formFullName(prev, autoName) }));
+  }, [f.type, f.thicknessMm, f.edgingSize, f.name, f.category, f.color, f.side, f.supplierTag, f.damage, autoName]);
 
-  function reset() { setF({ type: "BOARD", unit: "PCS" }); setEditId(null); setManualSku(false); setCopyOf(null); }
+  function reset() { setF({ type: "BOARD", unit: "PCS" }); setEditId(null); setManualSku(false); setAutoName(true); setCopyOf(null); }
 
   function handleType(type: "BOARD" | "HARDWARE") {
+    setAutoName(true);
     setF({ type, unit: type === "BOARD" ? "PCS" : undefined, thicknessMm: undefined, edgingSize: undefined });
   }
 
   function handleCategory(category: string) {
     setF((prev) => ({
-      ...prev, ...nameFromCategory(prev, category), category: category || undefined, thicknessMm: undefined, edgingSize: undefined,
-      color: undefined,
+      ...prev, category: category || undefined, thicknessMm: undefined, edgingSize: undefined,
+      color: undefined, side: undefined,
       unit: prev.type === "BOARD" ? unitForCategory(category) : prev.unit,
     }));
   }
@@ -88,6 +92,7 @@ export default function ProductsPage() {
   // the Bangla name follows the typed name until the user writes their own;
   // DAMAGE in the name ticks the flag; taking the word out again unticks it
   function handleName(name: string) {
+    setAutoName(false);
     setF((prev) => ({ ...prev, name, nameBn: followBanglaName(prev, name), damage: isDamageName(name) || (isDamageName(prev.name) ? false : prev.damage) }));
   }
 
@@ -120,12 +125,12 @@ export default function ProductsPage() {
     catch (e: any) { setMsg({ kind: "err", text: t(e.message) }); }
   }
 
-  function edit(p: Product) { setF(p); setEditId(p.id); setManualSku(false); setCopyOf(null); setMsg(null); window.scrollTo({ top: 0, behavior: "smooth" }); }
+  function edit(p: Product) { setF(p); setAutoName(isAutoBoardName(p)); setEditId(p.id); setManualSku(false); setCopyOf(null); setMsg(null); window.scrollTo({ top: 0, behavior: "smooth" }); }
 
   // start a NEW product prefilled from an existing one; Code and Full Name re-generate as fields change
   function copy(p: Product) {
     const { id: _id, active: _a, productGroup: _g, ...rest } = p;
-    setF(rest); setEditId(null); setManualSku(false); setCopyOf(p.fullName || p.name); setMsg(null);
+    setF(rest); setAutoName(isAutoBoardName(rest)); setEditId(null); setManualSku(false); setCopyOf(p.fullName || p.name); setMsg(null);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -153,14 +158,8 @@ export default function ProductsPage() {
   const pageItems = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   const isBoard = f.type === "BOARD";
-  const sideApplicable = !!(f.category && SIDE_APPLICABLE_THICKNESSES[f.category]?.includes(f.thicknessMm as number));
 
-  useEffect(() => {
-    if (!sideApplicable && f.side) setF((prev) => ({ ...prev, side: undefined }));
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sideApplicable]);
-
-  const damageByName = isDamageName(f.name);
+  const damageByName = !(isBoard && autoName) && isDamageName(f.name);   // an automatic name only follows the switch
   const isDamage = damageByName || !!f.damage;
   const damageField = <SwitchField id="product-damage" label={t("Damage (product)")} on={isDamage} disabled={damageByName}
     onToggle={() => setF((prev) => ({ ...prev, damage: !prev.damage }))} />;
@@ -216,9 +215,9 @@ export default function ProductsPage() {
                 </Select>
               </div>
           ))}
-          <div className="field"><label>{t("Name")} <R /></label>
+          <div className="field"><label>{t("Name")} {isBoard && <>({t("auto")}) </>}<R /></label>
             <input className="inp inp-upper" value={f.name ?? ""} onChange={(e) => handleName(e.target.value)}
-              onBlur={() => { if (f.category && !f.name?.trim()) setF((prev) => ({ ...prev, ...nameFromCategory(prev, prev.category) })); }} /></div>
+              onBlur={() => { if (!f.name?.trim()) setAutoName(true); }} /></div>
           <div className="field"><label>{t("Name (Bangla)")} ({t("auto")})</label>
             <input className="inp" value={f.nameBn ?? ""} onChange={(e) => setF({ ...f, nameBn: e.target.value })} /></div>
           {isBoard && (
@@ -228,7 +227,7 @@ export default function ProductsPage() {
                 {colorOptionsFor(f.category).map((c) => <option key={c} value={c}>{c}</option>)}
               </Select></div>
           )}
-          {sideApplicable && (
+          {isBoard && (
             <div className="field"><label>{t("One Side/Both Side")}</label>
               <Select className="inp" value={f.side ?? ""} onChange={(e) => setF({ ...f, side: e.target.value || undefined })}>
                 <option value="">— {t("Select")} —</option>
@@ -277,7 +276,7 @@ export default function ProductsPage() {
           <div className="field"><label>{t("Code")} ({t("auto")})</label>
             <input className="inp font-mono" value={f.sku ?? ""}
               onChange={(e) => { setManualSku(true); setF((prev) => ({ ...prev, sku: e.target.value })); }} /></div>
-          <div className={`field ${isBoard ? (sideApplicable ? "lg:col-span-2" : "sm:col-span-2 lg:col-span-3") : ""}`}><label>{t("Full Name")} ({t("auto")})</label>
+          <div className={`field ${isBoard ? "sm:col-span-2" : ""}`}><label>{t("Full Name")} ({t("auto")})</label>
             <input className="inp inp-upper" value={f.fullName ?? ""}
               onChange={(e) => setF((prev) => ({ ...prev, fullName: e.target.value || undefined }))} /></div>
         </div>

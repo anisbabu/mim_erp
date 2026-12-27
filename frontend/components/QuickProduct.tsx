@@ -10,8 +10,8 @@ import TopMessage from "@/components/TopMessage";
 import BrandField from "@/components/BrandField";
 import {
   CATEGORIES, EDGING_SIZES, VENEER_THICKNESSES, HW_UNITS,
-  thicknessOptionsFor, colorOptionsFor, unitForCategory, genBoardSku, genHardwareSku, genFullName,
-  missingProductFields, productSaveBody, nameFromCategory,
+  thicknessOptionsFor, colorOptionsFor, unitForCategory, genBoardSku, genHardwareSku, SIDES,
+  missingProductFields, productSaveBody, withBoardName, formFullName,
 } from "@/lib/productForm";
 
 /**
@@ -28,6 +28,7 @@ export default function QuickProduct({ open, onClose, suppliers, initialSupplier
   const blank: Partial<Product> = { type: "BOARD", unit: "PCS" };
   const [f, setF] = useState<Partial<Product>>(blank);
   const [brands, setBrands] = useState<Brand[]>([]);
+  const [autoName, setAutoName] = useState(true);   // board name built from the fields; false once typed by hand
   const [manualSku, setManualSku] = useState(false);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -43,21 +44,25 @@ export default function QuickProduct({ open, onClose, suppliers, initialSupplier
     if (manualSku) return;
     const sku = f.type === "BOARD" ? genBoardSku(f, suppliers) : genHardwareSku(f, suppliers);
     if (sku) setF((prev) => ({ ...prev, sku }));
-  }, [f.thicknessMm, f.edgingSize, f.name, f.category, f.color, f.supplierId, f.type, manualSku, suppliers]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [f.thicknessMm, f.edgingSize, f.name, f.category, f.color, f.side, f.supplierId, f.type, manualSku, suppliers]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    setF((prev) => ({ ...prev, fullName: genFullName(f) || undefined }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [f.type, f.thicknessMm, f.edgingSize, f.name, f.category, f.color, f.supplierTag]);
+    setF((prev) => withBoardName(prev, autoName));
+  }, [f.type, f.thicknessMm, f.edgingSize, f.category, f.color, f.side, f.supplierTag, autoName]);
 
-  function close() { setF(blank); setManualSku(false); setErr(""); onClose(); }
+  useEffect(() => {
+    setF((prev) => ({ ...prev, fullName: formFullName(prev, autoName) }));
+  }, [f.type, f.thicknessMm, f.edgingSize, f.name, f.category, f.color, f.side, f.supplierTag, autoName]);
+
+  function close() { setF(blank); setAutoName(true); setManualSku(false); setErr(""); onClose(); }
 
   function handleType(type: "BOARD" | "HARDWARE") {
+    setAutoName(true);
     setF((prev) => ({ supplierId: prev.supplierId, type, unit: type === "BOARD" ? "PCS" : undefined }));
   }
   function handleCategory(category: string) {
     setF((prev) => ({
-      ...prev, ...nameFromCategory(prev, category), category: category || undefined, thicknessMm: undefined, edgingSize: undefined, color: undefined,
+      ...prev, category: category || undefined, thicknessMm: undefined, edgingSize: undefined, color: undefined, side: undefined,
       unit: unitForCategory(category),
     }));
   }
@@ -120,18 +125,25 @@ export default function QuickProduct({ open, onClose, suppliers, initialSupplier
           </div>
         )}
 
-        <div className="field mt-3"><label>{t("Name")} <span className="req">*</span></label>
-          <input className="inp inp-upper" autoFocus value={f.name ?? ""} onChange={(e) => setF((prev) => ({ ...prev, name: e.target.value, nameBn: followBanglaName(prev, e.target.value) }))}
-                  onBlur={() => { if (f.category && !f.name?.trim()) setF((prev) => ({ ...prev, ...nameFromCategory(prev, prev.category) })); }} /></div>
+        <div className="field mt-3"><label>{t("Name")} {isBoard && <>({t("auto")}) </>}<span className="req">*</span></label>
+          <input className="inp inp-upper" autoFocus value={f.name ?? ""} onChange={(e) => { setAutoName(false); setF((prev) => ({ ...prev, name: e.target.value, nameBn: followBanglaName(prev, e.target.value) })); }}
+                  onBlur={() => { if (!f.name?.trim()) setAutoName(true); }} /></div>
         <div className="field mt-3"><label>{t("Name (Bangla)")} ({t("auto")})</label>
           <input className="inp" value={f.nameBn ?? ""} onChange={(e) => setF({ ...f, nameBn: e.target.value })} /></div>
 
         {isBoard && (
+          <>
           <div className="field mt-3"><label>{t("Color")}</label>
             <Select className="inp" value={f.color ?? ""} onChange={(e) => setF({ ...f, color: e.target.value || undefined })}>
               <option value="">— {t("Select")} —</option>
               {colorOptionsFor(f.category).map((c) => <option key={c} value={c}>{c}</option>)}
             </Select></div>
+          <div className="field mt-3"><label>{t("One Side/Both Side")}</label>
+            <Select className="inp" value={f.side ?? ""} onChange={(e) => setF({ ...f, side: e.target.value || undefined })}>
+              <option value="">— {t("Select")} —</option>
+              {SIDES.map((x) => <option key={x.value} value={x.value} data-keywords={x.label}>{x.value} ({t(x.label)})</option>)}
+            </Select></div>
+          </>
         )}
 
         <div className="form-grid cols-2 mt-3">

@@ -28,11 +28,6 @@ export function thicknessOptionsFor(category?: string, current?: number): number
     ? [...opts, Number(current)].sort((a, b) => a - b)
     : opts;
 }
-export const SIDE_APPLICABLE_THICKNESSES: Record<string, number[]> = {
-  "PLY": [6, 12, 16.3, 18, 19, 25],
-  "MDF": [12, 18],
-  "VENEER": [12, 18],
-};
 export const EDGING_SIZES = [
   ".5X19", ".5X22", ".5X29", ".5X38",
   "1X19", "1X22", "1X29", "1X38",
@@ -155,18 +150,29 @@ export function unitForCategory(category?: string) {
   return "PCS";
 }
 
+const sizePart = (f: { thicknessMm?: number; edgingSize?: string; category?: string }) =>
+  f.category === "EDGING" ? (f.edgingSize ?? "") : (f.thicknessMm != null ? `${f.thicknessMm}MM` : "");
+/** A name that is already a full one: "18MM RED OAK PLY (AHMED)". */
+function startsWithSize(f: { thicknessMm?: number; edgingSize?: string; name?: string; category?: string }): boolean {
+  const name = f.name?.trim().toUpperCase() ?? "", size = sizePart(f).toUpperCase();
+  return /^[\d./]+ *MM\b/.test(name) || (!!size && name.startsWith(size));
+}
+
+/** Initials of the fields, then the side, so the O/S and B/S of one board get different codes: "18PPRA-BS". */
 export function genBoardSku(
-  f: { thicknessMm?: number; edgingSize?: string; name?: string; category?: string; color?: string; supplierId?: string },
+  f: { thicknessMm?: number; edgingSize?: string; name?: string; category?: string; color?: string; side?: string; supplierId?: string },
   suppliers: { id: string; name: string }[],
 ): string {
   const th  = f.category === "EDGING"
     ? (f.edgingSize ?? "")
     : (f.thicknessMm ? String(Math.round(f.thicknessMm)) : "");
-  const n   = f.name?.trim()[0]?.toUpperCase() ?? "";
+  // a full name starts with the size ("18MM RED OAK PLY"): the category gives the letter then
+  const n   = (startsWithSize(f) ? f.category : f.name)?.trim()[0]?.toUpperCase() ?? "";
   const c   = CAT_CODE[f.category ?? ""] ?? "";
   const col = f.color?.trim()[0]?.toUpperCase() ?? "";
   const sup = suppliers.find((s) => s.id === f.supplierId)?.name?.trim()[0]?.toUpperCase() ?? "";
-  return `${th}${n}${c}${col}${sup}`;
+  const code = `${th}${n}${c}${col}${sup}`;
+  return code && f.side ? `${code}-${f.side.replace("/", "")}` : code;
 }
 
 export function genHardwareSku(
@@ -178,6 +184,7 @@ export function genHardwareSku(
   return `${n}${sup}`;
 }
 
+const SIDE_IN_NAME = /\b[OB]\/S\b/i;
 /** Categories whose full name has the color before the category: "18MM MARINE GARJON PLY", not "18MM MARINE PLY GARJON". */
 const COLOR_BEFORE_CATEGORY = ["PLY", "MELAMINE", "VENEER"];
 
@@ -194,9 +201,14 @@ export function genFullName(
   // the typed name may already say DAMAGE too
   const damagePart = f.damage && !isDamageName(name) ? "DAMAGE" : "";
   if (f.type !== "BOARD") return [name && damagePart, name, brandPart].filter(Boolean).join(" ");
-  const thicknessPart = f.category === "EDGING"
-    ? (f.edgingSize ?? "")
-    : (f.thicknessMm != null ? `${f.thicknessMm}MM` : "");
+  const thicknessPart = sizePart(f);
+  if (startsWithSize(f)) {
+    // already a full name: follow the size, and add only what it does not say yet
+    let full = thicknessPart && f.category !== "EDGING" ? name.replace(/^[\d.]+ *MM\b/i, thicknessPart) : name;
+    if (damagePart) full = full.replace(/^(\S+)/, `$1 ${damagePart}`);
+    if (f.side) full = SIDE_IN_NAME.test(full) ? full.replace(SIDE_IN_NAME, f.side) : full.replace(/\s*(\([^()]*\))?$/, (_m, b) => ` ${f.side}${b ? ` ${b}` : ""}`);
+    return [full, brandPart].filter(Boolean).join(" ");
+  }
   const category = f.category?.trim();
   const color = f.color?.trim();
   // a product named after its category: don't write it twice
@@ -205,18 +217,34 @@ export function genFullName(
     ? [sameName ? "" : name, color, category]
     : [name, sameName ? "" : category, color];
   // the typed name may already say O/S or B/S too
-  const sidePart = f.side && !/\b[OB]\/S\b/i.test(name) ? f.side : "";
+  const sidePart = f.side && !SIDE_IN_NAME.test(name) ? f.side : "";
   return [thicknessPart, damagePart, ...words, sidePart, brandPart].filter(Boolean).join(" ");
 }
 
 /** A name with DAMAGE in it is always flagged damage (same rule as the backend's Product.flagDamageByName). */
 export const isDamageName = (name?: string) => /\bDAMAG/i.test(name ?? "");
 
-/** Picking a category names a product that has no name yet, and keeps following it until the user types one. */
-export function nameFromCategory(f: Partial<Product>, category?: string): Pick<Partial<Product>, "name" | "nameBn"> {
-  const typed = f.name?.trim();
-  if (typed && typed !== f.category) return { name: f.name, nameBn: f.nameBn };
-  return { name: category || undefined, nameBn: followBanglaName(f, category ?? "") };
+/** The name a board gets from its own fields, by the same rule as Full Name; none until a category is picked. */
+export function autoBoardName(f: Partial<Product>): string | undefined {
+  return f.category ? genFullName({ ...f, name: f.category }) : undefined;
+}
+
+/** False when somebody wrote the board's name by hand, so it must be kept. */
+export function isAutoBoardName(f: Partial<Product>): boolean {
+  const name = f.name?.trim().toUpperCase();
+  return !name || name === f.category || name === autoBoardName(f)?.toUpperCase();
+}
+
+/** The form after a field changed: an automatic board name is rebuilt, a hand-written full one only gets the missing parts. */
+export function withBoardName(f: Partial<Product>, auto: boolean): Partial<Product> {
+  if (f.type !== "BOARD") return f;
+  const name = auto ? autoBoardName(f) : startsWithSize(f) ? genFullName(f) : f.name;
+  return name === f.name ? f : { ...f, name, nameBn: followBanglaName(f, name ?? "") };
+}
+
+/** Full Name of the form. */
+export function formFullName(f: Partial<Product>, auto: boolean): string | undefined {
+  return (f.type === "BOARD" && auto ? autoBoardName(f) : genFullName(f)) || undefined;
 }
 
 /** Required fields missing from a product form, in the same order the full editor checks them. */
