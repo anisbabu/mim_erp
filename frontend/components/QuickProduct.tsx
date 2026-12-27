@@ -172,6 +172,9 @@ export default function QuickProduct({ open, onClose, suppliers, initialSupplier
           <div className="field"><label>{t("Price")} ({t("high")})</label>
             <input className="inp num" type="number" value={f.priceUpper ?? ""}
               onChange={(e) => setF({ ...f, priceUpper: e.target.value ? Number(e.target.value) : undefined })} /></div>
+          <div className="field"><label>{t("List price")}</label>
+            <input className="inp num" type="number" min={0} value={f.listPrice ?? ""}
+              onChange={(e) => setF({ ...f, listPrice: e.target.value ? Number(e.target.value) : undefined })} /></div>
         </div>
 
         <div className="mt-3">

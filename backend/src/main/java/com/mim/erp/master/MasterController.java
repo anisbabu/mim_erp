@@ -64,7 +64,7 @@ public class MasterController {
     @CacheEvict(cacheNames = MasterCache.NAME, allEntries = true)
     @PostMapping("/products")
     public Product saveProduct(@RequestBody Product p) {
-        checkBand(p.getPriceLower(), p.getPriceUpper());
+        checkBand(p.getPriceLower(), p.getPriceUpper()); checkListPrice(p.getListPrice());
         p.setName(upper(p.getName())); p.setFullName(upper(p.getFullName())); p.setManufacturer(upper(p.getManufacturer()));
         Product saved = products.save(p);
         auditBand(saved.getId(), null, null, saved.getPriceLower(), saved.getPriceUpper());
@@ -220,11 +220,11 @@ public class MasterController {
     @PutMapping("/products/{id}")
     public Product updateProduct(@PathVariable UUID id, @RequestBody Product in) {
         Product p = products.findById(id).orElseThrow(() -> new ApiException("Product not found"));
-        checkBand(in.getPriceLower(), in.getPriceUpper());
+        checkBand(in.getPriceLower(), in.getPriceUpper()); checkListPrice(in.getListPrice());
         BigDecimal oldLower = p.getPriceLower(), oldUpper = p.getPriceUpper();
         p.setSku(in.getSku()); p.setName(upper(in.getName())); p.setNameBn(keepBn(in.getNameBn(), p.getNameBn())); p.setType(in.getType());
         p.setThicknessMm(in.getThicknessMm()); p.setThicknessLabel(in.getThicknessLabel()); p.setUnit(in.getUnit());
-        p.setPriceLower(in.getPriceLower()); p.setPriceUpper(in.getPriceUpper());
+        p.setPriceLower(in.getPriceLower()); p.setPriceUpper(in.getPriceUpper()); p.setListPrice(in.getListPrice());
         if (in.getTaxRate() != null && (in.getTaxRate().signum() < 0 || in.getTaxRate().compareTo(new java.math.BigDecimal("100")) > 0))
             throw new ApiException("VAT rate must be between 0 and 100");
         p.setTaxRate(in.getTaxRate());
@@ -297,6 +297,10 @@ public class MasterController {
             throw new ApiException("Price limits cannot be negative");
         if (lower != null && upper != null && lower.compareTo(upper) > 0)
             throw new ApiException("Lower price limit (" + lower + ") cannot be above the upper limit (" + upper + ")");
+    }
+
+    private static void checkListPrice(BigDecimal price) {
+        if (price != null && price.signum() < 0) throw new ApiException("List price cannot be negative");
     }
 
     private static boolean sameMoney(BigDecimal a, BigDecimal b) {

@@ -61,6 +61,23 @@ class BulkPriceTest {
         return http.exchange("/api/master/products/bulk-price", HttpMethod.POST, new HttpEntity<>(body, h), String.class);
     }
 
+    @Test
+    void listPriceIsSavedBesideTheSellingPriceAndABulkPriceKeepsIt() {
+        UUID id = product("100");
+        String token = jwt.issue(users.create("u" + UUID.randomUUID().toString().substring(0, 8), "secret1", "ADMIN", "01700000000", "ADMIN", Set.of()));
+        HttpHeaders h = new HttpHeaders();
+        h.setBearerAuth(token);
+        h.setContentType(MediaType.APPLICATION_JSON);
+        Map<String, Object> body = new HashMap<>(Map.of("sku", "LP-1", "name", "WHITE", "type", "BOARD", "unit", "PCS", "thicknessMm", 18,
+            "priceLower", 100, "priceUpper", 100, "listPrice", 125.5));
+        assertThat(http.exchange("/api/master/products/" + id, HttpMethod.PUT, new HttpEntity<>(body, h), String.class).getStatusCode().is2xxSuccessful()).isTrue();
+        assertThat(post("ADMIN", 110, List.of(item(id, "100"))).getStatusCode().is2xxSuccessful()).isTrue();
+        assertPrice(id, "110");
+        assertThat(jdbc.queryForObject("select list_price from product where id = ?", BigDecimal.class, id)).isEqualByComparingTo("125.5");
+        body.put("listPrice", -1);
+        assertThat(http.exchange("/api/master/products/" + id, HttpMethod.PUT, new HttpEntity<>(body, h), String.class).getBody()).contains("List price cannot be negative");
+    }
+
     private void assertPrice(UUID id, String price) {
         Map<String, Object> r = jdbc.queryForMap("select price_lower, price_upper from product where id = ?", id);
         for (Object v : r.values()) {

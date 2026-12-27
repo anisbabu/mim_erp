@@ -158,7 +158,7 @@ function startsWithSize(f: { thicknessMm?: number; edgingSize?: string; name?: s
   return /^[\d./]+ *MM\b/.test(name) || (!!size && name.startsWith(size));
 }
 
-/** Initials of the fields, then the side, so the O/S and B/S of one board get different codes: "18PPRA-BS". */
+/** Initials of the fields, then BS for both side, so it differs from the one side board: "18PPRA-BS". */
 export function genBoardSku(
   f: { thicknessMm?: number; edgingSize?: string; name?: string; category?: string; color?: string; side?: string; supplierId?: string },
   suppliers: { id: string; name: string }[],
@@ -172,7 +172,7 @@ export function genBoardSku(
   const col = f.color?.trim()[0]?.toUpperCase() ?? "";
   const sup = suppliers.find((s) => s.id === f.supplierId)?.name?.trim()[0]?.toUpperCase() ?? "";
   const code = `${th}${n}${c}${col}${sup}`;
-  return code && f.side ? `${code}-${f.side.replace("/", "")}` : code;
+  return code && f.side === "B/S" ? `${code}-BS` : code;
 }
 
 export function genHardwareSku(
@@ -190,7 +190,7 @@ const COLOR_BEFORE_CATEGORY = ["PLY", "MELAMINE", "VENEER"];
 
 /** Full name with the brand in brackets at the end, e.g. "18MM GARJON PLY (AHMED)"; no brand = no brackets.
  *  Damaged goods get DAMAGE after the thickness: "18MM DAMAGE GARJON PLY (AHMED)".
- *  A board's side goes just before the brand: "18MM RED OAK PLY B/S (AHMED)". */
+ *  Both side is written just before the brand: "18MM RED OAK PLY B/S (AHMED)"; one side is not written. */
 export function genFullName(
   f: { type?: string; thicknessMm?: number; edgingSize?: string; name?: string; category?: string; color?: string; side?: string; supplierTag?: string; damage?: boolean },
 ): string {
@@ -206,7 +206,8 @@ export function genFullName(
     // already a full name: follow the size, and add only what it does not say yet
     let full = thicknessPart && f.category !== "EDGING" ? name.replace(/^[\d.]+ *MM\b/i, thicknessPart) : name;
     if (damagePart) full = full.replace(/^(\S+)/, `$1 ${damagePart}`);
-    if (f.side) full = SIDE_IN_NAME.test(full) ? full.replace(SIDE_IN_NAME, f.side) : full.replace(/\s*(\([^()]*\))?$/, (_m, b) => ` ${f.side}${b ? ` ${b}` : ""}`);
+    if (f.side) full = full.replace(SIDE_IN_NAME, " ").replace(/ {2,}/g, " ").trim();
+    if (f.side === "B/S") full = full.replace(/\s*(\([^()]*\))?$/, (_m, b) => ` B/S${b ? ` ${b}` : ""}`);
     return [full, brandPart].filter(Boolean).join(" ");
   }
   const category = f.category?.trim();
@@ -216,10 +217,18 @@ export function genFullName(
   const words = category && COLOR_BEFORE_CATEGORY.includes(category)
     ? [sameName ? "" : name, color, category]
     : [name, sameName ? "" : category, color];
-  // the typed name may already say O/S or B/S too
-  const sidePart = f.side && !SIDE_IN_NAME.test(name) ? f.side : "";
+  // the typed name may already say B/S too
+  const sidePart = f.side === "B/S" && !SIDE_IN_NAME.test(name) ? "B/S" : "";
   return [thicknessPart, damagePart, ...words, sidePart, brandPart].filter(Boolean).join(" ");
 }
+
+const NEW_FROM = Date.parse("2026-12-27T00:00:00Z");   // older products came with the first data loads
+const NEW_DAYS = 30;
+/** Shown with the New flag: added in the last 30 days. */
+export const isNewProduct = (p: { createdAt?: string }) => {
+  const at = Date.parse(p.createdAt ?? "");
+  return at >= NEW_FROM && Date.now() - at < NEW_DAYS * 86_400_000;
+};
 
 /** A name with DAMAGE in it is always flagged damage (same rule as the backend's Product.flagDamageByName). */
 export const isDamageName = (name?: string) => /\bDAMAG/i.test(name ?? "");

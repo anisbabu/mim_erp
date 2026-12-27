@@ -1003,6 +1003,8 @@ export const DICT: Record<string, { en: string; bn: string }> = {
   "Map link": { en: "Map link", bn: "ম্যাপ লিংক" },
   "Type": { en: "Type", bn: "ধরন" },
   "Thickness": { en: "Thickness", bn: "পুরুত্ব" },
+  "List price": { en: "List price", bn: "তালিকা মূল্য" },
+  "List price cannot be negative": { en: "List price cannot be negative", bn: "তালিকা মূল্য ঋণাত্মক হতে পারে না" },
   "Price band": { en: "Price band", bn: "মূল্যসীমা" },
   "Unit": { en: "Unit", bn: "একক" },
   "Credit limit": { en: "Credit limit", bn: "ক্রেডিট সীমা" },

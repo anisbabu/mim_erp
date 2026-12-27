@@ -15,7 +15,7 @@ import QuickSupplier from "@/components/QuickSupplier";
 import {
   CATEGORIES, EDGING_SIZES, VENEER_THICKNESSES, SIDES, HW_UNITS,
   thicknessOptionsFor, colorOptionsFor, unitForCategory, genBoardSku, genHardwareSku,
-  missingProductFields, productSaveBody, isDamageName, isAutoBoardName, withBoardName, formFullName,
+  missingProductFields, productSaveBody, isDamageName, isNewProduct, isAutoBoardName, withBoardName, formFullName,
 } from "@/lib/productForm";
 
 const R = () => <span className="text-red-500 ml-0.5">*</span>;
@@ -48,7 +48,7 @@ export default function ProductsPage() {
   const [autoName, setAutoName] = useState(true);   // board name built from the fields; false once typed by hand
   const [copyOf, setCopyOf]     = useState<string | null>(null);   // name of the product being copied
   const [q, setQ]              = useState("");
-  const [damageOnly, setDamageOnly] = useState(false);
+  const [show, setShow] = useState<"all" | "new" | "damage">("all");
   const [page, setPage]         = useState(1);
   const [msg, setMsg]           = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [newSupplier, setNewSupplier] = useState(false);
@@ -140,18 +140,19 @@ export default function ProductsPage() {
 
   const filtered = useMemo(() => {
     const s = q.trim().toLowerCase();
-    const base = damageOnly ? rows.filter((p) => p.damage) : rows;
+    const base = show === "damage" ? rows.filter((p) => p.damage) : show === "new" ? rows.filter(isNewProduct) : rows;
     if (!s) return base;
     return base.filter((p) =>
       [p.sku, p.name, p.nameBn, p.category, p.productGroup, p.supplierTag, p.manufacturer, p.category && t(p.category), supplierName.get(p.supplierId ?? "")?.search]
         .filter(Boolean).some((v) => v!.toLowerCase().includes(s)));
-  }, [q, rows, supplierName, damageOnly]);
+  }, [q, rows, supplierName, show]);
   // names already used, offered while typing so the same maker is not spelled two ways
   const manufacturers = useMemo(
     () => Array.from(new Set(rows.map((p) => p.manufacturer).filter((m): m is string => !!m))).sort((a, b) => a.localeCompare(b)), [rows]);
   const damageCount = useMemo(() => rows.filter((p) => p.damage).length, [rows]);
+  const newCount = useMemo(() => rows.filter(isNewProduct).length, [rows]);
 
-  useEffect(() => { setPage(1); }, [q, damageOnly]);
+  useEffect(() => { setPage(1); }, [q, show]);
 
   const PAGE_SIZE = 7;
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
@@ -255,6 +256,9 @@ export default function ProductsPage() {
           <div className="field"><label>{t("Price")} ({t("high")})</label>
             <input className="inp num" type="number" value={f.priceUpper ?? ""}
               onChange={(e) => setF({ ...f, priceUpper: e.target.value ? Number(e.target.value) : undefined })} /></div>
+          <div className="field"><label>{t("List price")}</label>
+            <input className="inp num" type="number" min={0} value={f.listPrice ?? ""}
+              onChange={(e) => setF({ ...f, listPrice: e.target.value ? Number(e.target.value) : undefined })} /></div>
           {!isBoard && (
             <div className="field"><label htmlFor="product-manufacturer">{t("Manufacturer")}</label>
               <input id="product-manufacturer" className="inp inp-upper" list="manufacturers" maxLength={100} autoComplete="off" value={f.manufacturer ?? ""}
@@ -276,7 +280,7 @@ export default function ProductsPage() {
           <div className="field"><label>{t("Code")} ({t("auto")})</label>
             <input className="inp font-mono" value={f.sku ?? ""}
               onChange={(e) => { setManualSku(true); setF((prev) => ({ ...prev, sku: e.target.value })); }} /></div>
-          <div className={`field ${isBoard ? "sm:col-span-2" : ""}`}><label>{t("Full Name")} ({t("auto")})</label>
+          <div className={`field ${isBoard ? "" : "lg:col-span-3"}`}><label>{t("Full Name")} ({t("auto")})</label>
             <input className="inp inp-upper" value={f.fullName ?? ""}
               onChange={(e) => setF((prev) => ({ ...prev, fullName: e.target.value || undefined }))} /></div>
         </div>
@@ -291,9 +295,9 @@ export default function ProductsPage() {
       <div className="mb-3 flex items-center gap-4 flex-wrap">
         <input className="inp" style={{ maxWidth: 320 }} placeholder={t("Search…")} value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="flex gap-2">
-          {[{ on: false, label: t("All"), n: rows.length }, { on: true, label: t("Damage (product)"), n: damageCount }].map((c) => (
-            <button key={String(c.on)} type="button" aria-pressed={damageOnly === c.on} onClick={() => setDamageOnly(c.on)}
-              className={damageOnly === c.on ? "btn" : "btn-ghost"}>{c.label} ({c.n})</button>
+          {([{ key: "all", label: t("All"), n: rows.length }, { key: "new", label: t("New"), n: newCount }, { key: "damage", label: t("Damage (product)"), n: damageCount }] as const).map((c) => (
+            <button key={c.key} type="button" aria-pressed={show === c.key} onClick={() => setShow(c.key)}
+              className={show === c.key ? "btn" : "btn-ghost"}>{c.label} ({c.n})</button>
           ))}
         </div>
       </div>
@@ -306,13 +310,14 @@ export default function ProductsPage() {
             <th className="text-right">{t("Thickness")}</th>
             <th>{t("Unit")}</th>
             <th className="text-right">{t("Price band")}</th>
+            <th className="text-right">{t("List price")}</th>
             <th>{t("Comments")}</th>
             <th className="text-right">{t("Actions")}</th>
           </tr></thead>
           <tbody>
             {pageItems.map((p) => (
               <tr key={p.id}>
-                <td><div className="font-medium">{dn(p)}{p.damage && <span className="chip chip-bounced ml-2">{t("Damage (product)")}</span>}</div>
+                <td><div className="font-medium">{dn(p)}{isNewProduct(p) && <span className="chip chip-cashed ml-2">{t("New")}</span>}{p.damage && <span className="chip chip-bounced ml-2">{t("Damage (product)")}</span>}</div>
                   {p.sku && <div className="font-mono text-[11px] muted">{p.sku}</div>}</td>
                 <td className="text-sm">{supplierName.get(p.supplierId ?? "")?.label ?? "—"}
                   {p.supplierTag && <div className="text-[11px] muted">{p.supplierTag}</div>}
@@ -326,6 +331,7 @@ export default function ProductsPage() {
                 <td className="num">{p.edgingSize ?? p.thicknessLabel ?? p.thicknessMm ?? "—"}</td>
                 <td className="text-sm muted">{p.unit ? t(p.unit) : "—"}</td>
                 <td className="num">{p.priceLower ?? "—"}–{p.priceUpper ?? "—"}</td>
+                <td className="num">{p.listPrice ?? "—"}</td>
                 <td className="text-sm muted">{p.comments ?? "—"}</td>
                 <td className="text-right whitespace-nowrap">
                   <button className="btn-icon btn-icon-edit mr-1" title={t("Edit")} aria-label={t("Edit")} onClick={() => edit(p)}><EditIcon /></button>
