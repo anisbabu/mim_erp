@@ -69,7 +69,7 @@ export default function ProductsPage() {
     const fn = genFullName(f);
     setF((prev) => ({ ...prev, fullName: fn || undefined }));
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [f.type, f.thicknessMm, f.edgingSize, f.name, f.category, f.color, f.supplierTag, f.damage]);
+  }, [f.type, f.thicknessMm, f.edgingSize, f.name, f.category, f.color, f.side, f.supplierTag, f.damage]);
 
   function reset() { setF({ type: "BOARD", unit: "PCS" }); setEditId(null); setManualSku(false); setCopyOf(null); }
 

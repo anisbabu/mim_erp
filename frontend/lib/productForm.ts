@@ -29,7 +29,7 @@ export function thicknessOptionsFor(category?: string, current?: number): number
     : opts;
 }
 export const SIDE_APPLICABLE_THICKNESSES: Record<string, number[]> = {
-  "PLY": [12, 18, 19],
+  "PLY": [6, 12, 16.3, 18, 19, 25],
   "MDF": [12, 18],
   "VENEER": [12, 18],
 };
@@ -182,9 +182,10 @@ export function genHardwareSku(
 const COLOR_BEFORE_CATEGORY = ["PLY", "MELAMINE", "VENEER"];
 
 /** Full name with the brand in brackets at the end, e.g. "18MM GARJON PLY (AHMED)"; no brand = no brackets.
- *  Damaged goods get DAMAGE after the thickness: "18MM DAMAGE GARJON PLY (AHMED)". */
+ *  Damaged goods get DAMAGE after the thickness: "18MM DAMAGE GARJON PLY (AHMED)".
+ *  A board's side goes just before the brand: "18MM RED OAK PLY B/S (AHMED)". */
 export function genFullName(
-  f: { type?: string; thicknessMm?: number; edgingSize?: string; name?: string; category?: string; color?: string; supplierTag?: string; damage?: boolean },
+  f: { type?: string; thicknessMm?: number; edgingSize?: string; name?: string; category?: string; color?: string; side?: string; supplierTag?: string; damage?: boolean },
 ): string {
   const name = f.name?.trim() ?? "";
   const brand = f.supplierTag?.trim();
@@ -203,7 +204,9 @@ export function genFullName(
   const words = category && COLOR_BEFORE_CATEGORY.includes(category)
     ? [sameName ? "" : name, color, category]
     : [name, sameName ? "" : category, color];
-  return [thicknessPart, damagePart, ...words, brandPart].filter(Boolean).join(" ");
+  // the typed name may already say O/S or B/S too
+  const sidePart = f.side && !/\b[OB]\/S\b/i.test(name) ? f.side : "";
+  return [thicknessPart, damagePart, ...words, sidePart, brandPart].filter(Boolean).join(" ");
 }
 
 /** A name with DAMAGE in it is always flagged damage (same rule as the backend's Product.flagDamageByName). */
