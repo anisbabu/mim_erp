@@ -38,6 +38,8 @@ function attrOf(p: Product | undefined, a: Attr): string {
   return String(v ?? "").trim().toUpperCase() || NONE;
 }
 const cmp = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
+/** Lists end with the closed products, then the damaged ones. The word CLOSE only: a DOOR CLOSER is a normal product. */
+const lastRank = (p?: Product) => p?.damage ? 2 : /\bCLOSED?\b/i.test(p?.name ?? "") ? 1 : 0;
 
 const monthStart = () => today().slice(0, 8) + "01";
 const qtyText = (n: number) => String(Number(n.toFixed(3)));
@@ -63,7 +65,7 @@ function sumStage(rows: StockSummaryRow[]): StageTotals {
 type ProductRow   = { productId: string; onHand: number; committed: number | null; available: number | null; onOrder: number | null; value: number };
 type WarehouseRow = { warehouseId: string; qty: number; value: number };
 type SupplierRow  = { supplierId: string | null; productId: string; qty: number; value: number };
-type CustomRow    = { labels: string[]; products: number; qty: number; value: number };
+type CustomRow    = { labels: string[]; last: number; products: number; qty: number; value: number };
 
 /**
  * Print size and column widths for an A4 table: the largest text (9 to 18 pt) at which the columns still fit, so fewer
@@ -146,6 +148,7 @@ export default function StockPage() {
     if (!p) return id;
     return lang === "bn" && p.nameBn ? p.nameBn : p.fullName ?? p.name;
   };
+  const rank = (productId: string) => lastRank(products[productId]);
   const wName = (id: string) => (warehouses[id] ? dn(warehouses[id]) : id);
   const sName = (id: string | null) => (id ? (suppliers[id] ? dn(suppliers[id]) : id) : t("No supplier"));
 
@@ -170,7 +173,7 @@ export default function StockPage() {
       const p = products[id];
       return { value: id, label: pName(id), sublabel: p?.sku,
         keywords: p ? productKeywords(p, p.supplierId ? suppliers[p.supplierId] : undefined) : undefined };
-    }).sort((a, b) => a.label.localeCompare(b.label))];
+    }).sort((a, b) => rank(a.value) - rank(b.value) || a.label.localeCompare(b.label))];
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [detail, products, suppliers, fSupplier, fWarehouse, fAttr, kind, lang]);
   const supplierOpts: Option[] = useMemo(() => {
@@ -250,7 +253,8 @@ export default function StockPage() {
       const vals = reportBy.map((f) => f === "product" ? r.productId : f === "supplier" ? r.supplierId ?? ""
         : f === "warehouse" ? r.warehouseId : attrOf(products[r.productId], f));
       const k = vals.join("|");
-      const e = m.get(k) ?? { labels: vals.map((v, i) => fieldText(reportBy[i], v)), products: 0, qty: 0, value: 0, ids: new Set<string>() };
+      const e = m.get(k) ?? { labels: vals.map((v, i) => fieldText(reportBy[i], v)), last: reportBy.includes("product") ? rank(r.productId) : 0,
+        products: 0, qty: 0, value: 0, ids: new Set<string>() };
       e.qty += Number(r.qty); e.value += Number(r.value); e.ids.add(r.productId); e.products = e.ids.size;
       m.set(k, e);
     }
@@ -275,6 +279,7 @@ export default function StockPage() {
       if (!map.has(g)) { map.set(g, []); order.push(g); }
       map.get(g)!.push(r);
     }
+    map.forEach((rows) => rows.sort((a, b) => rank(a.productId) - rank(b.productId)));
     return order.map((g) => ({ group: g, rows: map.get(g)!, sub: sumStage(map.get(g)!) }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [summaryPicked, lang]);
@@ -283,20 +288,21 @@ export default function StockPage() {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     const has = (...xs: string[]) => !q || xs.some((x) => x.toLowerCase().includes(q));
-    const byName = <T,>(rows: T[], key: (r: T) => string) =>
-      rows.slice().sort((a, b) => key(a).localeCompare(key(b)));
+    const byName = <T,>(rows: T[], key: (r: T) => string, last: (r: T) => number = () => 0) =>
+      rows.slice().sort((a, b) => last(a) - last(b) || key(a).localeCompare(key(b)));
     if (view === "all")
       return byName(picked.filter((r) => has(pName(r.productId), wName(r.warehouseId), sName(r.supplierId))),
-        (r) => pName(r.productId) + wName(r.warehouseId));
-    if (view === "product")   return byName(byProduct.filter((r) => has(pName(r.productId))), (r) => pName(r.productId));
+        (r) => pName(r.productId) + wName(r.warehouseId), (r) => rank(r.productId));
+    if (view === "product")   return byName(byProduct.filter((r) => has(pName(r.productId))), (r) => pName(r.productId), (r) => rank(r.productId));
     if (view === "warehouse") return byName(byWarehouse.filter((r) => has(wName(r.warehouseId))), (r) => wName(r.warehouseId));
     if (view === "custom")
       return byCustom.filter((r) => has(...r.labels))
-        .sort((a, b) => a.labels.reduce((d, x, i) => d || cmp(x, b.labels[i]), 0));
+        .sort((a, b) => a.labels.reduce((d, x, i) => d || (reportBy[i] === "product" ? a.last - b.last : 0) || cmp(x, b.labels[i]), 0));
     if (view === "summary")
       return summaryPicked.filter((r) => has(pName(r.productId), r.productGroup ?? ""));
-    return byName(bySupplier.filter((r) => has(sName(r.supplierId), pName(r.productId))),
-      (r) => sName(r.supplierId) + pName(r.productId));
+    return bySupplier.filter((r) => has(sName(r.supplierId), pName(r.productId)))
+      .sort((a, b) => sName(a.supplierId).localeCompare(sName(b.supplierId)) || rank(a.productId) - rank(b.productId)
+        || pName(a.productId).localeCompare(pName(b.productId)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, search, picked, byProduct, byWarehouse, bySupplier, byCustom, summaryPicked, products, warehouses, suppliers, lang]);
 
