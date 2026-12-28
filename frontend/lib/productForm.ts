@@ -192,7 +192,7 @@ const COLOR_BEFORE_CATEGORY = ["PLY", "MELAMINE", "VENEER"];
 /** Full name with the brand in brackets at the end, e.g. "18MM GARJON PLY (AHMED)"; no brand = no brackets.
  *  Damaged goods get DAMAGE after the thickness: "18MM DAMAGE GARJON PLY (AHMED)".
  *  Both side is written just before the brand: "18MM RED OAK PLY B/S (AHMED)"; one side is not written.
- *  An acrylic sheet is only "ACRYLIC" and its colour code: "ACRYLIC 2001". */
+ *  The category ACRYLIC SHEET is written as ACRYLIC: "18MM ACRYLIC 2001 B/S (SUPER)". */
 export function genFullName(
   f: { type?: string; thicknessMm?: number; edgingSize?: string; name?: string; category?: string; color?: string; colorCode?: string; side?: string; supplierTag?: string; damage?: boolean },
 ): string {
@@ -203,10 +203,6 @@ export function genFullName(
   // the typed name may already say DAMAGE too
   const damagePart = f.damage && !isDamageName(name) ? "DAMAGE" : "";
   if (f.type !== "BOARD") return [name && damagePart, name, brandPart].filter(Boolean).join(" ");
-  // an acrylic sheet is known by its colour code alone: "ACRYLIC 2001"
-  if (f.category === "ACRYLIC SHEET") {
-    return name === f.category ? [damagePart, "ACRYLIC", f.colorCode?.trim()].filter(Boolean).join(" ") : [name && damagePart, name].filter(Boolean).join(" ");
-  }
   const thicknessPart = sizePart(f);
   if (startsWithSize(f)) {
     // already a full name: follow the size, and add only what it does not say yet
@@ -216,13 +212,15 @@ export function genFullName(
     if (f.side === "B/S") full = full.replace(/\s*(\([^()]*\))?$/, (_m, b) => ` B/S${b ? ` ${b}` : ""}`);
     return [full, brandPart].filter(Boolean).join(" ");
   }
-  const category = f.category?.trim();
+  const category = f.category === "ACRYLIC SHEET" ? "ACRYLIC" : f.category?.trim();
   const color = [f.color?.trim(), f.colorCode?.trim()].filter(Boolean).join(" ");   // "ACRYLIC 2001"
   // a product named after its category: don't write it twice
-  const sameName = category === name;
+  const sameName = f.category?.trim() === name;
+  const written = sameName && category ? category : name;
+  const saysCategory = sameName || (category === "ACRYLIC" && /\bACRYLIC\b/i.test(name));
   const words = category && COLOR_BEFORE_CATEGORY.includes(category)
     ? [sameName ? "" : name, color, category]
-    : [name, sameName ? "" : category, color];
+    : [written, saysCategory ? "" : category, color];
   // the typed name may already say B/S too
   const sidePart = f.side === "B/S" && !SIDE_IN_NAME.test(name) ? "B/S" : "";
   return [thicknessPart, damagePart, ...words, sidePart, brandPart].filter(Boolean).join(" ");
