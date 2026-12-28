@@ -51,7 +51,7 @@ function editDistance(a: string, b: string): number {
 // Dropdown is portalled to document.body so it is never clipped by overflow:auto parents.
 // The list is virtualized: only the rows in view are in the DOM, so thousands of products open instantly.
 export default function SearchSelect({
-  options, value, onChange, placeholder: placeholderProp, disabled, className, autoOpen, autoFocus, required, enterNext = true, onEnterEmpty,
+  options, value, onChange, placeholder: placeholderProp, disabled, className, autoOpen, autoFocus, required, enterNext = true, onEnterEmpty, under,
 }: {
   options: Option[];
   value: string;
@@ -67,6 +67,7 @@ export default function SearchSelect({
   required?: boolean;
   enterNext?: boolean;
   onEnterEmpty?: () => void;
+  under?: boolean;      // open right below the field (short lists), not as a tall panel from the top of the screen
 }) {
   const { t } = useI18n();
   const placeholder = placeholderProp ?? t("Search…");
@@ -175,9 +176,16 @@ export default function SearchSelect({
       // so it's always a big panel regardless of where the field sits on the page (the last row of
       // a long table used to open a list mostly hidden below the screen)
       const margin = 16, searchBarH = 54;
-      const top = window.scrollY + margin;
-      const listH = Math.max(200, window.innerHeight - margin * 2 - searchBarH);
-      setPos({ top, left, width, listH });
+      if (under) {
+        const listH = Math.min(420, Math.max(160, window.innerHeight - r.bottom - 4 - searchBarH - margin));
+        // a field low on the screen: moved up just enough to stay in view
+        const top = Math.max(margin, Math.min(r.bottom + 4, window.innerHeight - margin - searchBarH - listH));
+        setPos({ top: window.scrollY + top, left, width, listH });
+      } else {
+        const top = window.scrollY + margin;
+        const listH = Math.max(200, window.innerHeight - margin * 2 - searchBarH);
+        setPos({ top, left, width, listH });
+      }
     }
     setOpen(true);
   }

@@ -9,6 +9,8 @@ import { useI18n } from "@/lib/i18n";
 import { fmtMoney } from "@/lib/fmt";
 
 const NONE = "-";   // "no category" / "no thickness" as a choice of its own
+/** For sorting a list: "None" goes last. */
+const noneLast = (a: string, b: string) => Number(a === NONE) - Number(b === NONE);
 const catOf = (p: Product) => p.category || NONE;
 const thickOf = (p: Product) => p.edgingSize || p.thicknessLabel || (p.thicknessMm != null ? String(Number(p.thicknessMm)) : NONE);
 const noPrice = (p: Product) => p.priceLower == null && p.priceUpper == null;
@@ -43,17 +45,18 @@ export default function BulkPricePage() {
 
   const supplierOpts: Option[] = useMemo(() => {
     const used = new Set(ofThickness.map((p) => p.supplierId));
-    return [{ value: "", label: t("All suppliers") }, ...suppliers.filter((s) => used.has(s.id)).map((s) => ({ value: s.id, label: dn(s), sublabel: s.code, keywords: dnBoth(s) }))];
+    return [{ value: "", label: t("All suppliers") }, ...suppliers.filter((s) => used.has(s.id)).map((s) => ({ value: s.id, label: dn(s), sublabel: s.code, keywords: dnBoth(s) }))
+      .sort((a, b) => a.label.localeCompare(b.label))];
   }, [ofThickness, suppliers, t, dn, dnBoth]);
   const count = (list: Product[], key: (p: Product) => string) => {
     const m = new Map<string, number>();
     list.forEach((p) => m.set(key(p), (m.get(key(p)) ?? 0) + 1));
     return Array.from(m);
   };
-  const categoryOpts: Option[] = useMemo(() => count(products, catOf).sort((a, b) => a[0].localeCompare(b[0]))
+  const categoryOpts: Option[] = useMemo(() => count(products, catOf).sort((a, b) => noneLast(a[0], b[0]) || a[0].localeCompare(b[0]))
     .map(([c, n]) => ({ value: c, label: c === NONE ? t("None") : t(c), sublabel: `${n} ${t("products")}`, keywords: c })), [products, t]);
   const thicknessOpts: Option[] = useMemo(() => count(ofCategory, thickOf)
-    .sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true }))
+    .sort((a, b) => noneLast(a[0], b[0]) || a[0].localeCompare(b[0], undefined, { numeric: true }))
     .map(([v, n]) => ({ value: v, label: v === NONE ? t("None") : v, sublabel: `${n} ${t("products")}` })), [ofCategory, t]);
 
   // "same or similar" is measured against the old price, or against the new one while no old price is typed
@@ -122,13 +125,13 @@ export default function BulkPricePage() {
       <div className="card p-5 mb-4">
         <div className="form-grid cols-3">
           <div className="field"><label>{t("Category")} <span className="req">*</span></label>
-            <SearchSelect required autoFocus options={categoryOpts} value={category} placeholder={t("Select…")}
+            <SearchSelect under required autoFocus options={categoryOpts} value={category} placeholder={t("Select…")}
               onChange={(v) => { setCategory(v); setThickness(""); setSupplierId(""); }} /></div>
           <div className="field"><label>{t("Thickness")} <span className="req">*</span></label>
-            <SearchSelect required options={thicknessOpts} value={thickness} disabled={!category} placeholder={t("Select…")}
+            <SearchSelect under required options={thicknessOpts} value={thickness} disabled={!category} placeholder={t("Select…")}
               onChange={(v) => { setThickness(v); setSupplierId(""); }} /></div>
           <div className="field"><label>{t("Supplier")}</label>
-            <SearchSelect options={supplierOpts} value={supplierId} disabled={!thickness} placeholder={t("All suppliers")}
+            <SearchSelect under options={supplierOpts} value={supplierId} disabled={!thickness} placeholder={t("All suppliers")}
               onChange={setSupplierId} /></div>
           <div className="field"><label htmlFor="new-price">{t("New price")} <span className="req">*</span></label>
             <input id="new-price" className="inp num" type="number" min={0} step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} />
@@ -178,7 +181,7 @@ export default function BulkPricePage() {
                     <div className="text-[11px] muted">{p.sku}</div></td>
                   <td>{p.supplierId && supplierById.has(p.supplierId) ? dn(supplierById.get(p.supplierId)!) : "—"}
                     {other(p) && <span className="chip ml-2">{t("Other supplier")}</span>}</td>
-                  <td>{p.color || "—"}</td><td>{p.side || "—"}</td>
+                  <td>{[p.color, p.colorCode].filter(Boolean).join(" ") || "—"}</td><td>{p.side || "—"}</td>
                   <td className="num">{noPrice(p) ? <span className="muted">{priceText(p)}</span>
                     : auto(p) ? priceText(p) : <span className="chip chip-today">{priceText(p)}</span>}</td>
                 </tr>
