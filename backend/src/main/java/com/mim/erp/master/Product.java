@@ -35,6 +35,7 @@ public class Product {
     private String manufacturer;    // hardware only, free text
     private String edgingSize;      // set instead of thicknessMm when category is EDGING
     private String color;
+    private String colorCode;       // the maker's colour number, picked from the color_code table, e.g. 2001
     private String side;            // O/S | B/S (one side / both side lamination)
     private String fullName;
     private String comments;

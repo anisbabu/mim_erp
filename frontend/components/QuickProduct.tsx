@@ -3,11 +3,12 @@
 import { useEffect, useState } from "react";
 import Select from "@/components/Select";
 import Drawer from "@/components/Drawer";
-import { endpoints, type Brand, type Product, type Supplier } from "@/lib/api";
+import { endpoints, type Brand, type ColorCode, type Product, type Supplier } from "@/lib/api";
 import { followBanglaName } from "@/lib/banglaName";
 import { useI18n } from "@/lib/i18n";
 import TopMessage from "@/components/TopMessage";
 import BrandField from "@/components/BrandField";
+import ColorCodeField from "@/components/ColorCodeField";
 import {
   CATEGORIES, EDGING_SIZES, VENEER_THICKNESSES, HW_UNITS,
   thicknessOptionsFor, colorOptionsFor, unitForCategory, genBoardSku, genHardwareSku, SIDES,
@@ -28,12 +29,13 @@ export default function QuickProduct({ open, onClose, suppliers, initialSupplier
   const blank: Partial<Product> = { type: "BOARD", unit: "PCS" };
   const [f, setF] = useState<Partial<Product>>(blank);
   const [brands, setBrands] = useState<Brand[]>([]);
+  const [colorCodes, setColorCodes] = useState<ColorCode[]>([]);
   const [autoName, setAutoName] = useState(true);   // board name built from the fields; false once typed by hand
   const [manualSku, setManualSku] = useState(false);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => { if (open) endpoints.brands().then(setBrands).catch(() => {}); }, [open]);
+  useEffect(() => { if (open) { endpoints.brands().then(setBrands).catch(() => {}); endpoints.colorCodes().then(setColorCodes).catch(() => {}); } }, [open]);
 
   useEffect(() => {
     if (open) setF({ ...blank, supplierId: initialSupplierId });
@@ -44,15 +46,15 @@ export default function QuickProduct({ open, onClose, suppliers, initialSupplier
     if (manualSku) return;
     const sku = f.type === "BOARD" ? genBoardSku(f, suppliers) : genHardwareSku(f, suppliers);
     if (sku) setF((prev) => ({ ...prev, sku }));
-  }, [f.thicknessMm, f.edgingSize, f.name, f.category, f.color, f.side, f.supplierId, f.type, manualSku, suppliers]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [f.thicknessMm, f.edgingSize, f.name, f.category, f.color, f.colorCode, f.side, f.supplierId, f.type, manualSku, suppliers]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     setF((prev) => withBoardName(prev, autoName));
-  }, [f.type, f.thicknessMm, f.edgingSize, f.category, f.color, f.side, f.supplierTag, autoName]);
+  }, [f.type, f.thicknessMm, f.edgingSize, f.category, f.color, f.colorCode, f.side, f.supplierTag, autoName]);
 
   useEffect(() => {
     setF((prev) => ({ ...prev, fullName: formFullName(prev, autoName) }));
-  }, [f.type, f.thicknessMm, f.edgingSize, f.name, f.category, f.color, f.side, f.supplierTag, autoName]);
+  }, [f.type, f.thicknessMm, f.edgingSize, f.name, f.category, f.color, f.colorCode, f.side, f.supplierTag, autoName]);
 
   function close() { setF(blank); setAutoName(true); setManualSku(false); setErr(""); onClose(); }
 
@@ -62,7 +64,7 @@ export default function QuickProduct({ open, onClose, suppliers, initialSupplier
   }
   function handleCategory(category: string) {
     setF((prev) => ({
-      ...prev, category: category || undefined, thicknessMm: undefined, edgingSize: undefined, color: undefined, side: undefined,
+      ...prev, category: category || undefined, thicknessMm: undefined, edgingSize: undefined, color: undefined, colorCode: undefined, side: undefined,
       unit: unitForCategory(category),
     }));
   }
@@ -138,6 +140,11 @@ export default function QuickProduct({ open, onClose, suppliers, initialSupplier
               <option value="">— {t("Select")} —</option>
               {colorOptionsFor(f.category).map((c) => <option key={c} value={c}>{c}</option>)}
             </Select></div>
+          <div className="mt-3">
+            <ColorCodeField codes={colorCodes} value={f.colorCode ?? ""}
+              onChange={(name) => setF((prev) => ({ ...prev, colorCode: name || undefined }))}
+              onCreated={(x) => setColorCodes((cs) => [...cs.filter((y) => y.id !== x.id), x].sort((a, b) => a.name.localeCompare(b.name)))} />
+          </div>
           <div className="field mt-3"><label>{t("One Side/Both Side")}</label>
             <Select className="inp" value={f.side ?? ""} onChange={(e) => setF({ ...f, side: e.target.value || undefined })}>
               <option value="">— {t("Select")} —</option>

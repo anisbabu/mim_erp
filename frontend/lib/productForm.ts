@@ -5,7 +5,7 @@
 import type { Product } from "@/lib/api";
 import { banglaName, followBanglaName } from "@/lib/banglaName";
 
-export const CATEGORIES = ["MDF", "PLY", "MELAMINE", "HPL", "ACRYLIC SHEET", "FORMICA", "PVC", "EDGING", "PLAIN BOARD", "LOOSE VENEER", "VENEER", "ELEGANT", "WPC"];
+export const CATEGORIES = ["MDF", "PLY", "MELAMINE", "HPL", "ACRYLIC SHEET", "MARINE ACRYLIC", "FORMICA", "PVC", "EDGING", "PLAIN BOARD", "LOOSE VENEER", "VENEER", "ELEGANT", "WPC"];
 const THICKNESSES = [6, 12, 16.3, 18, 19, 25];
 const PLY_THICKNESSES = [2, 3, 4, 6, 8, 10, 12, 15, 16, 16.3, 18, 19, 25, 36];
 const PVC_THICKNESSES = [1.75, 2.75, 3.75, 4.75, 7.5, 12, 18, 25];
@@ -20,6 +20,7 @@ const CATEGORY_THICKNESSES: Record<string, number[]> = {
   "MELAMINE": MELAMINE_THICKNESSES,
   "VENEER": VENEER_BOARD_THICKNESSES,
   "FORMICA": FORMICA_THICKNESSES,
+  "ACRYLIC SHEET": [0.8, ...THICKNESSES],
 };
 export function thicknessOptionsFor(category?: string, current?: number): number[] {
   const opts = (category && CATEGORY_THICKNESSES[category]) || THICKNESSES;
@@ -141,7 +142,7 @@ export const SIDES = [
 export const HW_UNITS = ["PCS", "SET", "KG", "MTR", "BOX", "ROLL", "PAIR", "DOZ", "INCH", "FEET"];
 const CAT_CODE: Record<string, string> = {
   "MDF": "M", "PLY": "P", "MELAMINE": "ML", "HPL": "H",
-  "ACRYLIC SHEET": "A", "FORMICA": "F", "PVC": "PV",
+  "ACRYLIC SHEET": "A", "MARINE ACRYLIC": "MA", "FORMICA": "F", "PVC": "PV",
 };
 
 export function unitForCategory(category?: string) {
@@ -160,7 +161,7 @@ function startsWithSize(f: { thicknessMm?: number; edgingSize?: string; name?: s
 
 /** Initials of the fields, then BS for both side, so it differs from the one side board: "18PPRA-BS". */
 export function genBoardSku(
-  f: { thicknessMm?: number; edgingSize?: string; name?: string; category?: string; color?: string; side?: string; supplierId?: string },
+  f: { thicknessMm?: number; edgingSize?: string; name?: string; category?: string; color?: string; colorCode?: string; side?: string; supplierId?: string },
   suppliers: { id: string; name: string }[],
 ): string {
   const th  = f.category === "EDGING"
@@ -171,7 +172,7 @@ export function genBoardSku(
   const c   = CAT_CODE[f.category ?? ""] ?? "";
   const col = f.color?.trim()[0]?.toUpperCase() ?? "";
   const sup = suppliers.find((s) => s.id === f.supplierId)?.name?.trim()[0]?.toUpperCase() ?? "";
-  const code = `${th}${n}${c}${col}${sup}`;
+  const code = `${th}${n}${c}${col}${f.colorCode?.trim() ?? ""}${sup}`;
   return code && f.side === "B/S" ? `${code}-BS` : code;
 }
 
@@ -190,9 +191,10 @@ const COLOR_BEFORE_CATEGORY = ["PLY", "MELAMINE", "VENEER"];
 
 /** Full name with the brand in brackets at the end, e.g. "18MM GARJON PLY (AHMED)"; no brand = no brackets.
  *  Damaged goods get DAMAGE after the thickness: "18MM DAMAGE GARJON PLY (AHMED)".
- *  Both side is written just before the brand: "18MM RED OAK PLY B/S (AHMED)"; one side is not written. */
+ *  Both side is written just before the brand: "18MM RED OAK PLY B/S (AHMED)"; one side is not written.
+ *  An acrylic sheet is only "ACRYLIC" and its colour code: "ACRYLIC 2001". */
 export function genFullName(
-  f: { type?: string; thicknessMm?: number; edgingSize?: string; name?: string; category?: string; color?: string; side?: string; supplierTag?: string; damage?: boolean },
+  f: { type?: string; thicknessMm?: number; edgingSize?: string; name?: string; category?: string; color?: string; colorCode?: string; side?: string; supplierTag?: string; damage?: boolean },
 ): string {
   const name = f.name?.trim() ?? "";
   const brand = f.supplierTag?.trim();
@@ -201,6 +203,10 @@ export function genFullName(
   // the typed name may already say DAMAGE too
   const damagePart = f.damage && !isDamageName(name) ? "DAMAGE" : "";
   if (f.type !== "BOARD") return [name && damagePart, name, brandPart].filter(Boolean).join(" ");
+  // an acrylic sheet is known by its colour code alone: "ACRYLIC 2001"
+  if (f.category === "ACRYLIC SHEET") {
+    return name === f.category ? [damagePart, "ACRYLIC", f.colorCode?.trim()].filter(Boolean).join(" ") : [name && damagePart, name].filter(Boolean).join(" ");
+  }
   const thicknessPart = sizePart(f);
   if (startsWithSize(f)) {
     // already a full name: follow the size, and add only what it does not say yet
@@ -211,7 +217,7 @@ export function genFullName(
     return [full, brandPart].filter(Boolean).join(" ");
   }
   const category = f.category?.trim();
-  const color = f.color?.trim();
+  const color = [f.color?.trim(), f.colorCode?.trim()].filter(Boolean).join(" ");   // "ACRYLIC 2001"
   // a product named after its category: don't write it twice
   const sameName = category === name;
   const words = category && COLOR_BEFORE_CATEGORY.includes(category)
@@ -279,6 +285,7 @@ export function productSaveBody(f: Partial<Product>): Partial<Product> {
     nameBn: f.nameBn?.trim() || banglaName(f.name) || undefined,   // left empty = filled from the name
     thicknessMm: isBoard && !isEdging ? f.thicknessMm : undefined,
     edgingSize: isEdging ? f.edgingSize : undefined,
+    colorCode: isBoard ? f.colorCode : undefined,
     category: isBoard ? f.category : undefined,   // hardware has no category
     manufacturer: isBoard ? undefined : f.manufacturer?.trim() || undefined,   // hardware only
     productGroup: undefined,                       // name is read-only; the key is productGroupId

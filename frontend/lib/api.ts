@@ -75,7 +75,7 @@ export const api = {
 export type Product = {
   id: string; sku: string; name: string; nameBn?: string; type: "BOARD" | "HARDWARE";
   thicknessMm?: number; thicknessLabel?: string; unit?: string; priceLower?: number; priceUpper?: number; listPrice?: number; taxRate?: number | null;
-  supplierId?: string; category?: string; productGroup?: string; productGroupId?: string; supplierTag?: string; edgingSize?: string; color?: string; side?: string; fullName?: string; comments?: string; active?: boolean;
+  supplierId?: string; category?: string; productGroup?: string; productGroupId?: string; supplierTag?: string; edgingSize?: string; color?: string; colorCode?: string; side?: string; fullName?: string; comments?: string; active?: boolean;
   manufacturer?: string;   // hardware only
   createdAt?: string;  // set by the database
   damage?: boolean;    // damaged goods; the backend always sets it when the name says DAMAGE
@@ -85,6 +85,7 @@ export type Warehouse = { id: string; code: string; name: string; nameBn?: strin
 export type Supplier  = { id: string; code: string; name: string; nameBn?: string; mobile?: string; mobile2?: string; mobile3?: string; address?: string; groupId?: string; creditDays?: number; creditAmount?: number | null };
 export type ProductGroup = { id: string; name: string };
 export type Brand = { id: string; name: string };
+export type ColorCode = { id: string; name: string };
 export type SupplierGroup = { id: string; code: string; name: string; nameBn?: string };
 export type Shop      = {
   id: string; code: string; name: string; nameBn?: string; primaryLine: string;
@@ -558,6 +559,8 @@ export const endpoints = {
   products:   () => cachedProducts(),
   productGroups: () => api.get<ProductGroup[]>("/api/master/product-groups"),
   createProductGroup: (name: string) => api.post<ProductGroup>("/api/master/product-groups", { name }),
+  colorCodes: () => api.get<ColorCode[]>("/api/master/color-codes"),
+  createColorCode: (name: string) => api.post<ColorCode>("/api/master/color-codes", { name }),
   brands: () => api.get<Brand[]>("/api/master/brands"),
   createBrand: (name: string) => api.post<Brand>("/api/master/brands", { name }),
   warehouses: () => api.get<Warehouse[]>("/api/master/warehouses"),

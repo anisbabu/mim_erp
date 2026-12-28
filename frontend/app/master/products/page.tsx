@@ -2,13 +2,14 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Select from "@/components/Select";
-import { endpoints, type Brand, type Product, type ProductGroup, type Supplier } from "@/lib/api";
+import { endpoints, type Brand, type ColorCode, type Product, type ProductGroup, type Supplier } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useAuth } from "@/lib/auth";
 import { CopyIcon, EditIcon, TrashIcon } from "@/components/Icons";
 import TopMessage from "@/components/TopMessage";
 import GroupField from "@/components/GroupField";
 import BrandField from "@/components/BrandField";
+import ColorCodeField from "@/components/ColorCodeField";
 import { followBanglaName } from "@/lib/banglaName";
 import SearchSelect, { type Option } from "@/components/SearchSelect";
 import QuickSupplier from "@/components/QuickSupplier";
@@ -42,6 +43,7 @@ export default function ProductsPage() {
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [groups, setGroups]    = useState<ProductGroup[]>([]);
   const [brands, setBrands]    = useState<Brand[]>([]);
+  const [colorCodes, setColorCodes] = useState<ColorCode[]>([]);
   const [f, setF]               = useState<Partial<Product>>({ type: "BOARD", unit: "PCS" });
   const [editId, setEditId]     = useState<string | null>(null);
   const [manualSku, setManualSku] = useState(false);
@@ -54,7 +56,7 @@ export default function ProductsPage() {
   const [newSupplier, setNewSupplier] = useState(false);
 
   const load = () => endpoints.products().then(setRows).catch(() => {});
-  useEffect(() => { load(); endpoints.suppliers().then(setSuppliers).catch(() => {}); endpoints.productGroups().then(setGroups).catch(() => {}); endpoints.brands().then(setBrands).catch(() => {}); }, []);
+  useEffect(() => { load(); endpoints.suppliers().then(setSuppliers).catch(() => {}); endpoints.productGroups().then(setGroups).catch(() => {}); endpoints.brands().then(setBrands).catch(() => {}); endpoints.colorCodes().then(setColorCodes).catch(() => {}); }, []);
 
   // Auto-generate SKU when creating new
   useEffect(() => {
@@ -63,16 +65,16 @@ export default function ProductsPage() {
       ? genBoardSku(f, suppliers)
       : genHardwareSku(f, suppliers);
     if (sku) setF((prev) => ({ ...prev, sku }));
-  }, [f.thicknessMm, f.edgingSize, f.name, f.category, f.color, f.side, f.supplierId, f.type, manualSku, suppliers]);
+  }, [f.thicknessMm, f.edgingSize, f.name, f.category, f.color, f.colorCode, f.side, f.supplierId, f.type, manualSku, suppliers]);
 
   // Auto-generate a board's name, by the same rule as the full name
   useEffect(() => { setF((prev) => withBoardName(prev, autoName)); },
-    [f.type, f.thicknessMm, f.edgingSize, f.category, f.color, f.side, f.supplierTag, f.damage, autoName]);
+    [f.type, f.thicknessMm, f.edgingSize, f.category, f.color, f.colorCode, f.side, f.supplierTag, f.damage, autoName]);
 
   // Auto-generate full name
   useEffect(() => {
     setF((prev) => ({ ...prev, fullName: formFullName(prev, autoName) }));
-  }, [f.type, f.thicknessMm, f.edgingSize, f.name, f.category, f.color, f.side, f.supplierTag, f.damage, autoName]);
+  }, [f.type, f.thicknessMm, f.edgingSize, f.name, f.category, f.color, f.colorCode, f.side, f.supplierTag, f.damage, autoName]);
 
   function reset() { setF({ type: "BOARD", unit: "PCS" }); setEditId(null); setManualSku(false); setAutoName(true); setCopyOf(null); }
 
@@ -84,7 +86,7 @@ export default function ProductsPage() {
   function handleCategory(category: string) {
     setF((prev) => ({
       ...prev, category: category || undefined, thicknessMm: undefined, edgingSize: undefined,
-      color: undefined, side: undefined,
+      color: undefined, colorCode: undefined, side: undefined,
       unit: prev.type === "BOARD" ? unitForCategory(category) : prev.unit,
     }));
   }
@@ -143,7 +145,7 @@ export default function ProductsPage() {
     const base = show === "damage" ? rows.filter((p) => p.damage) : show === "new" ? rows.filter(isNewProduct) : rows;
     if (!s) return base;
     return base.filter((p) =>
-      [p.sku, p.name, p.nameBn, p.category, p.productGroup, p.supplierTag, p.manufacturer, p.category && t(p.category), supplierName.get(p.supplierId ?? "")?.search]
+      [p.sku, p.name, p.nameBn, p.colorCode, p.category, p.productGroup, p.supplierTag, p.manufacturer, p.category && t(p.category), supplierName.get(p.supplierId ?? "")?.search]
         .filter(Boolean).some((v) => v!.toLowerCase().includes(s)));
   }, [q, rows, supplierName, show]);
   // names already used, offered while typing so the same maker is not spelled two ways
@@ -229,6 +231,11 @@ export default function ProductsPage() {
               </Select></div>
           )}
           {isBoard && (
+            <ColorCodeField codes={colorCodes} value={f.colorCode ?? ""}
+              onChange={(name) => setF((prev) => ({ ...prev, colorCode: name || undefined }))}
+              onCreated={(x) => setColorCodes((cs) => [...cs.filter((y) => y.id !== x.id), x].sort((a, b) => a.name.localeCompare(b.name)))} />
+          )}
+          {isBoard && (
             <div className="field"><label>{t("One Side/Both Side")}</label>
               <Select className="inp" value={f.side ?? ""} onChange={(e) => setF({ ...f, side: e.target.value || undefined })}>
                 <option value="">— {t("Select")} —</option>
@@ -280,7 +287,7 @@ export default function ProductsPage() {
           <div className="field"><label>{t("Code")} ({t("auto")})</label>
             <input className="inp font-mono" value={f.sku ?? ""}
               onChange={(e) => { setManualSku(true); setF((prev) => ({ ...prev, sku: e.target.value })); }} /></div>
-          <div className={`field ${isBoard ? "" : "lg:col-span-3"}`}><label>{t("Full Name")} ({t("auto")})</label>
+          <div className={`field ${isBoard ? "sm:col-span-2 lg:col-span-3" : "lg:col-span-3"}`}><label>{t("Full Name")} ({t("auto")})</label>
             <input className="inp inp-upper" value={f.fullName ?? ""}
               onChange={(e) => setF((prev) => ({ ...prev, fullName: e.target.value || undefined }))} /></div>
         </div>
@@ -326,7 +333,7 @@ export default function ProductsPage() {
                 <td className="text-xs">{p.type === "BOARD" ? t("Board") : t("Hardware")}</td>
                 <td className="muted text-sm">{p.category ? t(p.category) : "—"}</td>
                 <td className="muted text-sm">{p.productGroup ?? "—"}</td>
-                <td className="muted text-sm">{p.color ?? "—"}</td>
+                <td className="muted text-sm">{[p.color, p.colorCode].filter(Boolean).join(" ") || "—"}</td>
                 <td className="muted text-sm">{p.side ?? "—"}</td>
                 <td className="num">{p.edgingSize ?? p.thicknessLabel ?? p.thicknessMm ?? "—"}</td>
                 <td className="text-sm muted">{p.unit ? t(p.unit) : "—"}</td>

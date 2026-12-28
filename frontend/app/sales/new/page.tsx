@@ -63,7 +63,7 @@ function lineDiscountAmt(l: DetailLine): number {
 
 // Category -> short, meaningful token used to auto-build a Set's name (e.g. "Board + HPL"). Service
 // items (Pasting/labor) never appear in the auto-name — they're priced but not a "facing material".
-const BOARD_CATEGORIES = new Set(["PLY", "MDF", "MELAMINE", "PLAIN BOARD", "VENEER", "LOOSE VENEER", "ELEGANT", "WPC"]);
+const BOARD_CATEGORIES = new Set(["PLY", "MARINE ACRYLIC", "MDF", "MELAMINE", "PLAIN BOARD", "VENEER", "LOOSE VENEER", "ELEGANT", "WPC"]);
 const TOKEN_BN: Record<string, string> = { "Board": "বোর্ড", "HPL/Acrylic": "এইচপিএল/অ্যাক্রিলিক", "Formica": "ফরমিকা" };
 function shortToken(p?: Product): string | null {
   if (!p || p.service) return null;
