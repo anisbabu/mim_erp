@@ -142,4 +142,23 @@ class OfficeReportTest {
         String pdf = new PdfTextExtractor(new PdfReader(OfficeReportPdf.cashBook(rep, false))).getTextFromPage(1);
         assertThat(pdf).contains("Cash Book (Detail)", "As per Details", "Closing Balance");
     }
+
+    @Test
+    void salesRegisterPrintsLikeTheOldSoftware() throws Exception {
+        for (String mode : List.of("CREDIT", "CASH"))
+            sales.createOrder(new SalesDtos.CreateOrderRequest(shop, party, user, mode,
+                List.of(new SalesDtos.Allocation(product, warehouse, new BigDecimal("2"), new BigDecimal("100"), new BigDecimal("5"))),
+                null, "test", "Boni", new BigDecimal("50"), null, null, null, null, null));
+        Map<String, Object> register = books.salesRegister(TODAY, TODAY, "ALL");
+        List<Map<String, Object>> bills = ReportService.billsInOrder(register);
+        assertThat(bills).extracting(b -> (String) b.get("refNo")).isSorted();
+        assertThat(bills).extracting(b -> b.get("mode")).contains("CREDIT", "CASH");
+
+        PdfReader pdf = new PdfReader(OfficeReportPdf.salesRegister(register, "ALL", false));
+        StringBuilder text = new StringBuilder();
+        for (int i = 1; i <= pdf.getNumberOfPages(); i++) text.append(new PdfTextExtractor(pdf).getTextFromPage(i));
+        assertThat(text.toString()).contains("Sales Register", "Other Additional", "Test hinge", "Sub Total :", "*Transport & Lifting", "Discount (Boni)",
+            "Net Total :", "245.00", "Total Add :", "Total Less :", "Grand Net Total :").doesNotContain("Credit sales", "Cash sales");
+        assertThat(OfficeReportPdf.salesRegister(register, "CREDIT", true)).isNotEmpty();
+    }
 }

@@ -489,13 +489,19 @@ public class ReportService {
         return out;
     }
 
-    /** One line per bill with a running total: the sales register's bills and amounts, without the items. */
+    /** The register's credit and cash bills as one list, by date and bill number. */
     @SuppressWarnings("unchecked")
+    static List<Map<String, Object>> billsInOrder(Map<String, Object> register) {
+        List<Map<String, Object>> bills = new ArrayList<>();
+        for (String part : List.of("credit", "cash")) bills.addAll((List<Map<String, Object>>) ((Map<String, Object>) register.get(part)).get("bills"));
+        bills.sort(java.util.Comparator.comparing((Map<String, Object> b) -> (String) b.get("date")).thenComparing(b -> String.valueOf(b.get("refNo"))));
+        return bills;
+    }
+
+    /** One line per bill with a running total: the sales register's bills and amounts, without the items. */
     public Map<String, Object> salesLedger(LocalDate from, LocalDate to, String mode) {
         Map<String, Object> reg = salesRegister(from, to, mode);
-        List<Map<String, Object>> bills = new ArrayList<>();
-        for (String part : List.of("credit", "cash")) bills.addAll((List<Map<String, Object>>) ((Map<String, Object>) reg.get(part)).get("bills"));
-        bills.sort(java.util.Comparator.comparing((Map<String, Object> b) -> (String) b.get("date")).thenComparing(b -> String.valueOf(b.get("refNo"))));
+        List<Map<String, Object>> bills = billsInOrder(reg);
         BigDecimal run = BigDecimal.ZERO;
         Map<String, BigDecimal> sums = new LinkedHashMap<>();
         for (String m : List.of("CASH", "BANK", "CREDIT")) sums.put(m, BigDecimal.ZERO);

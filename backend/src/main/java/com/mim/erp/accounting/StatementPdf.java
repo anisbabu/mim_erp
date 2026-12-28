@@ -504,7 +504,6 @@ final class StatementPdf {
 
     // ------------------------------------------------------------------ sales register
     private static final Color REG_HEAD = new Color(0xE4, 0xFB, 0xCB);
-    private static final Color CREDIT_BAND = new Color(0xFD, 0xE9, 0xD0), CASH_BAND = new Color(0xD8, 0xF0, 0xDC);
 
     private static PdfPCell reg(PdfKit k, String text, boolean bold, int align, float w, int span, Color fill, float line) {
         PdfPCell c = k.cell(text, bold, 8, Color.BLACK, align, w, 2.6f);
@@ -513,79 +512,6 @@ final class StatementPdf {
         // black and white only: no fills, thin black rules between rows (fill is kept in the signature, unused)
         c.setBorder(Rectangle.BOTTOM); c.setBorderWidthBottom(line > 0.5f ? line : 0.25f); c.setBorderColorBottom(Color.BLACK);
         return c;
-    }
-
-    /** Bill by bill with items, like the old software's Sales Register, but credit and cash sales in their own parts. */
-    @SuppressWarnings("unchecked")
-    static byte[] salesRegister(Map<String, Object> rep, String mode, boolean bn) {
-        try {
-            Ctx x = new Ctx(com.lowagie.text.PageSize.A4, bn, 24);
-            PdfKit k = x.kit;
-            int L = Element.ALIGN_LEFT, R = Element.ALIGN_RIGHT;
-            String from = date(rep.get("from")), to = date(rep.get("to"));
-            header(x, bn ? "বিক্রয় রেজিস্টার" : "Sales Register", from.equals(to) ? from : from + (bn ? " থেকে " : " to ") + to, null);
-            float[] ratio = {1.15f, 1.95f, 3.95f, 1.2f, 0.75f, 1.3f, 1.3f, 1.6f};
-            float[] w = k.cols(ratio);
-            PdfPTable t = new PdfPTable(ratio);
-            t.setWidthPercentage(100);
-            t.setHeaderRows(1);
-            String[] heads = bn
-                ? new String[]{"তারিখ", "বিল নং", "বিবরণ", "পরিমাণ", "একক", "দর", "যোগ / বাদ", "মোট টাকা"}
-                : new String[]{"Date", "Ref. No", "Particulars", "Qty", "Unit", "Rate", "Add / Less", "Total Amount"};
-            for (int i = 0; i < 8; i++) t.addCell(reg(k, heads[i], true, i < 3 || i == 4 ? L : R, w[i], 1, REG_HEAD, 1f));
-
-            float left3 = w[0] + w[1] + w[2], mid = w[3] + w[4] + w[5];
-            for (String part : List.of("credit", "cash")) {
-                boolean credit = "credit".equals(part);
-                if (credit ? "CASH".equalsIgnoreCase(mode) : "CREDIT".equalsIgnoreCase(mode)) continue;
-                Color band = credit ? CREDIT_BAND : CASH_BAND;
-                Map<String, Object> p = (Map<String, Object>) rep.get(part);
-                String title = credit ? (bn ? "বাকি বিক্রয়" : "Credit sales") : (bn ? "নগদ বিক্রয়" : "Cash sales");
-                String count = String.valueOf(p.get("count"));
-                t.addCell(reg(k, title + " (" + (bn ? bnDigits(count) + "টি বিল" : count + ("1".equals(count) ? " bill" : " bills")) + ")", true, L, k.pageWidth(), 8, band, 0.8f));
-                List<Map<String, Object>> bills = (List<Map<String, Object>>) p.get("bills");
-                if (bills.isEmpty()) t.addCell(reg(k, bn ? "কোনো বিক্রয় নেই" : "No sales", false, L, k.pageWidth(), 8, null, 0.4f));
-                for (Map<String, Object> b : bills) {
-                    String who = pick(bn, b.get("customer"), b.get("customerBn"));
-                    if ("BANK".equals(b.get("mode"))) who += bn ? " - ব্যাংক" : " - Bank";
-                    t.addCell(reg(k, date(b.get("date")), false, L, w[0], 1, null, 0.4f));
-                    t.addCell(reg(k, String.valueOf(b.get("refNo")), true, L, w[1], 1, null, 0.4f));
-                    t.addCell(reg(k, who, true, L, k.pageWidth() - w[0] - w[1], 6, null, 0.4f));
-                    for (Map<String, Object> l : (List<Map<String, Object>>) b.get("lines")) {
-                        t.addCell(reg(k, "", false, L, w[0] + w[1], 2, null, 0.4f));
-                        t.addCell(reg(k, pick(bn, l.get("name"), l.get("nameBn")), false, L, w[2], 1, null, 0.4f));
-                        t.addCell(reg(k, plain(l.get("qty"), false), false, R, w[3], 1, null, 0.4f));
-                        t.addCell(reg(k, k.qty(BigDecimal.ONE, String.valueOf(l.get("unit"))).substring(1).trim(), false, L, w[4], 1, null, 0.4f));
-                        t.addCell(reg(k, plain(l.get("rate"), false), false, R, w[5], 1, null, 0.4f));
-                        t.addCell(reg(k, "", false, R, w[6], 1, null, 0.4f));
-                        t.addCell(reg(k, plain(l.get("amount"), false), false, R, w[7], 1, null, 0.4f));
-                    }
-                    BigDecimal add = (BigDecimal) b.get("transport"), less = (BigDecimal) b.get("discount");
-                    boolean extra = add.signum() != 0 || less.signum() != 0;
-                    regTotal(t, k, w, bn ? "উপমোট:" : "Sub Total:", b.get("qty"), b.get("subTotal"), null, extra ? 0.4f : 0.8f);
-                    BigDecimal lifting = (BigDecimal) b.get("lifting");
-                    if (lifting == null) {
-                        if (add.signum() != 0) regExtra(t, k, w, bn ? "যোগ: পরিবহন ও উঠানো-নামানো" : "Add: Transport & Lifting", add);
-                    } else {
-                        BigDecimal carriage = add.subtract(lifting);
-                        if (carriage.signum() != 0) regExtra(t, k, w, bn ? "যোগ: পরিবহন" : "Add: Transport", carriage);
-                        if (lifting.signum() != 0) regExtra(t, k, w, bn ? "যোগ: উঠানো-নামানো" : "Add: Lifting", lifting);
-                    }
-                    if (less.signum() != 0) {
-                        String by = b.get("discountBy") == null || b.get("discountBy").toString().isBlank() ? "" : " (" + b.get("discountBy") + ")";
-                        regExtra(t, k, w, (bn ? "বাদ: ডিসকাউন্ট" : "Less: Discount") + by, less.negate());
-                    }
-                    if (extra) regTotal(t, k, w, bn ? "নিট মোট:" : "Net Total:", null, b.get("net"), null, 0.8f);
-                }
-                regSummary(t, k, w, title, p, band, bn);
-            }
-            if (!"CREDIT".equalsIgnoreCase(mode) && !"CASH".equalsIgnoreCase(mode))
-                regSummary(t, k, w, bn ? "সর্বমোট বিক্রয়" : "All sales", (Map<String, Object>) rep.get("total"), REG_HEAD, bn);
-            x.doc.add(t);
-            return x.close();
-        } catch (Exception e) {
-            throw new ApiException("Could not create the PDF: " + e.getMessage());
-        }
     }
 
     /** Sales ledger: one line per bill, payment type and running total. */
@@ -637,31 +563,6 @@ final class StatementPdf {
         } catch (Exception e) {
             throw new ApiException("Could not create the PDF: " + e.getMessage());
         }
-    }
-
-    private static void regTotal(PdfPTable t, PdfKit k, float[] w, String label, Object qty, Object amount, Color fill, float line) {
-        t.addCell(reg(k, label, true, Element.ALIGN_LEFT, w[0] + w[1] + w[2], 3, fill, line));
-        t.addCell(reg(k, qty == null ? "" : plain(qty, false), true, Element.ALIGN_RIGHT, w[3], 1, fill, line));
-        t.addCell(reg(k, "", false, Element.ALIGN_RIGHT, w[4] + w[5] + w[6], 3, fill, line));
-        t.addCell(reg(k, plain(amount, false), true, Element.ALIGN_RIGHT, w[7], 1, fill, line));
-    }
-
-    private static void regExtra(PdfPTable t, PdfKit k, float[] w, String label, BigDecimal amount) {
-        t.addCell(reg(k, "", false, Element.ALIGN_LEFT, w[0] + w[1], 2, null, 0.4f));
-        t.addCell(reg(k, label, false, Element.ALIGN_LEFT, w[2] + w[3] + w[4] + w[5], 4, null, 0.4f));
-        t.addCell(reg(k, plain(amount, false), false, Element.ALIGN_RIGHT, w[6], 1, null, 0.4f));
-        t.addCell(reg(k, "", false, Element.ALIGN_RIGHT, w[7], 1, null, 0.4f));
-    }
-
-    /** Totals of one part: goods, transport added, discount taken off, net. */
-    private static void regSummary(PdfPTable t, PdfKit k, float[] w, String title, Map<String, Object> p, Color fill, boolean bn) {
-        BigDecimal add = (BigDecimal) p.get("transport"), less = (BigDecimal) p.get("discount");
-        if (add.signum() != 0 || less.signum() != 0) {
-            regTotal(t, k, w, title + (bn ? " - পণ্যের মূল্য" : " - goods"), p.get("qty"), p.get("subTotal"), fill, 0.4f);
-            regTotal(t, k, w, bn ? "মোট যোগ:" : "Total Add:", null, add, fill, 0.4f);
-            regTotal(t, k, w, bn ? "মোট বাদ:" : "Total Less:", null, less.negate(), fill, 0.4f);
-            regTotal(t, k, w, title + (bn ? " - নিট মোট" : " - net total"), null, p.get("net"), fill, 1.2f);
-        } else regTotal(t, k, w, title + (bn ? " - নিট মোট" : " - net total"), p.get("qty"), p.get("net"), fill, 1.2f);
     }
 
     // ------------------------------------------------------------------ receivables / payables aging (landscape)

@@ -22,7 +22,7 @@ import java.util.Map;
 
 import static com.mim.erp.accounting.ReportService.bd;
 
-/** Prints the two office reports in the layout of the old software: boxed company header, pale green column heads, full grid. */
+/** Prints the office reports in the layout of the old software: boxed company header, pale green column heads, full grid. */
 final class OfficeReportPdf {
 
     private static final int L = Element.ALIGN_LEFT, C = Element.ALIGN_CENTER, R = Element.ALIGN_RIGHT;
@@ -37,9 +37,11 @@ final class OfficeReportPdf {
         final Document doc; final PdfKit k; final ByteArrayOutputStream out = new ByteArrayOutputStream();
 
         Page(Rectangle size, boolean bn, String runningTitle) throws Exception {
-            doc = new Document(size, 22, 22, 34, 40);
+            this(new Document(size, 22, 22, 34, 40), bn, new Marks(runningTitle));
+        }
+        Page(Document document, boolean bn, Marks marks) throws Exception {
+            doc = document;
             PdfWriter w = PdfWriter.getInstance(doc, out);
-            Marks marks = new Marks(runningTitle);
             w.setPageEvent(marks);
             doc.open();
             k = new PdfKit(bn, doc, w);
@@ -49,8 +51,8 @@ final class OfficeReportPdf {
     }
 
     /** Report name on top of every page after the first; print time and "Page n of m" at the bottom of all. */
-    private static final class Marks extends PdfPageEventHelper {
-        private final String title;
+    private static class Marks extends PdfPageEventHelper {
+        final String title;
         private final String printed = "ARMR TECH printed " + LocalDateTime.now(ZoneId.of("Asia/Dhaka"))
             .format(DateTimeFormatter.ofPattern("dd/MM/yyyy 'on' hh:mm a", Locale.ENGLISH));
         PdfKit kit;
@@ -68,23 +70,32 @@ final class OfficeReportPdf {
 
         @Override public void onEndPage(PdfWriter w, Document d) {
             PdfContentByte cb = w.getDirectContent();
-            text(cb, printed, d.left(), 22);
+            float foot = footY();
+            text(cb, printed, d.left(), foot);
             String page = "Page " + w.getPageNumber() + " of ";
             float x = d.right() - 18 - font.getWidthPoint(page, 8);
-            text(cb, page, x, 22);
-            cb.addTemplate(count, d.right() - 18, 22);
-            if (w.getPageNumber() == 1 || title == null) return;
-            float y = d.top() + 5;
-            if (!BanglaPdf.hasBengali(title)) { text(cb, title, d.left(), y); return; }
-            try { cb.addImage(kit.paraAt(title, false, 8, Color.BLACK, L, d.left(), y - 3)); }
+            text(cb, page, x, foot);
+            cb.addTemplate(count, d.right() - 18, foot);
+            if (w.getPageNumber() > 1 && title != null) top(cb, d);
+        }
+
+        float footY() { return 22; }
+
+        void top(PdfContentByte cb, Document d) { line(cb, title, 8, d.left(), d.top() + 5); }
+
+        final void line(PdfContentByte cb, String s, float size, float x, float y) {
+            if (!BanglaPdf.hasBengali(s)) { text(cb, font, size, s, x, y); return; }
+            try { cb.addImage(kit.paraAt(s, false, size, Color.BLACK, L, x, y - 3)); }
             catch (Exception e) { throw new ApiException("Could not create the PDF: " + e.getMessage()); }
         }
 
         @Override public void onCloseDocument(PdfWriter w, Document d) { text(count, String.valueOf(w.getPageNumber() - 1), 0, 0); }
 
-        private void text(PdfContentByte cb, String s, float x, float y) {
+        private void text(PdfContentByte cb, String s, float x, float y) { text(cb, font, 8, s, x, y); }
+
+        static void text(PdfContentByte cb, BaseFont font, float size, String s, float x, float y) {
             cb.beginText();
-            cb.setFontAndSize(font, 8);
+            cb.setFontAndSize(font, size);
             cb.setColorFill(Color.BLACK);
             cb.showTextAligned(L, s, x, y, 0);
             cb.endText();
@@ -250,5 +261,163 @@ final class OfficeReportPdf {
         int i = 1;
         for (String col : OfficeReportService.COLS)
             t.addCell(cell(k, total ? money(m.get(col)) : dash(m.get(col)), total, 6.8f, Color.BLACK, R, w[i++], Rectangle.BOX));
+    }
+
+    // ------------------------------------------------------------------ sales register
+    private static final Color REG_HEAD = new Color(0xE6, 0xFD, 0xCC), REG_LINE = new Color(0xE8, 0xE8, 0xE8);
+    /** Column widths in points, measured from the old software's Sales Register. */
+    private static final float[] REG = {48, 80, 126, 63, 20, 36, 33, 73, 73};
+    private static final float REG_SIZE = 7.2f;
+
+    /** From page 2 on: the company in italics, then report name and period. */
+    private static final class RegisterMarks extends Marks {
+        RegisterMarks(String title) { super(title); }
+        @Override float footY() { return 42; }
+        @Override void top(PdfContentByte cb, Document d) {
+            try { text(cb, BaseFont.createFont(BaseFont.HELVETICA_OBLIQUE, BaseFont.WINANSI, false), 9, "MIM ENTERPRISE", d.left(), d.top() + (BanglaPdf.hasBengali(title) ? 14 : 12)); }
+            catch (Exception e) { throw new ApiException("Could not create the PDF: " + e.getMessage()); }
+            line(cb, title, 9, d.left(), d.top() + (BanglaPdf.hasBengali(title) ? 2 : 2.5f));
+        }
+    }
+
+    /** Every bill with its items, additions, discount and net, one list by date and bill number, exactly as the old software printed it. */
+    @SuppressWarnings("unchecked")
+    static byte[] salesRegister(Map<String, Object> register, String mode, boolean bn) {
+        try {
+            String title = bn ? "বিক্রয় রেজিস্টার" : "Sales Register";
+            if ("CREDIT".equalsIgnoreCase(mode)) title += bn ? " - বাকি বিক্রয়" : " - Credit sales";
+            if ("CASH".equalsIgnoreCase(mode)) title += bn ? " - নগদ বিক্রয়" : " - Cash sales";
+            String period = longDay(register.get("from")) + (bn ? " থেকে " : " to ") + longDay(register.get("to"));
+            Page p = new Page(new Document(PageSize.A4, 24, 19, 20, 62), bn, new RegisterMarks(title + "    " + period));
+            p.doc.setMargins(24, 19, 45, 62);   // from page 2 on: room for the running title only
+            PdfKit k = p.k;
+            registerHeader(p, title, period);
+
+            PdfPTable t = new PdfPTable(REG);
+            t.setWidthPercentage(100);
+            t.setHeaderRows(1);
+            String[] heads = bn
+                ? new String[]{"তারিখ", "বিল নং", "বিবরণ", "পরিমাণ", "", "দর", "একক", "অন্যান্য যোগ", "মোট টাকা"}
+                : new String[]{"Date", "Ref. No", "Particulars", "Qty/Unit", "", "Rate\n(in BDT)", "Per", "Other Additional\nAccounts\n(in BDT)", "Total Amount\n(in BDT)"};
+            for (int i = 0; i < 9; i++) {
+                int side = i == 0 ? Rectangle.LEFT : i == 8 ? Rectangle.RIGHT : 0;
+                PdfPCell c = k.cell(heads[i], true, 7, Color.BLACK, i < 3 || i == 6 ? L : i == 7 ? C : R, REG[i], 2);
+                c.setPaddingLeft(i < 3 ? 6 : i == 6 ? 5 : 0);
+                c.setPaddingRight(i == 3 || i == 8 ? 5.5f : i == 5 ? 1 : 0);
+                c.setNoWrap(!bn && i != 7);
+                c.setMinimumHeight(30);
+                c.setBackgroundColor(REG_HEAD);
+                c.setBorder(Rectangle.TOP | Rectangle.BOTTOM | side);
+                c.setBorderWidth(1);
+                t.addCell(c);
+            }
+
+            List<Map<String, Object>> bills = ReportService.billsInOrder(register);
+            if (bills.isEmpty()) row(t, k, true, new Part(bn ? "কোনো বিক্রয় নেই" : "No sales", false, L, 9, 6));
+            for (Map<String, Object> b : bills) {
+                row(t, k, true, new Part(longDay(b.get("date")), false, L, 1, 6), new Part(String.valueOf(b.get("refNo")), true, L, 1, 12),
+                    new Part(k.name((String) b.get("customerBn"), String.valueOf(b.get("customer"))), true, L, 7, 6));
+                for (Map<String, Object> l : (List<Map<String, Object>>) b.get("lines")) {
+                    String unit = unit(k, l.get("unit"));
+                    row(t, k, true, new Part("", false, L, 2, 0), new Part(name(k, l), false, L, 1, 6), new Part(money(l.get("qty")), false, R, 1, 5.5f),
+                        new Part(unit, false, L, 1, 2), new Part(money(l.get("rate")), false, R, 1, 1), new Part(unit, false, L, 1, 5),
+                        new Part("", false, L, 1, 0), new Part(money(l.get("amount")), false, R, 1, 5));
+                }
+                totalRow(t, k, false, bn ? "উপমোট :" : "Sub Total :", b.get("qty"), b.get("subTotal"));
+                BigDecimal add = bd(b.get("transport")), less = bd(b.get("discount"));
+                String plus = bn ? "যোগ:" : "Add:";
+                if (b.get("lifting") == null) extraRow(t, k, plus, bn ? "পরিবহন ও উঠানো-নামানো" : "*Transport & Lifting", add, false);
+                else {
+                    BigDecimal lifting = bd(b.get("lifting"));
+                    extraRow(t, k, plus, bn ? "পরিবহন" : "*Transport", add.subtract(lifting), false);
+                    extraRow(t, k, plus, bn ? "উঠানো-নামানো" : "*Lifting", lifting, false);
+                }
+                Object by = b.get("discountBy");
+                extraRow(t, k, bn ? "বাদ:" : "Less:", (bn ? "ডিসকাউন্ট" : "Discount") + (by == null || by.toString().isBlank() ? "" : " (" + by + ")"), less, true);
+                if (add.signum() != 0 || less.signum() != 0) totalRow(t, k, false, bn ? "নিট মোট :" : "Net Total :", null, b.get("net"));
+            }
+            Map<String, Object> all = (Map<String, Object>) register.get("total");
+            totalRow(t, k, true, bn ? "মোট যোগ :" : "Total Add :", null, all.get("transport"));
+            totalRow(t, k, true, bn ? "মোট বাদ :" : "Total Less :", null, all.get("discount"));
+            totalRow(t, k, true, bn ? "সর্বমোট নিট :" : "Grand Net Total :", all.get("qty"), all.get("net"));
+            p.doc.add(t);
+            return p.close();
+        } catch (Exception e) {
+            throw new ApiException("Could not create the PDF: " + e.getMessage());
+        }
+    }
+
+    private static String longDay(Object day) { return LocalDate.parse(day.toString()).format(LONG_DAY); }
+
+    /** "Pcs", "Ft" as the old software wrote them; the Bangla word in Bangla. */
+    private static String unit(PdfKit k, Object unit) {
+        if (unit == null || unit.toString().isBlank()) return "";
+        String s = k.qty(BigDecimal.ONE, unit.toString()).substring(1).trim();
+        return BanglaPdf.hasBengali(s) || s.isEmpty() ? s : s.substring(0, 1).toUpperCase(Locale.ROOT) + s.substring(1).toLowerCase(Locale.ROOT);
+    }
+
+    /** Report name and period on the left, company and address on the right, a thin and a thick rule below. */
+    private static void registerHeader(Page p, String name, String period) throws Exception {
+        PdfKit k = p.k;
+        float[] w = {259, 293};
+        PdfPTable t = new PdfPTable(w);
+        t.setWidthPercentage(100);
+        String[][] rows = {{name, "MIM ENTERPRISE"}, {period, "1 No. City Corporation Market. Kawran Bazar, Tejgoan,"}, {"", "Dhaka-1215."}};
+        for (int i = 0; i < 3; i++) for (int j = 0; j < 2; j++) {
+            PdfPCell c = k.cell(rows[i][j], i == 0, i > 0 ? 9 : j == 0 ? 9.7f : 12.2f, Color.BLACK, L, w[j], 2);
+            c.setPaddingLeft(j == 0 ? 3 : 0);
+            c.setMinimumHeight(i == 0 ? 20 : 15);
+            c.setBorder(Rectangle.NO_BORDER);
+            t.addCell(c);
+        }
+        for (int i = 0; i < 2; i++) {
+            PdfPCell c = new PdfPCell();
+            c.setColspan(2);
+            c.setFixedHeight(i == 0 ? 6 : 2.6f);
+            c.setBorder(Rectangle.BOTTOM);
+            c.setBorderWidthBottom(i == 0 ? 0.8f : 1.8f);
+            t.addCell(c);
+        }
+        t.setSpacingAfter(5);
+        p.doc.add(t);
+    }
+
+    /** One cell of a register row; {@code pad} is the space on the side the text is aligned to. */
+    private record Part(String text, boolean bold, int align, int span, float pad) {}
+
+    /** A register row; {@code boxed} rows have a pale grey frame around the whole row. */
+    private static void row(PdfPTable t, PdfKit k, boolean boxed, Part... parts) {
+        int col = 0;
+        for (Part x : parts) {
+            float w = 0;
+            for (int i = col; i < col + x.span(); i++) w += REG[i];
+            PdfPCell c = k.cell(x.text(), x.bold(), x.bold() ? 7 : REG_SIZE, Color.BLACK, x.align(), w, 0);
+            c.setLeading(9.2f, 0);   // a long name on two lines is spaced like the old print
+            c.setPaddingTop(BanglaPdf.hasBengali(x.text()) ? 3 : 1);
+            c.setPaddingBottom(3);
+            c.setPaddingLeft(x.align() == L ? x.pad() : 0);
+            c.setPaddingRight(x.align() == R ? x.pad() : 0);
+            c.setNoWrap(x.align() == R);
+            c.setVerticalAlignment(Element.ALIGN_TOP);
+            c.setMinimumHeight(13.5f);
+            c.setColspan(x.span());
+            c.setBorder(!boxed ? Rectangle.NO_BORDER : Rectangle.TOP | Rectangle.BOTTOM | (col == 0 ? Rectangle.LEFT : 0) | (col + x.span() == 9 ? Rectangle.RIGHT : 0));
+            c.setBorderColor(REG_LINE);
+            c.setBorderWidth(0.8f);
+            t.addCell(c);
+            col += x.span();
+        }
+    }
+
+    private static void totalRow(PdfPTable t, PdfKit k, boolean boxed, String label, Object qty, Object amount) {
+        row(t, k, boxed, new Part(label, true, L, 3, 6), new Part(qty == null ? "" : money(qty), true, R, 1, 5.5f),
+            new Part("", false, L, 4, 0), new Part(money(amount), true, R, 1, 5.5f));
+    }
+
+    /** "Add: *Transport & Lifting 600" / "Less: Discount (by) -5"; nothing when the amount is zero. */
+    private static void extraRow(PdfPTable t, PdfKit k, String sign, String label, BigDecimal amount, boolean less) {
+        if (amount.signum() == 0) return;
+        row(t, k, true, new Part("", false, L, 3, 0), new Part(sign, false, R, 1, 13), new Part(label, false, L, 3, 6),
+            new Part((less ? "-" : "") + amount.stripTrailingZeros().toPlainString(), false, R, 1, 14), new Part(money(amount), false, R, 1, 5));
     }
 }

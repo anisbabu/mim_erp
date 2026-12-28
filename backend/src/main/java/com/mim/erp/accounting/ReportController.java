@@ -114,7 +114,7 @@ public class ReportController {
     public ResponseEntity<byte[]> salesRegisterPdf(@RequestParam(required = false) String from, @RequestParam(required = false) String to,
                                                    @RequestParam(required = false) String mode, @RequestParam(defaultValue = "en") String lang) {
         boolean bn = com.mim.erp.common.PdfKit.isBn(lang);
-        return pdfResponse(StatementPdf.salesRegister(salesRegister(from, to, mode), mode, bn), "sales-register" + (bn ? "-bn" : ""));
+        return pdfResponse(OfficeReportPdf.salesRegister(salesRegister(from, to, mode), mode, bn), "sales-register" + (bn ? "-bn" : ""));
     }
 
     /** The register's bills one line each with a running total. mode = CREDIT | CASH for one part only. */
