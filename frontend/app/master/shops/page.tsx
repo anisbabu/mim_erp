@@ -33,7 +33,7 @@ export default function ShopsPage() {
       if (editId) await endpoints.updateShop(editId, f);
       else await endpoints.saveShop(f);
       setMsg({ kind: "ok", text: t("Saved.") }); reset(); load();
-    } catch (e: any) { setMsg({ kind: "err", text: e.message }); }
+    } catch (e: any) { setMsg({ kind: "err", text: t(e.message) }); }
   }
 
   async function remove(id: string) {
@@ -62,9 +62,13 @@ export default function ShopsPage() {
               <option value="BOARD">{t("Board")}</option><option value="HARDWARE">{t("Hardware")}</option>
             </Select></div>
           <div className="field"><label>{t("Mobile")}</label>
-            <input className="inp" value={f.mobile ?? ""} onChange={(e) => setF({ ...f, mobile: e.target.value })} /></div>
+            <input className="inp" maxLength={120} value={f.mobile ?? ""} onChange={(e) => setF({ ...f, mobile: e.target.value })} /></div>
           <div className="field"><label>{t("Location")}</label>
-            <input className="inp" value={f.location ?? ""} onChange={(e) => setF({ ...f, location: e.target.value })} /></div>
+            <input className="inp" maxLength={255} value={f.location ?? ""} onChange={(e) => setF({ ...f, location: e.target.value })} /></div>
+          <div className="field"><label>{t("Email")}</label>
+            <input className="inp" type="email" maxLength={120} value={f.email ?? ""} onChange={(e) => setF({ ...f, email: e.target.value })} /></div>
+          <div className="field"><label>{t("Website")}</label>
+            <input className="inp" maxLength={120} value={f.website ?? ""} onChange={(e) => setF({ ...f, website: e.target.value })} /></div>
           <div className="field"><label>{t("Monthly target")}</label>
             <input className="inp num" type="number" min={0} value={f.monthlyTarget ?? ""} onChange={(e) => setF({ ...f, monthlyTarget: Number(e.target.value) })} /></div>
           <div className="field"><label>{t("Petty cash float")}</label>

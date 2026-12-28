@@ -715,6 +715,8 @@ export const DICT: Record<string, { en: string; bn: string }> = {
   "Address": { en: "Address", bn: "ঠিকানা" },
   "Other phones": { en: "Other phones", bn: "অন্যান্য ফোন" },
   "Email": { en: "Email", bn: "ইমেইল" },
+  "Website": { en: "Website", bn: "ওয়েবসাইট" },
+  "Email is not correct": { en: "Email is not correct", bn: "ইমেইল সঠিক নয়" },
   "Fax": { en: "Fax", bn: "ফ্যাক্স" },
   "Location": { en: "Location", bn: "অবস্থান" },
   "Actions": { en: "Actions", bn: "কার্যক্রম" },

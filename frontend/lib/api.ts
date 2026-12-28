@@ -89,7 +89,7 @@ export type ColorCode = { id: string; name: string };
 export type SupplierGroup = { id: string; code: string; name: string; nameBn?: string };
 export type Shop      = {
   id: string; code: string; name: string; nameBn?: string; primaryLine: string;
-  mobile?: string; location?: string; monthlyTarget?: number; pettyCashFloat?: number;
+  mobile?: string; location?: string; email?: string; website?: string; monthlyTarget?: number; pettyCashFloat?: number;
 };
 export type Customer  = {
   id: string; code: string; name: string; nameBn?: string; type: "INDIVIDUAL" | "PARTY";

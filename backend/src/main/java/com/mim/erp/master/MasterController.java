@@ -145,7 +145,7 @@ public class MasterController {
     @CacheEvict(cacheNames = MasterCache.NAME, allEntries = true)
     @PostMapping("/warehouses") public Warehouse saveWarehouse(@RequestBody Warehouse w) { w.setName(upper(w.getName())); return warehouses.save(w); }
     @CacheEvict(cacheNames = MasterCache.NAME, allEntries = true)
-    @PostMapping("/shops")      public Shop      saveShop(@RequestBody Shop s)           { checkShopAmounts(s); s.setName(upper(s.getName())); return shops.save(s); }
+    @PostMapping("/shops")      public Shop      saveShop(@RequestBody Shop s)           { checkShop(s); s.setName(upper(s.getName())); return shops.save(s); }
 
     /** Add a product group; a name that already exists (any case) returns the existing one. */
     @CacheEvict(cacheNames = MasterCache.NAME, allEntries = true)
@@ -196,7 +196,21 @@ public class MasterController {
         return in == null || in.isBlank() ? current : in.trim();
     }
 
-    private static void checkShopAmounts(Shop s) {
+    private static void maxLength(String label, String value, int max) {
+        if (value != null && value.length() > max) throw new ApiException(label + " is too long (max " + max + " characters)");
+    }
+
+    private static void checkShop(Shop s) {
+        maxLength("Code", s.getCode(), 20);
+        maxLength("Name", s.getName(), 120);
+        maxLength("Name (Bangla)", s.getNameBn(), 200);
+        maxLength("Mobile", s.getMobile(), 120);
+        maxLength("Address", s.getAddress(), 255);
+        maxLength("Location", s.getLocation(), 255);
+        maxLength("Email", s.getEmail(), 120);
+        maxLength("Website", s.getWebsite(), 120);
+        if (s.getEmail() != null && !s.getEmail().isBlank() && !s.getEmail().trim().matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+"))
+            throw new ApiException("Email is not correct");
         if (s.getMonthlyTarget() != null && s.getMonthlyTarget().signum() < 0)
             throw new ApiException("Monthly target cannot be negative");
         if (s.getPettyCashFloat() != null && s.getPettyCashFloat().signum() < 0)
@@ -208,7 +222,7 @@ public class MasterController {
     @PutMapping("/shops/{id}")
     public Shop updateShop(@PathVariable UUID id, @RequestBody Shop in) {
         Shop s = shops.findById(id).orElseThrow(() -> new ApiException("Shop not found"));
-        checkShopAmounts(in);
+        checkShop(in);
         s.setCode(in.getCode());
         s.setName(upper(in.getName()));
         s.setNameBn(keepBn(in.getNameBn(), s.getNameBn()));
@@ -216,6 +230,8 @@ public class MasterController {
         s.setAddress(in.getAddress());
         s.setMobile(in.getMobile());
         s.setLocation(in.getLocation());
+        s.setEmail(in.getEmail());
+        s.setWebsite(in.getWebsite());
         s.setMonthlyTarget(in.getMonthlyTarget());
         s.setPettyCashFloat(in.getPettyCashFloat());
         return shops.save(s);

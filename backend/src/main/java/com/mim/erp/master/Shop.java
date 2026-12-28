@@ -18,6 +18,8 @@ public class Shop {
     private String address;
     private String mobile;
     private String location;
+    private String email;
+    private String website;
     private BigDecimal monthlyTarget;
     private BigDecimal pettyCashFloat;
 }
