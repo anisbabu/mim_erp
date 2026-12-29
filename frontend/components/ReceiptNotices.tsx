@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { MessageCircle, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
+import { WhatsAppIcon } from "@/components/Icons";
 import { endpoints, type ReceiptNotice } from "@/lib/api";
 
 const ROLE = { CUSTOMER: "Customer", SALESPERSON: "Salesperson", OWNER: "Owner" } as const;
@@ -58,7 +59,7 @@ export default function ReceiptNotices({ id, lang, list, onClose }: { id: string
     <div ref={box} className="card p-5 mb-6">
       <div className="flex items-start gap-2 mb-4">
         <div className="flex-1">
-          <div className="section-label tone-ok"><MessageCircle size={16} />{t("WhatsApp messages for this receipt")}</div>
+          <div className="section-label tone-ok"><WhatsAppIcon />{t("WhatsApp messages for this receipt")}</div>
           {byHand && <div className="mt-1">{t(phone
             ? "Press Send, then pick this person's chat in WhatsApp. The receipt picture goes with the message."
             : "Press Send. The chat opens with the receipt picture copied: press Ctrl+V, then Send.")}</div>}
@@ -82,8 +83,8 @@ export default function ReceiptNotices({ id, lang, list, onClose }: { id: string
             {n.status === "FAILED" && <div className="req text-[13px]">{t("Could not send by itself")}: {n.error}</div>}
             {n.status === "SENT" ? <span className="chip bg-emerald-50 text-emerald-700 self-start">{t("Sent by itself")}</span>
               : n.waUrl ? (
-                <button type="button" className="btn" disabled={!pic && !warn} onClick={() => send(n, i)}>
-                  <MessageCircle size={16} className="mr-1" />{t("Send on WhatsApp")}{opened[i] ? ` · ${t("Opened")}` : ""}
+                <button type="button" className="btn gap-1.5" disabled={!pic && !warn} onClick={() => send(n, i)}>
+                  <WhatsAppIcon />{t("Send on WhatsApp")}{opened[i] ? ` · ${t("Opened")}` : ""}
                 </button>)
               : <span className="req">{t("No valid mobile number")}</span>}
           </div>
