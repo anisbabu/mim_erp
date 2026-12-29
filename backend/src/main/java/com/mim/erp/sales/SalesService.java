@@ -1018,8 +1018,8 @@ public class SalesService {
     public byte[] generateChallanTokenPdf(UUID dcId, boolean bn) {
         DeliveryChallan dc = challans.findByIdWithLines(dcId)
             .orElseThrow(() -> new ApiException("Challan not found"));
-        if (dc.getSoId() == null) throw new ApiException("This challan is not under a sales order yet");
-        SalesOrder so = orders.findById(dc.getSoId())
+        // a token issued before its invoice (day-end consolidation) has no sales order yet
+        SalesOrder so = dc.getSoId() == null ? null : orders.findById(dc.getSoId())
             .orElseThrow(() -> new ApiException("Sales order not found"));
         return tokenPdf(so, List.of(dc), bn, true);
     }
@@ -1182,6 +1182,7 @@ public class SalesService {
         return m;
     }
 
+    /** {@code so} may be null: tokens not under a sales order yet, all of one customer. */
     private byte[] tokenPdf(SalesOrder so, List<DeliveryChallan> dcList, boolean bn, boolean withVerifyQr) {
         // collect all product names
         Set<UUID> pids = dcList.stream()
@@ -1208,7 +1209,7 @@ public class SalesService {
                 .thenComparing(DeliveryChallan::getTokenNo))
             .toList();
 
-        var custOpt = customers.findById(so.getCustomerId());
+        var custOpt = customers.findById(so != null ? so.getCustomerId() : dcList.get(0).getCustomerId());
         DeliveryInfo delivery = resolveDelivery(so, custOpt.orElse(null));
 
         try {
@@ -1240,10 +1241,10 @@ public class SalesService {
                 doc.add(badge);
 
                 // dense grid (the warehouse is already in the badge above)
-                doc.add(slipMeta(kit, bn, new String[][]{
-                        {"Sales Invoice", PdfKit.docNo(so.getSoNo())},
-                        {"Date", PdfKit.date(dc.getChallanDate())}},
-                    custOpt.orElse(null), so.getSalespersonId(), so.getShopId(), null, delivery));
+                String[] date = {"Date", PdfKit.date(dc.getChallanDate())};
+                doc.add(slipMeta(kit, bn, so != null ? new String[][]{{"Sales Invoice", PdfKit.docNo(so.getSoNo())}, date} : new String[][]{date},
+                    custOpt.orElse(null), so != null ? so.getSalespersonId() : dc.getSalespersonId(),
+                    so != null ? so.getShopId() : dc.getShopId(), null, delivery));
 
                 // goods and quantities only — no prices on a token; the warehouse is in the badge above
                 qtyLinesTable(doc, kit, qtyLines(List.of(dc), productNames, productUnits, Map.of(), bn));

@@ -5,13 +5,12 @@ import { endpoints, fmtDate, type DeliveryChallan, type Customer } from "@/lib/a
 import { beep } from "@/lib/beep";
 import { useI18n } from "@/lib/i18n";
 import TopMessage, { type Msg } from "@/components/TopMessage";
-import { shareOnWhatsApp } from "@/lib/whatsapp";
 import IconButton from "@/components/IconButton";
 
 const PAGE_SIZE = 20;
 
-export default function ChallanListPage() {
-  const { t, dn, lang } = useI18n();
+export default function TokenListPage() {
+  const { t, dn } = useI18n();
   const [challans, setChallans] = useState<DeliveryChallan[]>([]);
   const [customers, setCustomers] = useState<Record<string, Customer>>({});
   const [search, setSearch] = useState("");
@@ -46,28 +45,13 @@ export default function ChallanListPage() {
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const pageItems = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
-  async function openToken(dcId: string) {
-    setBusy(dcId);
+  async function openToken(dcId: string, printLang: "en" | "bn") {
+    setBusy(dcId + printLang);
     setTopMsg(null);
     try {
-      const blob = await endpoints.challanTokenBlob(dcId, lang);
+      const blob = await endpoints.challanTokenBlob(dcId, printLang);
       window.open(URL.createObjectURL(blob), "_blank");
       beep();
-    } catch (e: any) {
-      setTopMsg({ kind: "err", text: e.message });
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  /** One click: sends the challan PDF straight to the customer's WhatsApp (Meta Cloud API) — no OS share sheet. */
-  async function shareChallan(dcId: string) {
-    setBusy(dcId);
-    setTopMsg(null);
-    try {
-      const { sentTo, how } = await shareOnWhatsApp(() => endpoints.shareChallanWhatsApp(dcId, lang));
-      beep();
-      setTopMsg({ kind: "ok", text: how === "sent" ? `${t("Sent to WhatsApp")} ${sentTo}` : `${t("WhatsApp opened for")} ${sentTo}. ${t("Press Send there.")}` });
     } catch (e: any) {
       setTopMsg({ kind: "err", text: e.message });
     } finally {
@@ -78,7 +62,7 @@ export default function ChallanListPage() {
   return (
     <div>
       <TopMessage msg={topMsg} />
-      <h1 className="page-title mb-4">{t("Challans")}</h1>
+      <h1 className="page-title mb-4">{t("Token List")}</h1>
 
       <input
         className="inp mb-4 max-w-sm"
@@ -99,7 +83,7 @@ export default function ChallanListPage() {
             )}
             {pageItems.map((dc) => {
               const cust = customers[dc.customerId];
-              const loading = busy === dc.id;
+              const loading = !!busy?.startsWith(dc.id);
               return (
                 <tr key={dc.id}>
                   <td className="font-mono text-[13px] text-brand">{dc.tokenNo}</td>
@@ -126,8 +110,8 @@ export default function ChallanListPage() {
                   </td>
                   <td className="text-right">
                     <div className="flex items-center justify-end gap-2">
-                      <IconButton kind="print" title={t("Print warehouse gate-pass token (with QR)")} busy={loading} onClick={() => openToken(dc.id)} />
-                      <IconButton kind="whatsapp" title={t("Send to customer's WhatsApp")} disabled={loading} onClick={() => shareChallan(dc.id)} />
+                      <IconButton kind="print" title={t("Print in English")} disabled={loading} busy={busy === dc.id + "en"} onClick={() => openToken(dc.id, "en")} />
+                      <IconButton kind="bangla" title={t("Print in Bangla")} disabled={loading} busy={busy === dc.id + "bn"} onClick={() => openToken(dc.id, "bn")} />
                     </div>
                   </td>
                 </tr>

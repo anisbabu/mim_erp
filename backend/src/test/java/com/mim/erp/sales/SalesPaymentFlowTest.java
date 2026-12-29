@@ -274,6 +274,9 @@ class SalesPaymentFlowTest {
             .isInstanceOf(ApiException.class).hasMessageContaining("No open challans");
 
         var dc = sales.issueChallan(new SalesDtos.IssueChallanRequest(shop, c, user, warehouse, List.of(now("1", "100", null)), "test", null));
+        // the token prints before there is a sales order
+        assertThat(text(sales.generateChallanTokenPdf(dc.getId(), false))).contains(dc.getTokenNo()).doesNotContain("Sales Invoice");
+        assertThat(sales.generateChallanTokenPdf(dc.getId(), true)).isNotEmpty();
         var inv = sales.consolidate(new SalesDtos.ConsolidateRequest(c, "CASH", null, null, null, null, null, null, null));
         assertThat(inv.challanIds()).containsExactly(dc.getId());
         assertThat(inv.totalValue()).isEqualByComparingTo("100");
