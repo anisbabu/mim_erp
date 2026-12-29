@@ -9,6 +9,7 @@ import { salesCustomers } from "@/lib/salesCustomers";
 import SearchSelect, { type Option } from "@/components/SearchSelect";
 import { TrashIcon } from "@/components/Icons";
 import { productKeywords } from "@/lib/productSearch";
+import { useProductStock } from "@/lib/productStock";
 import TopMessage from "@/components/TopMessage";
 import { useStepCheck, type Problem } from "@/lib/useStepCheck";
 
@@ -66,17 +67,19 @@ export default function ChallanPage() {
   const saveRef = useRef<HTMLButtonElement>(null);
   const productById   = useMemo(() => Object.fromEntries(products.map((p) => [p.id, p])), [products]);
   const supplierById  = useMemo(() => Object.fromEntries(suppliers.map((s) => [s.id, s])), [suppliers]);
+  const stockOf = useProductStock();
   const productOpts: Option[] = useMemo(
-    () => products.map((p) => {
+    () => products.filter((p) => p.active !== false).map((p) => {
       const supplierName = p.supplierId && supplierById[p.supplierId] ? dn(supplierById[p.supplierId]) : undefined;
       const thickness = p.thicknessLabel ?? (p.thicknessMm != null ? `${p.thicknessMm}mm` : undefined);
-      const sub = [p.sku, supplierName, thickness].filter(Boolean).join(" · ");
+      const stock = stockOf(p);
+      const sub = [stock.text, p.sku, supplierName, thickness].filter(Boolean).join(" · ");
       return {
         value: p.id, label: lang === "bn" && p.nameBn ? p.nameBn : p.fullName || p.name, sublabel: sub,
-        keywords: productKeywords(p, p.supplierId ? supplierById[p.supplierId] : undefined),
+        ...stock.option, keywords: productKeywords(p, p.supplierId ? supplierById[p.supplierId] : undefined),
       };
     }),
-    [products, supplierById, lang]);
+    [products, supplierById, lang, stockOf]);   // eslint-disable-line react-hooks/exhaustive-deps
   const customerOpts: Option[] = useMemo(
     // day-end challans are billed later on credit, so only party (company) customers can take one
     () => salesCustomers(customers).filter((c) => c.type === "PARTY").map((c) => ({ value: c.id, label: `${dn(c)} (${t(c.type)})`, sublabel: c.mobile, keywords: dnBoth(c) })),
