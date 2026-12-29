@@ -1479,6 +1479,7 @@ export const DICT: Record<string, { en: string; bn: string }> = {
   "The picture could not be copied, so it was downloaded. Attach it in the chat.": { en: "The picture could not be copied, so it was downloaded. Attach it in the chat.", bn: "ছবি কপি করা যায়নি, তাই ডাউনলোড হয়েছে। চ্যাটে সেটি যোগ করুন।" },
   "Receipt picture": { en: "Receipt picture", bn: "রসিদের ছবি" },
   "The receipt picture could not be made. Only the text will go.": { en: "The receipt picture could not be made. Only the text will go.", bn: "রসিদের ছবি তৈরি হয়নি। শুধু লেখা যাবে।" },
+  "WhatsApp": { en: "WhatsApp", bn: "হোয়াটসঅ্যাপ" },
   "WhatsApp opened for": { en: "WhatsApp opened for", bn: "হোয়াটসঅ্যাপ খোলা হয়েছে:" },
   "Press Send there.": { en: "Press Send there.", bn: "সেখানে Send চাপুন।" },
   "0–30 days": { en: "0–30 days", bn: "০–৩০ দিন" },

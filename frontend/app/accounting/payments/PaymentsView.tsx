@@ -10,7 +10,7 @@ import SearchSelect, { type Option } from "@/components/SearchSelect";
 import BankSelect from "@/components/BankSelect";
 import { endpoints, fmtDate, type Supplier, type Customer, type PaymentRow, type PartyOpenItems, type ReceiptNotice } from "@/lib/api";
 import TopMessage from "@/components/TopMessage";
-import { FilePlus2, ListChecks, History, Printer, ScrollText, Hand, ArrowDownNarrowWide, Eraser } from "lucide-react";
+import { MessageCircle, FilePlus2, ListChecks, History, Printer, ScrollText, Hand, ArrowDownNarrowWide, Eraser } from "lucide-react";
 import ReceiptNotices from "@/components/ReceiptNotices";
 import { useStepCheck, type Problem } from "@/lib/useStepCheck";
 
@@ -143,9 +143,7 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
       .catch((e: any) => setMsg({ kind: "err", text: `${t("Receipt saved, but the WhatsApp messages could not be made:")} ${e.message}` }));
   }
 
-  /** Print a voucher; for a receipt its WhatsApp messages come up too, in the language printed. */
   async function printVoucher(id: string, l: "en" | "bn") {
-    if (!isPay) notify(id, l);
     try { window.open(URL.createObjectURL(await endpoints.voucherPdf(id, l)), "_blank"); }
     catch (e: any) { setMsg({ kind: "err", text: e.message }); }
   }
@@ -360,6 +358,7 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
                   <span className="inline-flex gap-1">
                     <button className="btn btn-print btn-sm" onClick={() => printVoucher(r.id, "en")}><Printer size={13} className="mr-1" />{t("Print")}</button>
                     <button className="btn btn-print btn-sm" onClick={() => printVoucher(r.id, "bn")}>বাংলা</button>
+                    {!isPay && <button className="btn btn-sm" onClick={() => notify(r.id, lang)}><MessageCircle size={13} className="mr-1" />{t("WhatsApp")}</button>}
                   </span>
                 </td>
               </tr>
