@@ -78,9 +78,32 @@ class ReceiptNoticeTest {
     @Test
     void missingNumberOrSalespersonDoesNotStopTheOthers() {
         List<ReceiptNoticeService.Notice> l = notices.send(receive(customer(null, null), "500.50"), true);
-        assertThat(l).extracting(ReceiptNoticeService.Notice::status).containsExactly("NO_NUMBER", "READY");
-        assertThat(l.get(1).role()).isEqualTo("OWNER");
-        assertThat(l.get(1).text()).contains("500.50 টাকা (নগদ)");
+        assertThat(l).extracting(ReceiptNoticeService.Notice::status).containsExactly("NO_NUMBER", "NO_PERSON", "READY");
+        assertThat(l.get(2).role()).isEqualTo("OWNER");
+        assertThat(l.get(2).text()).contains("500.50 টাকা (নগদ)");
+    }
+
+    @Test
+    void salespersonComesFromTheNearestGroupThatHasAnActiveOne() {
+        UUID left = employee("Mamun", "Sales", "01711000009");
+        jdbc.update("update employee set active = false where id = ?", left);
+        UUID top = customer(null, anis), middle = customer(null, left), shop = customer("01711000003", null);
+        jdbc.update("update customer set parent_id = ? where id = ?", top, middle);
+        jdbc.update("update customer set parent_id = ? where id = ?", middle, shop);
+        List<ReceiptNoticeService.Notice> l = notices.send(receive(shop, "100"), false);
+        assertThat(l).extracting(ReceiptNoticeService.Notice::name).containsExactly("Uzzal", "Anis", "Ashik Mahmud Faruk");
+
+        UUID rony = employee("Rony", "Sales", "01711000008");
+        jdbc.update("update customer set salesperson_id = ? where id = ?", rony, shop);
+        assertThat(notices.send(receive(shop, "100"), false).get(1).name()).isEqualTo("Rony");
+    }
+
+    @Test
+    void ownerWhoIsAlsoTheSalespersonGetsOneMessage() {
+        UUID faruk = jdbc.queryForObject("select id from employee where active and designation = 'Managing Director'", UUID.class);
+        List<ReceiptNoticeService.Notice> l = notices.send(receive(customer("01711000003", faruk), "100"), false);
+        assertThat(l).extracting(ReceiptNoticeService.Notice::role).containsExactly("CUSTOMER", "OWNER");
+        assertThat(l.get(1).text()).contains("Salesperson: Ashik Mahmud Faruk");
     }
 
     @Test

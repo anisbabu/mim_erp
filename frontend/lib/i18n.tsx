@@ -1482,6 +1482,7 @@ export const DICT: Record<string, { en: string; bn: string }> = {
   "Print in English": { en: "Print in English", bn: "ইংরেজিতে প্রিন্ট" },
   "Print in Bangla": { en: "Print in Bangla", bn: "বাংলায় প্রিন্ট" },
   "Send receipt on WhatsApp": { en: "Send receipt on WhatsApp", bn: "রসিদ হোয়াটসঅ্যাপে পাঠান" },
+  "No salesperson is set for this customer or its group": { en: "No salesperson is set for this customer or its group", bn: "এই কাস্টমার বা তার গ্রুপে কোনো সেলসপারসন দেওয়া নেই" },
   "WhatsApp": { en: "WhatsApp", bn: "হোয়াটসঅ্যাপ" },
   "WhatsApp opened for": { en: "WhatsApp opened for", bn: "হোয়াটসঅ্যাপ খোলা হয়েছে:" },
   "Press Send there.": { en: "Press Send there.", bn: "সেখানে Send চাপুন।" },

@@ -77,10 +77,10 @@ export default function ReceiptNotices({ id, lang, list, onClose }: { id: string
           <div key={i} className="flex flex-col gap-3 p-4 rounded-lg" style={{ border: "1px solid var(--border)" }}>
             <div>
               <div className="muted text-[13px]">{t(ROLE[n.role])}</div>
-              <div className="font-semibold">{n.name}</div>
-              <div>{n.mobile || "—"}</div>
+              <div className="font-semibold">{n.name ?? "—"}</div>
+              {n.status !== "NO_PERSON" && <div>{n.mobile || "—"}</div>}
             </div>
-            <div className="flex-1 whitespace-pre-line p-3 rounded" style={{ background: "var(--bg)" }}>{n.text}</div>
+            {n.text && <div className="flex-1 whitespace-pre-line p-3 rounded" style={{ background: "var(--bg)" }}>{n.text}</div>}
             {n.status === "FAILED" && <div className="req text-[13px]">{t("Could not send by itself")}: {n.error}</div>}
             {n.status === "SENT" ? <span className="chip bg-emerald-50 text-emerald-700 self-start">{t("Sent by itself")}</span>
               : n.waUrl ? (
@@ -88,7 +88,7 @@ export default function ReceiptNotices({ id, lang, list, onClose }: { id: string
                   {opened[i] && <span className="chip">{t("Opened")}</span>}
                   <IconButton kind="whatsapp" title={t("Send on WhatsApp")} disabled={!pic && !warn} onClick={() => send(n, i)} />
                 </span>)
-              : <span className="req">{t("No valid mobile number")}</span>}
+              : <span className="req">{t(n.status === "NO_PERSON" ? "No salesperson is set for this customer or its group" : "No valid mobile number")}</span>}
           </div>
         ))}
       </div>

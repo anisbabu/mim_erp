@@ -29,7 +29,7 @@ import java.util.UUID;
 @Service
 public class ReceiptNoticeService {
 
-    /** status: SENT (went out by itself) | READY (tap waUrl to send) | FAILED (error, waUrl still works) | NO_NUMBER */
+    /** status: SENT (went out by itself) | READY (tap waUrl to send) | FAILED (error, waUrl still works) | NO_NUMBER | NO_PERSON (no salesperson set) */
     public record Notice(String role, String name, String mobile, String text, String waUrl, String status, String error) {}
 
     private final JdbcTemplate jdbc;
@@ -58,7 +58,14 @@ public class ReceiptNoticeService {
                    (select je.id from journal_entry je where je.source_id = p.id and je.source_type = 'RECEIPT' limit 1) as journal_id
             from payment p
             left join customer c on c.id = p.party_id
-            left join employee e on e.id = c.salesperson_id
+            left join lateral (   -- the customer's own salesperson, else the nearest group above that has one; who has left is skipped
+                with recursive up as (
+                    select c.salesperson_id as sp, c.parent_id as parent, 0 as lvl
+                    union all
+                    select g.salesperson_id, g.parent_id, up.lvl + 1 from customer g join up on g.id = up.parent where up.lvl < 10
+                )
+                select e.name, e.name_bn, e.mobile from up join employee e on e.id = up.sp and e.active order by up.lvl limit 1
+            ) e on true
             where p.id = ?
         """, paymentId).stream().findFirst().orElseThrow(() -> new ApiException("Voucher not found"));
         if (!"IN".equals(v.get("direction")) || !"CUSTOMER".equals(v.get("party_type")))
@@ -94,17 +101,18 @@ public class ReceiptNoticeService {
         String staffText = bn ? "%s,\nটাকা জমা হয়েছে।\nকাস্টমার: %s\nপরিমাণ: %s টাকা (%s)\nরসিদ নং: %s\nতারিখ: %s\nএখন বাকি: %s টাকা\nসেলসপারসন: %s\nমিম এন্টারপ্রাইজ"
                               : "Dear %s,\nPayment received.\nCustomer: %s\nAmount: Tk %s (%s)\nReceipt no: %s\nDate: %s\nDue now: Tk %s\nSalesperson: %s\nMIM Enterprise";
         String spShown = spName == null ? "-" : spName;
-        if (spName != null)
-            out.add(deliver(pdf, file, "SALESPERSON", spName, spMobile, bn ? staffBn : staffEn, bn,
-                List.of(spName, customer, amount, method, no, day, dueText, spShown), staffText));
-        for (Map<String, Object> o : jdbc.queryForList("""
+        List<Map<String, Object>> owners = jdbc.queryForList("""
                 select name, name_bn, mobile from employee
                 where active and (designation ilike '%owner%' or designation ilike '%proprietor%' or designation ilike 'managing director%')
                 order by code
-            """)) {
-            String to = WhatsAppClient.normalizeMobile((String) o.get("mobile"));
-            // the owner sold it himself: one message is enough
-            if (to != null && spName != null && to.equals(WhatsAppClient.normalizeMobile(spMobile))) continue;
+            """);
+        // the owner is the salesperson too: one message, as the owner
+        String spTo = WhatsAppClient.normalizeMobile(spMobile);
+        boolean spIsOwner = spTo != null && owners.stream().anyMatch(o -> spTo.equals(WhatsAppClient.normalizeMobile((String) o.get("mobile"))));
+        if (spName == null) out.add(new Notice("SALESPERSON", null, null, "", null, "NO_PERSON", null));
+        else if (!spIsOwner) out.add(deliver(pdf, file, "SALESPERSON", spName, spMobile, bn ? staffBn : staffEn, bn,
+                List.of(spName, customer, amount, method, no, day, dueText, spShown), staffText));
+        for (Map<String, Object> o : owners) {
             String owner = name(bn, o.get("name"), o.get("name_bn"));
             out.add(deliver(pdf, file, "OWNER", owner, (String) o.get("mobile"), bn ? staffBn : staffEn, bn,
                 List.of(owner, customer, amount, method, no, day, dueText, spShown), staffText));
