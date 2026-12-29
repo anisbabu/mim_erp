@@ -22,10 +22,12 @@ import java.util.UUID;
 public class PublicDocController {
     private final DocLinkSigner signer;
     private final SalesService service;
+    private final com.mim.erp.accounting.CashService cash;
 
-    public PublicDocController(DocLinkSigner signer, SalesService service) {
+    public PublicDocController(DocLinkSigner signer, SalesService service, com.mim.erp.accounting.CashService cash) {
         this.signer = signer;
         this.service = service;
+        this.cash = cash;
     }
 
     @GetMapping(value = "/{token}", produces = "application/pdf")
@@ -38,6 +40,7 @@ public class PublicDocController {
             case "SO_CHALLAN" -> service.generateOrderChallanPdf(p.id(), bn, dcIds);
             case "SO_INVOICE" -> service.generateInvoicePdf(p.id(), bn);
             case "DC_CHALLAN" -> service.generateChallanPdf(p.id(), bn);
+            case "RECEIPT" -> cash.voucherPdf(p.id(), bn, true);
             default -> throw new ApiException("Invalid link");
         };
         return ResponseEntity.ok().header("Content-Disposition", "inline; filename=\"document.pdf\"").body(pdf);

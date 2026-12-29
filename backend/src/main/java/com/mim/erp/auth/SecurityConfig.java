@@ -114,7 +114,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/accounting/contra", "/api/accounting/bills/match",
                     "/api/accounting/bills/*/unmatch").hasAnyRole("ACCOUNTANT", "ADMIN")
                 // cash movements
-                .requestMatchers("/api/accounting/payments", "/api/accounting/petty-cash")
+                .requestMatchers("/api/accounting/payments", "/api/accounting/payments/*/whatsapp", "/api/accounting/petty-cash")
                     .hasAnyRole("ACCOUNTANT", "ADMIN")
                 // the only accounting an accounts officer sees: sales register, sales ledger, dues by customer group
                 .requestMatchers(HttpMethod.GET, "/api/accounting/reports/sales-register", "/api/accounting/reports/sales-register/pdf",

@@ -14,8 +14,11 @@ public class CashController {
 
     private final CashService cash;
     private final ApprovalService approvals;
+    private final ReceiptNoticeService notices;
 
-    public CashController(CashService cash, ApprovalService approvals) { this.cash = cash; this.approvals = approvals; }
+    public CashController(CashService cash, ApprovalService approvals, ReceiptNoticeService notices) {
+        this.cash = cash; this.approvals = approvals; this.notices = notices;
+    }
 
     /** Receipt (IN) / payment (OUT) voucher. {@code allocations} empty = settle the oldest bills first. */
     public record PaymentRequest(String direction, String partyType, UUID partyId, LocalDate date,
@@ -50,6 +53,18 @@ public class CashController {
         return ResponseEntity.ok()
             .header("Content-Disposition", "inline; filename=\"voucher-" + id + (bn ? "-bn" : "") + ".pdf\"")
             .body(cash.voucherPdf(id, bn, anis));
+    }
+
+    /** The receipt as a PNG picture, to go with its WhatsApp message. */
+    @GetMapping(value = "/payments/{id}/image", produces = "image/png")
+    public ResponseEntity<byte[]> voucherImage(@PathVariable UUID id, @RequestParam(defaultValue = "en") String lang) {
+        return ResponseEntity.ok(cash.voucherImage(id, "bn".equalsIgnoreCase(lang)));
+    }
+
+    /** WhatsApp notice of a saved customer receipt: customer, salesperson and owner. */
+    @PostMapping("/payments/{id}/whatsapp")
+    public List<ReceiptNoticeService.Notice> whatsapp(@PathVariable UUID id, @RequestParam(defaultValue = "en") String lang) {
+        return notices.send(id, "bn".equalsIgnoreCase(lang));
     }
 
     @PostMapping("/petty-cash")

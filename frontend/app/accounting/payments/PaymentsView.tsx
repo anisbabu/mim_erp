@@ -8,9 +8,10 @@ import { useI18n } from "@/lib/i18n";
 import PageHeader from "@/components/PageHeader";
 import SearchSelect, { type Option } from "@/components/SearchSelect";
 import BankSelect from "@/components/BankSelect";
-import { endpoints, fmtDate, type Supplier, type Customer, type PaymentRow, type PartyOpenItems } from "@/lib/api";
+import { endpoints, fmtDate, type Supplier, type Customer, type PaymentRow, type PartyOpenItems, type ReceiptNotice } from "@/lib/api";
 import TopMessage from "@/components/TopMessage";
 import { FilePlus2, ListChecks, History, Printer, ScrollText, Hand, ArrowDownNarrowWide, Eraser } from "lucide-react";
+import ReceiptNotices from "@/components/ReceiptNotices";
 import { useStepCheck, type Problem } from "@/lib/useStepCheck";
 
 type Dir = "IN" | "OUT";
@@ -38,6 +39,7 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
   const [handPick, setHandPick] = useState(false);                   // off = the server settles oldest bill first
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string; id?: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [notices, setNotices] = useState<{ id: string; lang: string; list: ReceiptNotice[] } | null>(null);   // WhatsApp messages of the receipt just saved
 
   // ?party=<id> - opened from a supplier bill / customer invoice: preselect the party.
   // The money still settles the oldest bills first.
@@ -134,7 +136,16 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
   }, [rows, q]);
   const total = shown.reduce((s, r) => s + Number(r.amount), 0);
 
+  /** The WhatsApp messages of a receipt. The receipt is saved already: a WhatsApp problem is only shown, never undoes it. */
+  function notify(id: string, l: string) {
+    setNotices(null);
+    endpoints.receiptNotices(id, l).then((list) => setNotices({ id, lang: l, list }))
+      .catch((e: any) => setMsg({ kind: "err", text: `${t("Receipt saved, but the WhatsApp messages could not be made:")} ${e.message}` }));
+  }
+
+  /** Print a voucher; for a receipt its WhatsApp messages come up too, in the language printed. */
   async function printVoucher(id: string, l: "en" | "bn") {
+    if (!isPay) notify(id, l);
     try { window.open(URL.createObjectURL(await endpoints.voucherPdf(id, l)), "_blank"); }
     catch (e: any) { setMsg({ kind: "err", text: e.message }); }
   }
@@ -151,7 +162,7 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
   async function submit() {
     setMsg(null);
     if (check.stop()) return;
-    setBusy(true);
+    setBusy(true); setNotices(null);
     try {
       const allocations = picked
         ? Object.entries(alloc).filter(([, v]) => Number(v) > 0).map(([billId, v]) => ({ billId, amount: Number(v) }))
@@ -166,6 +177,7 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
       });
       if (p.pending) setMsg({ kind: "ok", text: `${t("Above the approval limit — sent for approval as")} ${p.requestNo}.` });
       else setMsg({ kind: "ok", text: `${isPay ? t("Payment") : t("Receipt")} ${p.voucherNo ?? p.paymentNo} ${t("recorded.")}${done ? ` ${done}.` : ""}`, id: p.id });
+      if (!isPay && p.id) notify(p.id, lang);
       setAmount(""); setNote(""); setReference("");
       loadItems(partyId);
       loadList(dir);
@@ -309,6 +321,8 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
             <button className="btn btn-print btn-sm" onClick={() => printVoucher(msg.id!, "bn")}>বাংলা</button></span>}
         </TopMessage>
       </div>
+
+      {notices && <ReceiptNotices id={notices.id} lang={notices.lang} list={notices.list} onClose={() => setNotices(null)} />}
 
       {/* history */}
       <div className="flex flex-wrap items-center gap-2 mb-3">

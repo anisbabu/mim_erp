@@ -60,6 +60,11 @@ mim:
     # "Share" button on challan/token/invoice — approved template with a dynamic Document header
     template-doc-en: ${WHATSAPP_TEMPLATE_DOC_EN:business_document_en}
     template-doc-bn: ${WHATSAPP_TEMPLATE_DOC_BN:business_document_bn}
+    # receipt notice: to the customer, and to the salesperson + owner (approved templates with a Document header: the receipt PDF)
+    template-receipt-en: ${WHATSAPP_TEMPLATE_RECEIPT_EN:payment_received_en}
+    template-receipt-bn: ${WHATSAPP_TEMPLATE_RECEIPT_BN:payment_received_bn}
+    template-receipt-staff-en: ${WHATSAPP_TEMPLATE_RECEIPT_STAFF_EN:payment_received_staff_en}
+    template-receipt-staff-bn: ${WHATSAPP_TEMPLATE_RECEIPT_STAFF_BN:payment_received_staff_bn}
     # must be reachable from the internet (HTTPS) — Meta's servers fetch the PDF from here
     public-base-url: ${PUBLIC_BASE_URL:http://localhost:8082}
     # signs the short-lived public PDF links above; override in production

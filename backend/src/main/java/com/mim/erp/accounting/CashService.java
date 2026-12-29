@@ -134,6 +134,23 @@ public class CashService {
 
     /** {@code anis}: print the blue "Anis style" branded slip instead of the classic green one. */
     public byte[] voucherPdf(UUID paymentId, boolean bn, boolean anis) {
+        Slip s = slip(paymentId);
+        return s.branded()
+            ? MoneyReceiptPdf.render(s.voucher(), s.allocs(), s.balance(), bn, anis)
+            : VoucherPdf.render(s.voucher(), s.allocs(), s.balance(), bn);
+    }
+
+    /** The "Anis style" money receipt as a PNG picture, for sending in a chat. */
+    public byte[] voucherImage(UUID paymentId, boolean bn) {
+        Slip s = slip(paymentId);
+        if (!s.branded()) throw new ApiException("Only a customer receipt or supplier payment has a picture");
+        return ReceiptCardPdf.image(s.voucher(), s.allocs(), bn);
+    }
+
+    /** What a printed voucher shows. */
+    private record Slip(Map<String, Object> voucher, List<Map<String, Object>> allocs, BigDecimal balance, boolean branded) {}
+
+    private Slip slip(UUID paymentId) {
         Map<String, Object> v = jdbc.queryForList("""
             select p.*, coalesce(c.code, s.code) as party_code, coalesce(c.name, s.name) as party_name,
                    coalesce(c.name_bn, s.name_bn) as party_name_bn, coalesce(c.mobile, s.mobile) as party_mobile,
@@ -178,9 +195,7 @@ public class CashService {
             v.put("balance_before", bal[0]);
             v.put("balance_after", bal[1]);
         }
-        return branded
-            ? MoneyReceiptPdf.render(v, allocs, (BigDecimal) balance, bn, anis)
-            : VoucherPdf.render(v, allocs, (BigDecimal) balance, bn);
+        return new Slip(v, allocs, (BigDecimal) balance, branded);
     }
 
     /** Same as {@link #record}, but the money side lands on {@code cashAccount} (e.g. "1010" Bank). */

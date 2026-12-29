@@ -123,6 +123,8 @@ export type LedgerRow = {
   opening_debit: number; opening_credit: number;
   period_debit: number; period_credit: number; closing: number;
 };
+/** WhatsApp notice of a receipt to one person. */
+export type ReceiptNotice = { role: "CUSTOMER" | "SALESPERSON" | "OWNER"; name: string; mobile?: string | null; text: string; waUrl?: string | null; status: "SENT" | "READY" | "FAILED" | "NO_NUMBER"; error?: string | null };
 export type PaymentRow = {
   id: string; payment_no: string; direction: "IN" | "OUT"; party_type: string; party_id: string;
   amount: number; method: string; note?: string; payment_date: string;
@@ -840,6 +842,8 @@ export const endpoints = {
   reverseJournal: (id: string, b: { reason: string; date?: string }) =>
                   api.post<{ entryNo: string; id: string }>(`/api/accounting/journal/${id}/reverse`, b),
   payment:      (b: unknown) => api.post("/api/accounting/payments", b),
+  receiptNotices: (id: string, lang: string) =>
+                  api.post<ReceiptNotice[]>(`/api/accounting/payments/${id}/whatsapp?lang=${lang}`, {}),
   paymentList:  (direction: "IN" | "OUT", limit = 200) =>
                   api.get<PaymentRow[]>(`/api/accounting/payments?direction=${direction}&limit=${limit}`),
   pettyCash:    (b: unknown) => api.post("/api/accounting/petty-cash", b),
@@ -866,6 +870,12 @@ export const endpoints = {
   discountBySalesperson: (from: string, to: string) =>
                   api.get<DiscountBySalesperson>(`/api/accounting/reports/discount-by-salesperson?from=${from}&to=${to}`),
   reclassifySales: () => api.post<{ transport: number; discount: number; documents: unknown[] }>("/api/accounting/reclassify-sales", {}),
+  voucherImage: async (id: string, lang: string): Promise<Blob> => {
+    const token = loadToken();
+    const res = await fetch(`${BASE}/api/accounting/payments/${id}/image?lang=${lang}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    if (!res.ok) throw new Error("Failed to make the receipt picture");
+    return res.blob();
+  },
   voucherPdf:   async (id: string, lang: "en" | "bn" = "en"): Promise<Blob> => {
     const token = loadToken();
     const res = await fetch(`${BASE}/api/accounting/payments/${id}/pdf?lang=${lang}&anis=true`, {

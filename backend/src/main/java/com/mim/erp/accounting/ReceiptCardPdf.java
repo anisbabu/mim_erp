@@ -15,6 +15,7 @@ import java.awt.Color;
 import java.awt.Font;
 import java.awt.GradientPaint;
 import java.awt.Graphics2D;
+import java.awt.RenderingHints;
 import java.awt.Shape;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Ellipse2D;
@@ -67,11 +68,7 @@ final class ReceiptCardPdf {
 
     static byte[] render(Map<String, Object> v, List<Map<String, Object>> allocs, boolean bn) {
         try {
-            int rows = allocs.size() + (advance(v, allocs).signum() > 0 ? 1 : 0);
-            float tables = Math.max(ROW + rows * ROW + TOTAL, 3 * ROW + TOTAL);
-            float needed = 2 * INSET + 2 * BAR + BISMI + HEADER + PARTY + 2 * PAD + tables + FOOTER;
-            float scale = Math.min(1f, PAGE_H / needed);
-
+            float scale = fit(v, allocs);
             Document doc = new Document(new Rectangle(PAGE_W, PAGE_H), 0, 0, 0, 0);
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             PdfWriter writer = PdfWriter.getInstance(doc, out);
@@ -87,6 +84,39 @@ final class ReceiptCardPdf {
             doc.close();
             return out.toByteArray();
         } catch (DocumentException | IOException e) {
+            throw new ApiException("Failed to generate money receipt");
+        }
+    }
+
+    /** 1, or less when there are more bills than fit at full size. */
+    private static float fit(Map<String, Object> v, List<Map<String, Object>> allocs) {
+        int rows = allocs.size() + (advance(v, allocs).signum() > 0 ? 1 : 0);
+        float tables = Math.max(ROW + rows * ROW + TOTAL, 3 * ROW + TOTAL);
+        float needed = 2 * INSET + 2 * BAR + BISMI + HEADER + PARTY + 2 * PAD + tables + FOOTER;
+        return Math.min(1f, PAGE_H / needed);
+    }
+
+    /** The same card as a PNG picture, for sending in a chat. */
+    static byte[] image(Map<String, Object> v, List<Map<String, Object>> allocs, boolean bn) {
+        try {
+            float scale = fit(v, allocs), px = 3f;   // 3 pixels per point: sharp on a phone, about 200 KB
+            BufferedImage img = new BufferedImage(Math.round(PAGE_W * px), Math.round(PAGE_H * px), BufferedImage.TYPE_INT_RGB);
+            Graphics2D g = img.createGraphics();
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+            g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+            g.setColor(Color.WHITE);
+            g.fillRect(0, 0, img.getWidth(), img.getHeight());
+            g.scale(px * scale, px * scale);
+            g.translate(INSET / scale, INSET / scale);
+            new ReceiptCardPdf(g, bn).draw(v, allocs, (PAGE_W - 2 * INSET) / scale, (PAGE_H - 2 * INSET) / scale);
+            g.dispose();
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            ImageIO.write(img, "png", out);
+            return out.toByteArray();
+        } catch (IOException e) {
             throw new ApiException("Failed to generate money receipt");
         }
     }
