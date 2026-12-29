@@ -277,18 +277,22 @@ public class MasterController {
         return saved;
     }
 
-    /** One selling price for many products. old* = the price the user saw on screen. */
-    public record BulkPriceItem(UUID id, BigDecimal oldLower, BigDecimal oldUpper) {}
-    public record BulkPriceReq(BigDecimal price, List<BulkPriceItem> items) {}
+    /** One selling price and/or list price for many products; a price left out stays as it is. old* = what the user saw on screen. */
+    public record BulkPriceItem(UUID id, BigDecimal oldLower, BigDecimal oldUpper, BigDecimal oldList) {}
+    public record BulkPriceReq(BigDecimal price, BigDecimal listPrice, List<BulkPriceItem> items) {}
 
-    /** Sets low = high = price on every listed product, or on none of them if one no longer has the price the user saw. */
+    /** Sets low = high = price, and the list price, on every listed product, or on none of them if one no longer has the price the user saw. */
     @CacheEvict(cacheNames = MasterCache.NAME, allEntries = true)
     @Transactional
     @PostMapping("/products/bulk-price")
     public Map<String, Object> bulkPrice(@RequestBody BulkPriceReq req) {
-        BigDecimal price = req.price();
-        if (price == null || price.signum() <= 0) throw new ApiException("Price must be above 0");
-        if (price.stripTrailingZeros().scale() > 2) throw new ApiException("Price can have at most 2 decimals");
+        BigDecimal price = req.price(), list = req.listPrice();
+        if (price == null && list == null) throw new ApiException("Enter a new selling price or list price.");
+        for (BigDecimal v : new BigDecimal[]{price, list}) {
+            if (v == null) continue;
+            if (v.signum() <= 0) throw new ApiException("Price must be above 0");
+            if (v.stripTrailingZeros().scale() > 2) throw new ApiException("Price can have at most 2 decimals");
+        }
         if (req.items() == null || req.items().isEmpty()) throw new ApiException("Select at least one product");
         Map<UUID, BulkPriceItem> seen = new HashMap<>();
         for (BulkPriceItem i : req.items()) {
@@ -300,16 +304,20 @@ public class MasterController {
         if (rows.size() != seen.size()) throw new ApiException("Product not found");
         for (Product p : rows) {
             BulkPriceItem was = seen.get(p.getId());
-            if (!sameMoney(p.getPriceLower(), was.oldLower()) || !sameMoney(p.getPriceUpper(), was.oldUpper()))
+            if (!sameMoney(p.getPriceLower(), was.oldLower()) || !sameMoney(p.getPriceUpper(), was.oldUpper())
+                || (list != null && !sameMoney(p.getListPrice(), was.oldList())))
                 throw new ApiException("Prices were changed by someone else. Nothing was saved. Check the list and try again.");
         }
         int updated = 0;
         for (Product p : rows) {
             BigDecimal oldLower = p.getPriceLower(), oldUpper = p.getPriceUpper();
-            if (sameMoney(oldLower, price) && sameMoney(oldUpper, price)) continue;
-            p.setPriceLower(price); p.setPriceUpper(price);
+            boolean newBand = price != null && !(sameMoney(oldLower, price) && sameMoney(oldUpper, price));
+            boolean newList = list != null && !sameMoney(p.getListPrice(), list);
+            if (!newBand && !newList) continue;
+            if (newBand) { p.setPriceLower(price); p.setPriceUpper(price); }
+            if (newList) p.setListPrice(list);
             products.save(p);
-            auditBand(p.getId(), oldLower, oldUpper, price, price);
+            if (newBand) auditBand(p.getId(), oldLower, oldUpper, price, price);
             updated++;
         }
         return Map.of("updated", updated);

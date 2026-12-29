@@ -78,6 +78,48 @@ class BulkPriceTest {
         assertThat(http.exchange("/api/master/products/" + id, HttpMethod.PUT, new HttpEntity<>(body, h), String.class).getBody()).contains("List price cannot be negative");
     }
 
+    private ResponseEntity<String> postList(Object price, Object list, List<Map<String, Object>> items) {
+        HttpHeaders h = new HttpHeaders();
+        h.setBearerAuth(jwt.issue(users.create("u" + UUID.randomUUID().toString().substring(0, 8), "secret1", "ADMIN", "01700000000", "ADMIN", Set.of())));
+        h.setContentType(MediaType.APPLICATION_JSON);
+        Map<String, Object> body = new HashMap<>();
+        body.put("price", price);
+        body.put("listPrice", list);
+        body.put("items", items);
+        return http.exchange("/api/master/products/bulk-price", HttpMethod.POST, new HttpEntity<>(body, h), String.class);
+    }
+
+    private static Map<String, Object> item(UUID id, String seen, String seenList) {
+        Map<String, Object> m = item(id, seen);
+        m.put("oldList", seenList == null ? null : new BigDecimal(seenList));
+        return m;
+    }
+
+    private BigDecimal listPrice(UUID id) {
+        return jdbc.queryForObject("select list_price from product where id = ?", BigDecimal.class, id);
+    }
+
+    @Test
+    void setsTheListPriceAloneOrWithTheSellingPrice() {
+        UUID white = product("1100"), red = product(null);
+        assertThat(postList(null, 1500, List.of(item(white, "1100", null), item(red, null, null))).getBody()).contains("\"updated\":2");
+        assertPrice(white, "1100"); assertPrice(red, null);
+        assertThat(listPrice(white)).isEqualByComparingTo("1500");
+        assertThat(listPrice(red)).isEqualByComparingTo("1500");
+        assertThat(history(white)).isZero();
+
+        assertThat(postList(1200, 1600, List.of(item(white, "1100", "1500"))).getBody()).contains("\"updated\":1");
+        assertPrice(white, "1200");
+        assertThat(listPrice(white)).isEqualByComparingTo("1600");
+        assertThat(history(white)).isEqualTo(1);
+
+        // the screen still showed the old list price
+        assertThat(postList(null, 1700, List.of(item(white, "1200", "1500"))).getStatusCode().value()).isEqualTo(422);
+        for (Object bad : new Object[]{0, -5, null, new BigDecimal("12.345")})
+            assertThat(postList(null, bad, List.of(item(white, "1200", "1600"))).getStatusCode().value()).as("list price " + bad).isEqualTo(422);
+        assertThat(listPrice(white)).isEqualByComparingTo("1600");
+    }
+
     private void assertPrice(UUID id, String price) {
         Map<String, Object> r = jdbc.queryForMap("select price_lower, price_upper from product where id = ?", id);
         for (Object v : r.values()) {

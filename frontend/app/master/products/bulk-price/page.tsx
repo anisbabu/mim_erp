@@ -17,7 +17,7 @@ const noPrice = (p: Product) => p.priceLower == null && p.priceUpper == null;
 const isAt = (p: Product, price: number) => !noPrice(p) && Number(p.priceLower) === price && Number(p.priceUpper) === price;
 
 /**
- * One selling price for many products (same board in every colour). Category and thickness are required.
+ * One selling price and/or list price for many products (same board in every colour). Category and thickness are required.
  * With a supplier chosen, the same board of other suppliers is taken too when its price is the same or similar.
  */
 export default function BulkPricePage() {
@@ -28,6 +28,7 @@ export default function BulkPricePage() {
   const [category, setCategory] = useState("");
   const [thickness, setThickness] = useState("");
   const [price, setPrice] = useState("");
+  const [listPrice, setListPrice] = useState("");
   const [oldPrice, setOldPrice] = useState("");
   const [near, setNear] = useState("5");   // "similar" = within this many percent
   const [hand, setHand] = useState<Map<string, boolean>>(new Map());   // ticks set by hand; they win over the rule
@@ -67,11 +68,13 @@ export default function BulkPricePage() {
   const other = (p: Product) => supplierId !== "" && p.supplierId !== supplierId;
   // without a real category and thickness, products of other suppliers are not the same board
   const comparable = category !== NONE && thickness !== NONE;
+  // only a list price typed: with no old price to compare, the supplier's products without a list price are taken
+  const listOnly = price === "" && listPrice !== "";
   /** Ticked by the rule. Damaged goods sell lower, so they are only ever ticked by hand. */
   const auto = (p: Product) => {
     if (p.damage) return false;
     if (supplierId === "" || other(p)) return comparable && similar(p);
-    return oldPrice === "" && noPrice(p) ? true : similar(p);
+    return oldPrice === "" && (listOnly ? p.listPrice == null : noPrice(p)) ? true : similar(p);
   };
   // of other suppliers: the matching ones, and those without a price (not ticked, there is no price to compare)
   const rows = ofThickness.filter((p) => !other(p) || auto(p) || hand.has(p.id) || (comparable && noPrice(p) && !p.damage));
@@ -80,12 +83,14 @@ export default function BulkPricePage() {
   const place = (p: Product) => (noPrice(p) ? 4 : 0) + (auto(p) ? 0 : 2) + (other(p) ? 1 : 0);
   const shown = [...rows].sort((a, b) => place(a) - place(b));
   useEffect(() => { setHand(new Map()); }, [supplierId, category, thickness, oldPrice]);
-  useEffect(() => { setConfirming(false); }, [hand, supplierId, category, thickness, price, oldPrice, near]);
+  useEffect(() => { setConfirming(false); }, [hand, supplierId, category, thickness, price, listPrice, oldPrice, near]);
 
   const isTicked = (p: Product) => hand.get(p.id) ?? auto(p);
   const chosen = rows.filter(isTicked);
-  const newPrice = Number(price);
-  const differs = (p: Product) => !noPrice(p) && !isAt(p, newPrice);
+  const newPrice = price === "" ? null : Number(price);   // null = leave as it is
+  const newList = listPrice === "" ? null : Number(listPrice);
+  const differs = (p: Product) => (newPrice != null && !noPrice(p) && !isAt(p, newPrice))
+    || (newList != null && p.listPrice != null && Number(p.listPrice) !== newList);
   const replaced = chosen.filter(differs).length;
   const fromOthers = chosen.filter(other).length;
   const supplierById = useMemo(() => new Map(suppliers.map((s) => [s.id, s])), [suppliers]);
@@ -95,16 +100,17 @@ export default function BulkPricePage() {
   }
   function ask() {
     setMsg(null);
-    if (!(newPrice > 0)) { setMsg({ kind: "err", text: t("Enter the new price.") }); return; }
+    if (newPrice == null && newList == null) { setMsg({ kind: "err", text: t("Enter a new selling price or list price.") }); return; }
+    if ([newPrice, newList].some((v) => v != null && !(v > 0))) { setMsg({ kind: "err", text: t("Price must be above 0") }); return; }
     if (!chosen.length) { setMsg({ kind: "err", text: t("Tick at least one product.") }); return; }
     setConfirming(true);
   }
   async function save() {
     setBusy(true); setMsg(null);
     try {
-      const r = await endpoints.bulkPrice(newPrice, chosen.map((p) => ({ id: p.id, oldLower: p.priceLower ?? null, oldUpper: p.priceUpper ?? null })));
+      const r = await endpoints.bulkPrice(newPrice, newList, chosen.map((p) => ({ id: p.id, oldLower: p.priceLower ?? null, oldUpper: p.priceUpper ?? null, oldList: p.listPrice ?? null })));
       setMsg({ kind: "ok", text: `${r.updated} ${t("products updated.")}` });
-      setPrice(""); setOldPrice(""); setHand(new Map());
+      setPrice(""); setListPrice(""); setOldPrice(""); setHand(new Map());
     } catch (e: any) { setMsg({ kind: "err", text: t(e.message) }); }
     setConfirming(false);
     await load();   // after a refusal too: shows the prices as they are now
@@ -133,12 +139,16 @@ export default function BulkPricePage() {
           <div className="field"><label>{t("Supplier")}</label>
             <SearchSelect under options={supplierOpts} value={supplierId} disabled={!thickness} placeholder={t("All suppliers")}
               onChange={setSupplierId} /></div>
-          <div className="field"><label htmlFor="new-price">{t("New price")} <span className="req">*</span></label>
+          <div className="field"><label htmlFor="new-price">{t("New selling price")}</label>
             <input id="new-price" className="inp num" type="number" min={0} step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} />
             <div className={hint}>{t("Low and high price both become this")}</div></div>
-          <div className="field"><label htmlFor="old-price">{t("Old price")}</label>
+          <div className="field"><label htmlFor="new-list-price">{t("New list price")}</label>
+            <input id="new-list-price" className="inp num" type="number" min={0} step="0.01" value={listPrice} onChange={(e) => setListPrice(e.target.value)} />
+            <div className={hint}>{t("A price left empty is not changed")}</div></div>
+          <div className="field"><label htmlFor="old-price">{t("Old selling price")}</label>
             <input id="old-price" className="inp num" type="number" min={0} step="0.01" value={oldPrice} onChange={(e) => setOldPrice(e.target.value)} />
             <div className={hint}>{oldPrice !== "" ? t("Products at this price or similar are ticked")
+              : listOnly ? (supplierId ? t("Empty: this supplier's products with no list price are ticked") : t("Empty: tick the products by hand"))
               : supplierId ? t("Empty: this supplier's products with no price are ticked") : t("Empty: the new price is compared")}</div></div>
           <div className="field"><label htmlFor="near">{t("Similar price within %")}</label>
             <input id="near" className="inp num" type="number" min={0} max={100} step="1" value={near} onChange={(e) => setNear(e.target.value)} />
@@ -150,7 +160,8 @@ export default function BulkPricePage() {
         <div className="mb-3 flex items-center gap-3 flex-wrap">
           {confirming ? (<>
             <div className="note font-semibold">
-              {t("New price for ticked products:")} {fmtMoney(newPrice)} · {chosen.length} {t("products")}
+              {t("New price for ticked products:")} {newPrice != null && <>{t("Selling price")} {fmtMoney(newPrice)} · </>}
+              {newList != null && <>{t("List price")} {fmtMoney(newList)} · </>}{chosen.length} {t("products")}
               {fromOthers > 0 && <> · {fromOthers} {t("from other suppliers")}</>}
               {replaced > 0 && <> · {replaced} {t("already priced differently, will be replaced")}</>}
             </div>
@@ -169,7 +180,7 @@ export default function BulkPricePage() {
               <th style={{ width: 44 }}><input type="checkbox" aria-label={t("Tick all")} title={t("Tick all")}
                 checked={rows.length > 0 && chosen.length === rows.length}
                 onChange={(e) => setHand(new Map(rows.map((p) => [p.id, e.target.checked])))} /></th>
-              <th>{t("Name")}</th><th>{t("Supplier")}</th><th>{t("Color")}</th><th>{t("Side")}</th><th className="num">{t("Price now")}</th>
+              <th>{t("Name")}</th><th>{t("Supplier")}</th><th>{t("Color")}</th><th>{t("Side")}</th><th className="num">{t("Selling price now")}</th><th className="num">{t("List price now")}</th>
             </tr></thead>
             <tbody>
               {shown.map((p) => (
@@ -184,6 +195,7 @@ export default function BulkPricePage() {
                   <td>{[p.color, p.colorCode].filter(Boolean).join(" ") || "—"}</td><td>{p.side || "—"}</td>
                   <td className="num">{noPrice(p) ? <span className="muted">{priceText(p)}</span>
                     : auto(p) ? priceText(p) : <span className="chip chip-today">{priceText(p)}</span>}</td>
+                  <td className="num">{p.listPrice == null ? <span className="muted">—</span> : fmtMoney(p.listPrice)}</td>
                 </tr>
               ))}
             </tbody>
