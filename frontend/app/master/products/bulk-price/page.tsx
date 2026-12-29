@@ -41,21 +41,23 @@ export default function BulkPricePage() {
   useEffect(() => { load(); endpoints.suppliers().then(setSuppliers).catch((e) => setMsg({ kind: "err", text: t(e.message) })); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // each list offers only what exists for the choices before it
-  const ofCategory = useMemo(() => products.filter((p) => category && catOf(p) === category), [products, category]);
-  const ofThickness = useMemo(() => ofCategory.filter((p) => thickness && thickOf(p) === thickness), [ofCategory, thickness]);
+  const ofSupplier = useMemo(() => products.filter((p) => !supplierId || p.supplierId === supplierId), [products, supplierId]);
+  const ofCategory = useMemo(() => ofSupplier.filter((p) => category && catOf(p) === category), [ofSupplier, category]);
+  // the same board of every supplier: similar prices are looked for in the other suppliers too
+  const ofThickness = useMemo(() => products.filter((p) => category && thickness && catOf(p) === category && thickOf(p) === thickness), [products, category, thickness]);
 
   const supplierOpts: Option[] = useMemo(() => {
-    const used = new Set(ofThickness.map((p) => p.supplierId));
+    const used = new Set(products.map((p) => p.supplierId));
     return [{ value: "", label: t("All suppliers") }, ...suppliers.filter((s) => used.has(s.id)).map((s) => ({ value: s.id, label: dn(s), sublabel: s.code, keywords: dnBoth(s) }))
       .sort((a, b) => a.label.localeCompare(b.label))];
-  }, [ofThickness, suppliers, t, dn, dnBoth]);
+  }, [products, suppliers, t, dn, dnBoth]);
   const count = (list: Product[], key: (p: Product) => string) => {
     const m = new Map<string, number>();
     list.forEach((p) => m.set(key(p), (m.get(key(p)) ?? 0) + 1));
     return Array.from(m);
   };
-  const categoryOpts: Option[] = useMemo(() => count(products, catOf).sort((a, b) => noneLast(a[0], b[0]) || a[0].localeCompare(b[0]))
-    .map(([c, n]) => ({ value: c, label: c === NONE ? t("None") : t(c), sublabel: `${n} ${t("products")}`, keywords: c })), [products, t]);
+  const categoryOpts: Option[] = useMemo(() => count(ofSupplier, catOf).sort((a, b) => noneLast(a[0], b[0]) || a[0].localeCompare(b[0]))
+    .map(([c, n]) => ({ value: c, label: c === NONE ? t("None") : t(c), sublabel: `${n} ${t("products")}`, keywords: c })), [ofSupplier, t]);
   const thicknessOpts: Option[] = useMemo(() => count(ofCategory, thickOf)
     .sort((a, b) => noneLast(a[0], b[0]) || a[0].localeCompare(b[0], undefined, { numeric: true }))
     .map(([v, n]) => ({ value: v, label: v === NONE ? t("None") : v, sublabel: `${n} ${t("products")}` })), [ofCategory, t]);
@@ -95,6 +97,13 @@ export default function BulkPricePage() {
   const fromOthers = chosen.filter(other).length;
   const supplierById = useMemo(() => new Map(suppliers.map((s) => [s.id, s])), [suppliers]);
 
+  /** Category and thickness stay when the new supplier has them too. */
+  function pickSupplier(v: string) {
+    const has = (f: (p: Product) => boolean) => products.some((p) => (!v || p.supplierId === v) && f(p));
+    setSupplierId(v);
+    if (!has((p) => catOf(p) === category)) { setCategory(""); setThickness(""); }
+    else if (!has((p) => catOf(p) === category && thickOf(p) === thickness)) setThickness("");
+  }
   function toggle(p: Product) {
     setHand((old) => new Map(old).set(p.id, !isTicked(p)));
   }
@@ -130,15 +139,15 @@ export default function BulkPricePage() {
 
       <div className="card p-5 mb-4">
         <div className="form-grid cols-3">
+          <div className="field"><label>{t("Supplier")}</label>
+            <SearchSelect under autoFocus options={supplierOpts} value={supplierId} placeholder={t("All suppliers")}
+              onChange={pickSupplier} /></div>
           <div className="field"><label>{t("Category")} <span className="req">*</span></label>
-            <SearchSelect under required autoFocus options={categoryOpts} value={category} placeholder={t("Select…")}
-              onChange={(v) => { setCategory(v); setThickness(""); setSupplierId(""); }} /></div>
+            <SearchSelect under required options={categoryOpts} value={category} placeholder={t("Select…")}
+              onChange={(v) => { setCategory(v); setThickness(""); }} /></div>
           <div className="field"><label>{t("Thickness")} <span className="req">*</span></label>
             <SearchSelect under required options={thicknessOpts} value={thickness} disabled={!category} placeholder={t("Select…")}
-              onChange={(v) => { setThickness(v); setSupplierId(""); }} /></div>
-          <div className="field"><label>{t("Supplier")}</label>
-            <SearchSelect under options={supplierOpts} value={supplierId} disabled={!thickness} placeholder={t("All suppliers")}
-              onChange={setSupplierId} /></div>
+              onChange={setThickness} /></div>
           <div className="field"><label htmlFor="new-price">{t("New selling price")}</label>
             <input id="new-price" className="inp num" type="number" min={0} step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} />
             <div className={hint}>{t("Low and high price both become this")}</div></div>
