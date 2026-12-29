@@ -9,6 +9,7 @@ import { endpoints, fmtDate, type CreditCustomer } from "@/lib/api";
 import { fmtDrCr, today } from "@/lib/fmt";
 import { downloadXlsx } from "@/lib/xlsx";
 import { useI18n } from "@/lib/i18n";
+import IconButton from "@/components/IconButton";
 
 type Filter = "ALL" | "PAID" | "DUE";
 
@@ -84,8 +85,8 @@ export default function CreditCustomersPage() {
       <PageHeader crumbs={["Accounting", "Reports"]} title={t("Credit customers & letters")}
         subtitle={t("Every credit customer with the balance on a date, and New Year letters to print.")}
         actions={<>
-          <button type="button" className="btn btn-print" disabled={!shown.length} onClick={listPdf}>{t("Download PDF")}</button>
-          <button type="button" className="btn btn-print" disabled={!shown.length} onClick={excel}>{t("Download Excel")}</button>
+          <IconButton kind="pdf" title={t("Download PDF")} disabled={!shown.length} onClick={listPdf} />
+          <IconButton kind="excel" title={t("Download Excel")} disabled={!shown.length} onClick={excel} />
         </>} />
       <div className="flex flex-wrap items-end gap-3 mb-3">
         <div className="field" style={{ width: 170 }}><label>{t("Balance as at")}</label>
@@ -114,8 +115,7 @@ export default function CreditCustomersPage() {
           <label className="flex items-center gap-2 text-[13px] pb-1.5" title={t("Untick when printing on the company pad")}>
             <input type="checkbox" checked={letterhead} onChange={(e) => setLetterhead(e.target.checked)} />{t("Print letterhead")}
             <span className="muted">({t("Untick when printing on the company pad")})</span></label>
-          <button type="button" className="btn btn-print" disabled={busy || !picked.size || !letterDate} onClick={letters}>
-            {busy ? t("Generating…") : `${t("Download letters")} (${picked.size})`}</button>
+          <IconButton kind="letter" title={t("Download letters")} count={picked.size} busy={busy} disabled={!picked.size || !letterDate} onClick={letters} />
         </div>
         <div className="h-4 leading-4 text-[11px] muted mt-1">{due ? t("This letter states the amount due and asks for payment. Only customers with a due can be ticked.") : t("The letter says all dues are paid, so customers with a due cannot be ticked.")}</div>
       </div>

@@ -13,7 +13,8 @@ import {
 import TopMessage from "@/components/TopMessage";
 import { nextField } from "@/lib/enterNav";
 import { useStepCheck, type Problem } from "@/lib/useStepCheck";
-import { History, Printer, ScrollText, Undo2 } from "lucide-react";
+import { History, ScrollText, Undo2 } from "lucide-react";
+import IconButton from "@/components/IconButton";
 
 const money = (n: number) => Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -240,8 +241,8 @@ export default function PurchaseReturnsPage() {
                 <td className="num font-medium">{money(r.goods_value)}</td>
                 <td style={{ whiteSpace: "nowrap" }}>
                   <span className="inline-flex gap-1">
-                    <button className="btn btn-print btn-sm" onClick={() => printNote(r.id, "en")}><Printer size={13} className="mr-1" />PDF</button>
-                    <button className="btn btn-print btn-sm" onClick={() => printNote(r.id, "bn")}>বাংলা</button>
+                    <IconButton kind="print" title={t("Print in English")} onClick={() => printNote(r.id, "en")} />
+                    <IconButton kind="bangla" title={t("Print in Bangla")} onClick={() => printNote(r.id, "bn")} />
                   </span></td>
               </tr>
             ))}

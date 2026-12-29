@@ -2,7 +2,6 @@
 import DateInput from "@/components/DateInput";
 
 import { useCallback, useEffect, useState } from "react";
-import { Download } from "lucide-react";
 import {
   endpoints, fmtDate, type AuditAction, type AuditDetail, type AuditEntry, type AuditFacets, type AuditFilter,
 } from "@/lib/api";
@@ -11,6 +10,7 @@ import { useI18n } from "@/lib/i18n";
 import PageHeader from "@/components/PageHeader";
 import Drawer from "@/components/Drawer";
 import TopMessage from "@/components/TopMessage";
+import IconButton from "@/components/IconButton";
 
 const PAGE_SIZE = 50;
 const EMPTY: AuditFilter = { user: "", module: "", action: "", from: "", to: "", recordId: "", q: "" };
@@ -143,7 +143,7 @@ export default function ActivityLogPage() {
     <div>
       <PageHeader crumbs={["Administration"]} title={t("Activity Log")}
         subtitle={t("Every create, update and delete, and who did it. Entries cannot be changed or removed.")}
-        actions={<button className="btn-ghost" onClick={exportCsv}><Download size={14} className="mr-1.5" />{t("Export CSV")}</button>} />
+        actions={<IconButton kind="excel" title={t("Export CSV")} onClick={exportCsv} />} />
 
       {/* toolbar: search + filters */}
       <div className="flex flex-wrap items-end gap-3 mb-3">

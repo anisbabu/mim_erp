@@ -12,6 +12,7 @@ import { banglaName, followBanglaName } from "@/lib/banglaName";
 import { today, fmtMoney } from "@/lib/fmt";
 import { downloadXlsx } from "@/lib/xlsx";
 import { savePdf } from "@/components/reports/ReportKit";
+import IconButton from "@/components/IconButton";
 
 export default function CustomersPage() {
   const { t, dn, dnBoth, lang } = useI18n();
@@ -436,8 +437,8 @@ export default function CustomersPage() {
         <div style={{ width: 260 }}>
           <SearchSelect options={spPickOpts} value={spPick} onChange={(v) => setSpPick(v)} placeholder={t("All salespersons")} /></div>
         {spPick && <>
-          <button type="button" className="btn btn-print" onClick={downloadPdf}>{t("Download PDF")}</button>
-          <button type="button" className="btn btn-print" onClick={downloadExcel}>{t("Download Excel")}</button>
+          <IconButton kind="pdf" title={t("Download PDF")} onClick={downloadPdf} />
+          <IconButton kind="excel" title={t("Download Excel")} onClick={downloadExcel} />
         </>}
         <button className="btn-ghost" disabled={searching} onClick={() => setOpen(new Set(Object.keys(childrenOf)))}>{t("Expand all")}</button>
         <button className="btn-ghost" disabled={searching} onClick={() => setOpen(new Set())}>{t("Collapse all")}</button>

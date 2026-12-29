@@ -12,6 +12,7 @@ import { today } from "@/lib/fmt";
 import { downloadXlsx } from "@/lib/xlsx";
 import { useI18n } from "@/lib/i18n";
 import { CATEGORIES } from "@/lib/productForm";
+import IconButton from "@/components/IconButton";
 
 export type MultiLocationMode = "item" | "group" | "category";
 
@@ -143,8 +144,8 @@ export default function MultiLocation({ mode }: { mode: MultiLocationMode }) {
       <PageHeader crumbs={["Inventory", "Reports"]} title={title}
         subtitle={t("Quantity in each warehouse at the end of the day, item by item.")}
         actions={<>
-          <button type="button" className="btn btn-print" disabled={!ready} onClick={downloadPdf}>{t("Download PDF")}</button>
-          <button type="button" className="btn btn-print" disabled={!ready} onClick={downloadExcel}>{t("Download Excel")}</button>
+          <IconButton kind="pdf" title={t("Download PDF")} disabled={!ready} onClick={downloadPdf} />
+          <IconButton kind="excel" title={t("Download Excel")} disabled={!ready} onClick={downloadExcel} />
         </>} />
       <div className="flex flex-wrap items-end gap-3 mb-3">
         <div className="flex gap-1 pb-0.5" role="group" aria-label={t("Board / Hardware")}>

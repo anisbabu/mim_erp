@@ -10,10 +10,10 @@ import SearchSelect, { type Option } from "@/components/SearchSelect";
 import BankSelect from "@/components/BankSelect";
 import { endpoints, fmtDate, type Supplier, type Customer, type PaymentRow, type PartyOpenItems, type ReceiptNotice } from "@/lib/api";
 import TopMessage from "@/components/TopMessage";
-import { FilePlus2, ListChecks, History, Printer, ScrollText, Hand, ArrowDownNarrowWide, Eraser } from "lucide-react";
-import { WhatsAppIcon } from "@/components/Icons";
+import { FilePlus2, ListChecks, History, ScrollText, Hand, ArrowDownNarrowWide, Eraser } from "lucide-react";
 import ReceiptNotices from "@/components/ReceiptNotices";
 import { useStepCheck, type Problem } from "@/lib/useStepCheck";
+import IconButton from "@/components/IconButton";
 
 type Dir = "IN" | "OUT";
 const money = (n: number) => Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -316,8 +316,8 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
         </div>
         <TopMessage msg={check.msg ?? msg}>
           {msg?.id && <span className="flex gap-1.5 shrink-0">
-            <button className="btn btn-print btn-sm" title={t("Print in English")} onClick={() => printVoucher(msg.id!, "en")}><Printer size={16} className="mr-1.5 shrink-0" />English</button>
-            <button className="btn btn-print btn-sm" title={t("Print in Bangla")} onClick={() => printVoucher(msg.id!, "bn")}><Printer size={16} className="mr-1.5 shrink-0" />বাংলা</button></span>}
+            <IconButton kind="print" title={t("Print in English")} onClick={() => printVoucher(msg.id!, "en")} />
+            <IconButton kind="bangla" title={t("Print in Bangla")} onClick={() => printVoucher(msg.id!, "bn")} /></span>}
         </TopMessage>
       </div>
 
@@ -357,9 +357,9 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
                 <td className="num font-medium">{money(r.amount)}</td>
                 <td style={{ whiteSpace: "nowrap" }}>
                   <span className="inline-flex gap-1">
-                    <button className="btn btn-print btn-sm" title={t("Print in English")} onClick={() => printVoucher(r.id, "en")}><Printer size={16} className="mr-1.5 shrink-0" />English</button>
-                    <button className="btn btn-print btn-sm" title={t("Print in Bangla")} onClick={() => printVoucher(r.id, "bn")}><Printer size={16} className="mr-1.5 shrink-0" />বাংলা</button>
-                    {!isPay && <button className="btn btn-sm gap-1.5" title={t("Send receipt on WhatsApp")} onClick={() => notify(r.id, lang)}><WhatsAppIcon />{t("WhatsApp")}</button>}
+                    <IconButton kind="print" title={t("Print in English")} onClick={() => printVoucher(r.id, "en")} />
+                    <IconButton kind="bangla" title={t("Print in Bangla")} onClick={() => printVoucher(r.id, "bn")} />
+                    {!isPay && <IconButton kind="whatsapp" title={t("Send receipt on WhatsApp")} onClick={() => notify(r.id, lang)} />}
                   </span>
                 </td>
               </tr>

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { endpoints, fmtDate, type FinancialYear } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
+import IconButton from "@/components/IconButton";
 
 const SAVED_PREFIX = "mim_rpt_";
 
@@ -79,8 +80,8 @@ export function Toolbar({ children, onPdf }: { children: ReactNode; onPdf?: () =
     <div className="no-print flex flex-wrap items-end justify-between gap-3 mb-4">
       <div className="flex flex-wrap items-end gap-3">{children}</div>
       <div className="flex gap-2">
-        {onPdf && <button className="btn btn-print btn-sm" onClick={onPdf}>{t("Download PDF")}</button>}
-        <button className="btn btn-print btn-sm" onClick={() => window.print()}>{t("Print")}</button>
+        {onPdf && <IconButton kind="pdf" title={t("Download PDF")} onClick={onPdf} />}
+        <IconButton kind="print" title={t("Print")} onClick={() => window.print()} />
       </div>
     </div>
   );

@@ -10,6 +10,7 @@ import { endpoints, fmtDate, type LedgerLine, type Product, type StoreLedger, ty
 import { today } from "@/lib/fmt";
 import { downloadXlsx } from "@/lib/xlsx";
 import { useI18n } from "@/lib/i18n";
+import IconButton from "@/components/IconButton";
 
 const VOUCHER: Record<string, string> = {
   OPENING: "Stock opening", GRN: "Purchase receive", SALE: "Sales challan", SALE_RETURN: "Sales return",
@@ -166,8 +167,8 @@ export default function StoreLedgerPage() {
       <PageHeader crumbs={["Inventory", "Reports"]} title={title}
         subtitle={t("Every receipt and issue of each item, with the running balance at cost.")}
         actions={<>
-          <button type="button" className="btn btn-print" disabled={!sheet} onClick={downloadPdf}>{t("Download PDF")}</button>
-          <button type="button" className="btn btn-print" disabled={!sheet} onClick={downloadExcel}>{t("Download Excel")}</button>
+          <IconButton kind="pdf" title={t("Download PDF")} disabled={!sheet} onClick={downloadPdf} />
+          <IconButton kind="excel" title={t("Download Excel")} disabled={!sheet} onClick={downloadExcel} />
         </>} />
       <div className="flex flex-wrap items-end gap-3 mb-3">
         <div className="flex gap-1 pb-0.5" role="group" aria-label={t("Board / Hardware")}>

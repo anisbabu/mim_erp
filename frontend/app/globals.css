@@ -284,6 +284,8 @@ html.dark {
   }
   .btn-ghost:hover:not(:disabled) { background: var(--btn2-hover); border-color: var(--btn2-hover); }
   .btn-sm { @apply h-7 px-2.5 text-[12px]; }
+  /* icon-only print / download / WhatsApp button (components/IconButton.tsx) */
+  .btn-square { @apply h-8 px-1 shrink-0; min-width: 2rem; }
   .btn-danger-ghost { color: #dc2626; background: transparent; border-color: #fca5a5; }
   .btn-danger-ghost:hover { background: #fef2f2; }
   html.dark .btn-danger-ghost { color: #fca5a5; border-color: #4c0519; }

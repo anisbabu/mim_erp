@@ -6,6 +6,7 @@ import { beep } from "@/lib/beep";
 import { useI18n } from "@/lib/i18n";
 import TopMessage, { type Msg } from "@/components/TopMessage";
 import { shareOnWhatsApp } from "@/lib/whatsapp";
+import IconButton from "@/components/IconButton";
 
 const PAGE_SIZE = 20;
 
@@ -125,14 +126,8 @@ export default function ChallanListPage() {
                   </td>
                   <td className="text-right">
                     <div className="flex items-center justify-end gap-2">
-                      <button className="btn btn-print btn-sm" disabled={loading} title={t("Print warehouse gate-pass token (with QR)")}
-                        onClick={() => openToken(dc.id)}>
-                        {loading ? "…" : `🖨 ${t("Print")}`}
-                      </button>
-                      <button className="btn btn-share btn-sm" disabled={loading} title={t("Send to customer's WhatsApp")}
-                        onClick={() => shareChallan(dc.id)}>
-                        ↗ {t("Share")}
-                      </button>
+                      <IconButton kind="print" title={t("Print warehouse gate-pass token (with QR)")} busy={loading} onClick={() => openToken(dc.id)} />
+                      <IconButton kind="whatsapp" title={t("Send to customer's WhatsApp")} disabled={loading} onClick={() => shareChallan(dc.id)} />
                     </div>
                   </td>
                 </tr>

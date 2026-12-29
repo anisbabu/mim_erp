@@ -9,6 +9,7 @@ import { useI18n } from "@/lib/i18n";
 import { banglaName } from "@/lib/banglaName";
 import { endpoints, type DetailStockRow, type StockStatusRow, type StockSummaryRow, type PdfTable,
   type Product, type Warehouse, type Supplier, fmtDate } from "@/lib/api";
+import IconButton from "@/components/IconButton";
 
 const PAGE_SIZE = 20;
 type View = "all" | "product" | "warehouse" | "supplier" | "custom" | "summary";
@@ -458,8 +459,7 @@ export default function StockPage() {
     <div>
       <PageHeader crumbs={["Inventory"]} title={t("Stock on hand")}
         subtitle={t("Live quantity and FIFO value per product and warehouse.")}
-        actions={<button className="btn btn-print" onClick={downloadPdf} disabled={downloading || filtered.length === 0}>
-          {downloading ? t("Generating…") : t("Download PDF")}</button>} />
+        actions={<IconButton kind="pdf" title={t("Download PDF")} busy={downloading} disabled={filtered.length === 0} onClick={downloadPdf} />} />
 
       {/* filters: any one, or any combination */}
       <div className="card p-3 mb-3">

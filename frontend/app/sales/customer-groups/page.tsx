@@ -8,6 +8,7 @@ import { endpoints, type GroupNode } from "@/lib/api";
 import { downloadCsv, fmtMoney, today } from "@/lib/fmt";
 import { savePdf } from "@/components/reports/ReportKit";
 import { useI18n } from "@/lib/i18n";
+import IconButton from "@/components/IconButton";
 
 /** One row of the tree: a salesperson (top) or a customer under them, with its sub-groups/customers below. */
 type Tree = {
@@ -195,8 +196,8 @@ export default function CustomerGroupsPage() {
         <button type="button" className="btn-ghost" onClick={collapseAll}>{t("Collapse all")}</button>
         {spNode && (
           <div className="flex gap-2 ml-auto">
-            <button type="button" className="btn btn-print" onClick={downloadPdf}>{t("Download PDF")}</button>
-            <button type="button" className="btn btn-print" onClick={downloadExcel}>{t("Download Excel")}</button>
+            <IconButton kind="pdf" title={t("Download PDF")} onClick={downloadPdf} />
+            <IconButton kind="excel" title={t("Download Excel")} onClick={downloadExcel} />
           </div>
         )}
       </div>

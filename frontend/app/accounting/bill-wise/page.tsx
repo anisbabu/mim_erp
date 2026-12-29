@@ -9,6 +9,7 @@ import { endpoints, fmtDate, type BillWiseReport, type Customer, type Supplier, 
 import { fmtDrCr, fmtMoney, today } from "@/lib/fmt";
 import { downloadXlsx, type XlsxRow } from "@/lib/xlsx";
 import { useI18n } from "@/lib/i18n";
+import IconButton from "@/components/IconButton";
 
 /** Bill wise details: open bills on a date, the payments against each, party and group totals, days overdue. */
 export default function BillWisePage() {
@@ -89,7 +90,7 @@ export default function BillWisePage() {
       <div className="no-print">
         <PageHeader crumbs={["Accounting", "Reports"]} title={t("Bill wise details")}
           subtitle={t("Every open bill on a date, with the payments against it and the days overdue.")}
-          actions={<button type="button" className="btn btn-print" disabled={!rep} onClick={excel}>{t("Download Excel")}</button>} />
+          actions={<IconButton kind="excel" title={t("Download Excel")} disabled={!rep} onClick={excel} />} />
       </div>
       <Toolbar onPdf={rep ? () => savePdf(() => endpoints.reportPdfQuery("reports/bill-wise", query, lang), `${file}.pdf`, setErr) : undefined}>
         <div className="field"><label>{t("Party type")}</label>

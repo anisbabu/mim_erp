@@ -9,7 +9,8 @@ import { fmtMoney, today } from "@/lib/fmt";
 import { useI18n } from "@/lib/i18n";
 import TopMessage from "@/components/TopMessage";
 import { useStepCheck, type Problem } from "@/lib/useStepCheck";
-import { ScrollText, History, Printer } from "lucide-react";
+import { ScrollText, History } from "lucide-react";
+import IconButton from "@/components/IconButton";
 
 /** Contra voucher: cash deposited to bank, cash withdrawn, bank to bank. */
 export default function ContraPage() {
@@ -123,8 +124,8 @@ export default function ContraPage() {
                 <td className="num font-medium">{fmtMoney(r.amount)}</td>
                 <td style={{ whiteSpace: "nowrap" }}>
                   <span className="inline-flex gap-1">
-                    <button className="btn btn-print btn-sm" onClick={() => printCv(r.id, "en")}><Printer size={13} className="mr-1" />PDF</button>
-                    <button className="btn btn-print btn-sm" onClick={() => printCv(r.id, "bn")}>বাংলা</button>
+                    <IconButton kind="print" title={t("Print in English")} onClick={() => printCv(r.id, "en")} />
+                    <IconButton kind="bangla" title={t("Print in Bangla")} onClick={() => printCv(r.id, "bn")} />
                   </span></td>
               </tr>
             ))}

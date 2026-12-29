@@ -14,7 +14,8 @@ import {
 import TopMessage from "@/components/TopMessage";
 import { nextField } from "@/lib/enterNav";
 import { useStepCheck, type Problem } from "@/lib/useStepCheck";
-import { History, Printer, ScrollText, Undo2 } from "lucide-react";
+import { History, ScrollText, Undo2 } from "lucide-react";
+import IconButton from "@/components/IconButton";
 
 const money = (n: number) => Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const DELIVERED = ["DELIVERED", "PARTIALLY_DELIVERED", "INVOICED", "CLOSED"];
@@ -218,7 +219,7 @@ export default function SalesReturnsPage() {
             </>
           )}
           <TopMessage msg={check.msg ?? msg}>
-            {msg?.id && <button className="btn btn-print btn-sm shrink-0" onClick={() => pdf(msg.id!, "credit-note")}>{t("Download PDF")}</button>}
+            {msg?.id && <IconButton kind="pdf" title={t("Download PDF")} onClick={() => pdf(msg.id!, "credit-note")} />}
           </TopMessage>
         </div>
       )}
@@ -253,7 +254,7 @@ export default function SalesReturnsPage() {
                 <td className="font-mono text-[13px]">{r.so_no}</td>
                 <td className="muted">{r.reason}</td>
                 <td className="num font-medium">{money(r.goods_value)}</td>
-                <td><button className="btn btn-print btn-sm" onClick={() => pdf(r.id, r.credit_note_no ?? r.return_no)}><Printer size={13} className="mr-1" />{t("PDF")}</button></td>
+                <td><IconButton kind="pdf" title={t("Download PDF")} onClick={() => pdf(r.id, r.credit_note_no ?? r.return_no)} /></td>
               </tr>
             ))}
             {shown.length === 0 && (

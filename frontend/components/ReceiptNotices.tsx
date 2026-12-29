@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { WhatsAppIcon } from "@/components/Icons";
 import { endpoints, type ReceiptNotice } from "@/lib/api";
+import IconButton from "@/components/IconButton";
 
 const ROLE = { CUSTOMER: "Customer", SALESPERSON: "Salesperson", OWNER: "Owner" } as const;
 
@@ -83,9 +84,10 @@ export default function ReceiptNotices({ id, lang, list, onClose }: { id: string
             {n.status === "FAILED" && <div className="req text-[13px]">{t("Could not send by itself")}: {n.error}</div>}
             {n.status === "SENT" ? <span className="chip bg-emerald-50 text-emerald-700 self-start">{t("Sent by itself")}</span>
               : n.waUrl ? (
-                <button type="button" className="btn gap-1.5" disabled={!pic && !warn} onClick={() => send(n, i)}>
-                  <WhatsAppIcon />{t("Send on WhatsApp")}{opened[i] ? ` · ${t("Opened")}` : ""}
-                </button>)
+                <span className="inline-flex items-center gap-2">
+                  {opened[i] && <span className="chip">{t("Opened")}</span>}
+                  <IconButton kind="whatsapp" title={t("Send on WhatsApp")} disabled={!pic && !warn} onClick={() => send(n, i)} />
+                </span>)
               : <span className="req">{t("No valid mobile number")}</span>}
           </div>
         ))}

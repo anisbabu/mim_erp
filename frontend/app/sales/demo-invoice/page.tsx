@@ -12,7 +12,8 @@ import { endpoints, fmtDate, type Customer, type DemoInvoiceRow, type Product, t
 import TopMessage from "@/components/TopMessage";
 import { productKeywords } from "@/lib/productSearch";
 import { useProductStock } from "@/lib/productStock";
-import { History, Printer, UserRound } from "lucide-react";
+import { History, UserRound } from "lucide-react";
+import IconButton from "@/components/IconButton";
 
 type Row = { pid: string; custom: boolean; name: string; unit: string; qty: string; price: string; disc: string };
 const blank = (): Row => ({ pid: "", custom: false, name: "", unit: "", qty: "1", price: "", disc: "" });
@@ -292,7 +293,7 @@ export default function DemoInvoicePage() {
                 <td className="num font-medium">{money(Number(r.total))}</td>
                 <td style={{ whiteSpace: "nowrap" }}>
                   <button className="btn-ghost btn-sm" onClick={() => openSaved(r.id)}>{t("Open")}</button>{" "}
-                  <button className="btn btn-print btn-sm" onClick={() => pdfOf(r)}><Printer size={13} className="mr-1" />{t("PDF")}</button>{" "}
+                  <IconButton kind="pdf" title={t("Download PDF")} onClick={() => pdfOf(r)} />{" "}
                   {r.so_no
                     ? <span className="chip bg-slate-100 text-slate-600">{r.so_no}</span>
                     : <button className="btn-ghost btn-sm" onClick={() => router.push(`/sales/new?demo=${r.id}`)}>{t("Submit to sales")}</button>}

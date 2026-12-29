@@ -2,13 +2,14 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { MessageCircle, Phone } from "lucide-react";
+import { Phone } from "lucide-react";
 import PageHeader from "@/components/PageHeader";
 import SearchSelect, { type Option } from "@/components/SearchSelect";
 import TopMessage, { type Msg } from "@/components/TopMessage";
 import { endpoints, fmtDate, type Customer, type CustomerOverview } from "@/lib/api";
 import { fmtMoney } from "@/lib/fmt";
 import { useI18n } from "@/lib/i18n";
+import IconButton from "@/components/IconButton";
 
 const n = (v: unknown) => Number(v) || 0;
 
@@ -68,9 +69,7 @@ export default function CustomerPage() {
         subtitle={t("Everything about one customer: what they buy, what they owe, goods still to take.")}
         actions={d ? <>
           {d.mobile && <a className="btn-ghost" href={`tel:${d.mobile}`}><Phone size={14} className="inline mr-1" />{t("Call")}</a>}
-          <button className="btn btn-share" onClick={sendLink} disabled={busy}>
-            <MessageCircle size={14} className="inline mr-1" />{t("Send customer link on WhatsApp")}
-          </button>
+          <IconButton kind="whatsapp" title={t("Send customer link on WhatsApp")} disabled={busy} onClick={sendLink} />
         </> : null} />
 
       <div className="mb-4 max-w-xl">

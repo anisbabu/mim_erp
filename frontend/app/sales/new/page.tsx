@@ -21,6 +21,7 @@ import { isMarketBill, salesCustomers } from "@/lib/salesCustomers";
 import TopMessage from "@/components/TopMessage";
 import { useStepCheck, type Problem } from "@/lib/useStepCheck";
 import { banglaName } from "@/lib/banglaName";
+import IconButton from "@/components/IconButton";
 
 /** serviceCost/serviceSupplierId only apply when the chosen product is a Service (e.g. Pasting): what
  *  we pay the outside vendor who actually does the work, and which vendor — there's no stock/FIFO cost
@@ -883,13 +884,13 @@ export default function NewSalePage() {
         </button>
         <TopMessage msg={check.msg ?? msg}>
           {waSo && !check.msg && msg?.kind === "ok" && (
-            <button type="button" className="btn btn-share btn-sm" onClick={() => {
+            <IconButton kind="whatsapp" title={t("Send invoice on WhatsApp")} onClick={() => {
               const so = waSo;
               shareOnWhatsApp(() => endpoints.shareOrderInvoiceWhatsApp(so.id, lang))
                 .then(({ sentTo, how }) => { setWaSo(null); setMsg({ kind: "ok", text: how === "sent"
                   ? `${t("Sent to WhatsApp")} ${sentTo}` : `${so.no}: ${t("WhatsApp opened for")} ${sentTo}. ${t("Press Send there.")}` }); })
                 .catch((e: any) => setMsg({ kind: "err", text: `${t("Invoice not sent to WhatsApp")}: ${e.message}` }));
-            }}>{t("Send invoice on WhatsApp")}</button>
+            }} />
           )}
         </TopMessage>
       </div>
