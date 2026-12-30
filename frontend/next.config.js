@@ -1,7 +1,11 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   async redirects() {
-    return [{ source: '/sales/challans', destination: '/sales/tokens', permanent: false }];   // old address of the token list
+    // old addresses of the token pages
+    return [
+      { source: '/sales/challan', destination: '/sales/token', permanent: false },
+      { source: '/sales/challans', destination: '/sales/tokens', permanent: false },
+    ];
   },
   async rewrites() {
     // In dev, proxy to local Spring Boot. On Render, BACKEND_URL points at the

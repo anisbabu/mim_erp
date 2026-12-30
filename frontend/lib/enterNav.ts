@@ -5,7 +5,7 @@ import { useEffect } from "react";
  * App-wide "Enter = next field, Enter on the last field = Save" for every form in the app
  * (Drawer forms and page `.card` forms alike). Bubble-phase (not capture) so it only acts
  * after a field's own onKeyDown has had a chance to call preventDefault() — the fast
- * product-entry line-item tables (sales/new, purchase/orders/new, sales/challan) and
+ * product-entry line-item tables (sales/new, purchase/orders/new, sales/token) and
  * SearchSelect's own Enter-to-pick rely on that to keep their existing behavior untouched.
  */
 export function useEnterNav() {
