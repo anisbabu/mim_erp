@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type CSSProperties } from "react";
 import Select from "@/components/Select";
 import {
   endpoints, type Product, type Warehouse, type Shop, type Customer, type Supplier, type WarehouseStock, type UserView, type Account,
@@ -55,6 +55,9 @@ function spreadDiscount(lines: DetailLine[], off: number): Map<DetailLine, numbe
   return out;
 }
 
+/** A price with at most 2 digits after the point, as it is saved; shorter ones stay as typed. */
+const price2 = (v: string) => (/\.\d{3,}|e/i.test(v) ? (Math.round(Number(v) * 100) / 100).toFixed(2) : v);
+
 /** discount is a % of the line's gross (qty × unit price) — the flat amount the backend expects. */
 function lineDiscountAmt(l: DetailLine): number {
   const gross = Number(l.qty) * Number(l.unitPrice) || 0;
@@ -92,6 +95,19 @@ function detailName(d: DetailLine, p: Product | undefined, bn: boolean): string 
 function autoName(details: DetailLine[], products: Product[], bn: boolean): string {
   const names = details.map((d) => detailName(d, products.find((p) => p.id === d.productId), bn));
   return Array.from(new Set(names.filter(Boolean))).join(" + ").slice(0, 255);
+}
+
+/** The gross total: typing in it sets the unit price. The typed text stays as it is until the field is left,
+ *  so "10000" is not turned into "1.00" after its first digit. */
+function TotalInput({ total, onTotal, onDone, className, style }:
+    { total: number; onTotal: (v: number) => void; onDone: () => void; className: string; style?: CSSProperties }) {
+  const [text, setText] = useState<string | null>(null);
+  return (
+    <input className={className} style={style} type="number" data-total min={0} placeholder="0.00"
+      value={text ?? (total ? total.toFixed(2) : "")}
+      onChange={(e) => { setText(e.target.value); onTotal(Number(e.target.value)); }}
+      onBlur={() => { if (text !== null) { setText(null); onDone(); } }} />
+  );
 }
 
 export default function NewSalePage() {
@@ -277,7 +293,7 @@ export default function NewSalePage() {
       setStockPanel(s);
       // unit price defaults to the FIFO cost of whichever warehouse has it first — just a starting point
       const first = s.filter((x) => x.qty > 0)[0];
-      if (first?.unitCost != null) updateDetail(mi, di, { unitPrice: String(first.unitCost) });
+      if (first?.unitCost != null) updateDetail(mi, di, { unitPrice: Number(first.unitCost).toFixed(2) });
     } catch { setStockPanel([]); }
   }
 
@@ -665,7 +681,7 @@ export default function NewSalePage() {
                         <td className="text-right align-top">
                           <input className={`inp text-right tabular-nums ${check.bad(`price-${mi}-${di}`)}`}
                             style={{ width: 96, marginLeft: "auto" }}
-                            type="number" min={0} value={l.unitPrice}
+                            type="number" min={0} value={price2(l.unitPrice)}
                             onChange={(e) => updateDetail(mi, di, { unitPrice: e.target.value })} />
                           <div className="h-4 mt-1" />
                         </td>
@@ -684,10 +700,9 @@ export default function NewSalePage() {
                           </td>
                         )}
                         <td className="text-right align-top">
-                          <input className="inp text-right tabular-nums" style={{ width: 105, marginLeft: "auto" }}
-                            type="number" data-total min={0} value={grossTotal ? grossTotal.toFixed(2) : ""}
-                            onChange={(e) => { const tot = Number(e.target.value), q = Number(l.qty); if (q > 0) updateDetail(mi, di, { unitPrice: String(tot / q) }); }}
-                            placeholder="0.00" />
+                          <TotalInput className="inp text-right tabular-nums" style={{ width: 105, marginLeft: "auto" }} total={grossTotal}
+                            onTotal={(tot) => { const q = Number(l.qty); if (q > 0) updateDetail(mi, di, { unitPrice: String(tot / q) }); }}
+                            onDone={() => updateDetail(mi, di, { unitPrice: l.unitPrice && Number(l.unitPrice).toFixed(2) })} />
                           <div className="h-4 mt-1" />
                         </td>
                         <td className="text-right align-top pt-2">
@@ -782,15 +797,14 @@ export default function NewSalePage() {
                       <div>
                         <label className="text-xs muted block mb-1">{t("Unit price")}</label>
                         <input className={`inp text-right tabular-nums w-full ${check.bad(`price-${mi}-${di}`)}`}
-                          type="number" min={0} value={l.unitPrice}
+                          type="number" min={0} value={price2(l.unitPrice)}
                           onChange={(e) => updateDetail(mi, di, { unitPrice: e.target.value })} />
                       </div>
                       <div>
                         <label className="text-xs muted block mb-1">{t("Gross total")}</label>
-                        <input className="inp text-right tabular-nums w-full" type="number" data-total min={0}
-                          value={grossTotal ? grossTotal.toFixed(2) : ""}
-                          onChange={(e) => { const tot = Number(e.target.value), q = Number(l.qty); if (q > 0) updateDetail(mi, di, { unitPrice: String(tot / q) }); }}
-                          placeholder="0.00" />
+                        <TotalInput className="inp text-right tabular-nums w-full" total={grossTotal}
+                          onTotal={(tot) => { const q = Number(l.qty); if (q > 0) updateDetail(mi, di, { unitPrice: String(tot / q) }); }}
+                          onDone={() => updateDetail(mi, di, { unitPrice: l.unitPrice && Number(l.unitPrice).toFixed(2) })} />
                       </div>
                     </div>
                     {mode === "discount" && (
