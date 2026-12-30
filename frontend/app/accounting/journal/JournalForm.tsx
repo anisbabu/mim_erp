@@ -12,9 +12,12 @@ import { useI18n } from "@/lib/i18n";
 import { useStepCheck, type Problem } from "@/lib/useStepCheck";
 import SalaryForm, { type SalaryMode } from "./SalaryForm";
 
-/** auto = the user has not typed this line's amount, so the form keeps it at whatever balances the entry. */
-type Line = { accountId: string; debit: string; credit: string; auto: boolean; prefer?: string };
-const blank = (): Line => ({ accountId: "", debit: "", credit: "", auto: true });
+type Side = "debit" | "credit";
+/** auto = the user has not typed this line's amount, so the form keeps it at whatever balances the entry.
+ *  side = the only side the line takes an amount on: the first line is a debit, the second a credit. */
+type Line = { id: number; accountId: string; debit: string; credit: string; auto: boolean; side: Side; prefer?: string };
+let lineId = 0;
+const blank = (side: Side): Line => ({ id: ++lineId, accountId: "", debit: "", credit: "", auto: true, side });
 
 /** Ready-made entries: ledger codes of the debit and credit line; `type:X` = let the user pick, type X listed first.
  *  `salary` opens the sheet with all active employees instead. */
@@ -30,17 +33,34 @@ const TEMPLATES: { label: string; dr?: string; cr?: string; salary?: SalaryMode 
 
 const TYPE_LABEL: Record<string, string> = { ASSET: "Asset", LIABILITY: "Liability", EQUITY: "Equity", INCOME: "Income", EXPENSE: "Expense" };
 const CASH = ["1000", "1300"];
+/** Cash ledgers (Cash, Petty Cash, ".cash") are not offered in the journal's ledger list; only a quick-start button puts cash on a line. */
+const isCash = (l?: LedgerRow) => !!l && !l.party_type && (CASH.includes(l.code) || /^\W*cash\W*$/i.test(l.name));
 const round = (n: number) => Math.round(n * 100) / 100;
 const net = (l: Line) => (Number(l.debit) || 0) - (Number(l.credit) || 0);
 
-/** Put the missing difference on the last line the user has not typed in (never on line `except`). */
+/** Put the missing difference on the last line the user has not typed in (never on line `except`).
+ *  A line of the wrong side cannot take it and is left empty; the one before it is tried. */
 function rebalance(lines: Line[], except = -1): Line[] {
-  let j = -1;
-  lines.forEach((l, i) => { if (l.auto && i !== except) j = i; });
-  if (j < 0) return lines;
-  const rest = round(lines.reduce((s, l, i) => (i === j ? s : s + net(l)), 0));
-  return lines.map((l, i) => (i !== j ? l
-    : { ...l, debit: rest < 0 ? String(-rest) : "", credit: rest > 0 ? String(rest) : "" }));
+  let out = lines;
+  for (let j = lines.length - 1; j >= 0; j--) {
+    if (!lines[j].auto || j === except) continue;
+    const rest = round(out.reduce((s, l, i) => (i === j ? s : s + net(l)), 0));
+    const fits = rest === 0 || lines[j].side === (rest < 0 ? "debit" : "credit");
+    out = out.map((l, i) => (i !== j ? l
+      : { ...l, debit: fits && rest < 0 ? String(-rest) : "", credit: fits && rest > 0 ? String(rest) : "" }));
+    if (fits) break;
+  }
+  return out;
+}
+
+/** New debit lines go below the debit lines, so the entry reads debits first; new credit lines go last. */
+function withLine(lines: Line[], side: Side): Line[] {
+  let at = lines.length;
+  if (side === "debit") {
+    at = 0;
+    lines.forEach((l, i) => { if (l.side === "debit") at = i + 1; });
+  }
+  return rebalance([...lines.slice(0, at), blank(side), ...lines.slice(at)]);
 }
 
 /** What a debit / credit does to this ledger, in plain words. */
@@ -58,7 +78,7 @@ export default function JournalForm({ onPosted }: { onPosted: () => void }) {
   const [load, setLoad] = useState<"loading" | "ready" | "failed">("loading");
   const [entryDate, setEntryDate] = useState(today());
   const [narration, setNarration] = useState("");
-  const [lines, setLines] = useState<Line[]>([blank(), blank()]);
+  const [lines, setLines] = useState<Line[]>([blank("debit"), blank("credit")]);
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [salary, setSalary] = useState<SalaryMode | null>(null);
@@ -85,10 +105,11 @@ export default function JournalForm({ onPosted }: { onPosted: () => void }) {
   const drcr = useCallback((n: number) =>
     (Math.abs(n) < 0.005 ? "0.00" : `${fmtMoney(Math.abs(n))} ${n > 0 ? t("Dr") : t("Cr")}`), [t]);
 
-  const options: Option[] = useMemo(() => ledgers.map((l) => ({
+  const toOption = useCallback((l: LedgerRow): Option => ({
     value: l.id, label: `${l.code} · ${name(l)}`,
     sublabel: `${t(TYPE_LABEL[l.type] ?? l.type)} · ${t("Balance now")} ${drcr(Number(l.closing))}`, keywords: dnBoth(l),
-  })), [ledgers, name, drcr, dnBoth, t]);
+  }), [name, drcr, dnBoth, t]);
+  const options = useMemo(() => ledgers.filter((l) => !isCash(l)).map(toOption), [ledgers, toOption]);
   // template lines that still need a ledger list the fitting type first
   const preferred = useMemo(() => {
     const m: Record<string, Option[]> = {};
@@ -99,22 +120,34 @@ export default function JournalForm({ onPosted }: { onPosted: () => void }) {
     return m;
   }, [options, byId]);
 
-  function setAmount(i: number, side: "debit" | "credit", v: string) {
+  /** A line that a quick-start button filled with cash must still show it. */
+  function optionsOf(l: Line): Option[] {
+    const own = byId.get(l.accountId);
+    const list = l.prefer ? preferred[l.prefer] ?? options : options;
+    return own && isCash(own) ? [toOption(own), ...list] : list;
+  }
+
+  function setAmount(i: number, side: Side, v: string) {
     setLines((ls) => rebalance(ls.map((l, k) => (k !== i ? l
       : { ...l, debit: "", credit: "", [side]: v, auto: v === "" })), i));
   }
   const setLedger = (i: number, v: string) => setLines((ls) => ls.map((l, k) => (k === i ? { ...l, accountId: v } : l)));
-  const addLine = () => setLines((ls) => rebalance([...ls, blank()]));
+  const [added, setAdded] = useState(0);   // the line just added opens its ledger list
+  function addLine(side: Side) {
+    const next = withLine(lines, side);
+    setLines(next);
+    setAdded(next.find((l) => !lines.some((o) => o.id === l.id))?.id ?? 0);
+  }
   const removeLine = (i: number) => setLines((ls) => rebalance(ls.filter((_, k) => k !== i)));
-  const clear = () => { setLines([blank(), blank()]); setNarration(""); };
+  const clear = () => { setLines([blank("debit"), blank("credit")]); setNarration(""); };
 
   function applyTemplate(tp: (typeof TEMPLATES)[number]) {
     setMsg(null); check.reset();
     setSalary(tp.salary ?? null);
     if (!tp.dr || !tp.cr) return;
     const amount = lines.map((l) => l.debit || l.credit).find(Boolean) ?? "";
-    const mk = (code: string, side: "debit" | "credit", auto: boolean): Line => ({
-      ...blank(), [side]: amount, auto,
+    const mk = (code: string, side: Side, auto: boolean): Line => ({
+      ...blank(side), [side]: amount, auto,
       ...(code.startsWith("type:") ? { prefer: code.slice(5) } : { accountId: ledgers.find((l) => l.code === code)?.id ?? "" }),
     });
     setLines([mk(tp.dr, "debit", amount === ""), mk(tp.cr, "credit", true)]);
@@ -229,26 +262,31 @@ export default function JournalForm({ onPosted }: { onPosted: () => void }) {
           </tr></thead>
           <tbody>
             {lines.map((l, i) => (
-              <Fragment key={i}>
+              <Fragment key={l.id}>
                 <tr>
                   <td className="muted text-center" style={{ borderBottom: 0 }}>{i + 1}</td>
                   <td style={{ borderBottom: 0 }}><div className={check.bad(`acct-${i}`)}>
-                    <SearchSelect autoOpen={i > 1} options={l.prefer ? preferred[l.prefer] ?? options : options} value={l.accountId} disabled={load !== "ready"}
+                    <SearchSelect autoOpen={l.id === added} options={optionsOf(l)} value={l.accountId} disabled={load !== "ready"}
                       onChange={(v) => setLedger(i, v)} placeholder={placeholder} /></div></td>
                   {(["debit", "credit"] as const).map((side) => (
                     <td key={side} style={{ borderBottom: 0 }}>
-                      <input className={`inp num ${check.bad(`amt-${i}`)}`} style={{ width: "100%" }} type="number" min={0} step="0.01"
+                      {l.side === side && <input className={`inp num ${check.bad(`amt-${i}`)}`} style={{ width: "100%" }} type="number" min={0} step="0.01"
                         aria-label={`${t(side === "debit" ? "Debit" : "Credit")} ${i + 1}`}
                         value={l[side]} onChange={(e) => setAmount(i, side, e.target.value)}
                         onKeyDown={(e) => {
+                          // D = new debit line, C = new credit line; e.code so a Bangla keyboard works too
+                          const add = e.ctrlKey || e.metaKey || e.altKey ? null
+                            : e.key.toLowerCase() === "d" || e.code === "KeyD" ? "debit"
+                            : e.key.toLowerCase() === "c" || e.code === "KeyC" ? "credit" : null;
+                          if (add) { e.preventDefault(); if (!e.repeat) addLine(add); return; }
                           // last line and still not balanced: Enter adds a line for the difference
-                          if (e.key !== "Enter" || e.repeat || side !== "credit" || i !== lines.length - 1 || diff === 0) return;
+                          if (e.key !== "Enter" || e.repeat || i !== lines.length - 1 || diff === 0) return;
                           e.preventDefault();
-                          addLine();
-                        }} /></td>
+                          addLine(diff > 0 ? "credit" : "debit");
+                        }} />}</td>
                   ))}
                   <td className="text-right" style={{ borderBottom: 0 }}>
-                    {lines.length > 2 && <button type="button" className="btn-icon btn-icon-del" title={t("Remove")} aria-label={t("Remove")} onClick={() => removeLine(i)}><TrashIcon /></button>}</td>
+                    {lines.filter((x) => x.side === l.side).length > 1 && <button type="button" className="btn-icon btn-icon-del" title={t("Remove")} aria-label={t("Remove")} onClick={() => removeLine(i)}><TrashIcon /></button>}</td>
                 </tr>
                 <tr>
                   <td />
@@ -268,7 +306,8 @@ export default function JournalForm({ onPosted }: { onPosted: () => void }) {
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <button type="button" className="btn-ghost btn-sm" onClick={addLine}>+ {t("Add line")}</button>
+        <button type="button" className="btn-ghost btn-sm" onClick={() => addLine("debit")}>+ {t("Add debit line")} (D)</button>
+        <button type="button" className="btn-ghost btn-sm" onClick={() => addLine("credit")}>+ {t("Add credit line")} (C)</button>
         <button type="button" className="btn-ghost btn-sm" onClick={clear}>{t("Clear")}</button>
         <div className="flex-1" />
         <span className={`chip ${check.bad("balance")}`} role="status" style={!problem
@@ -278,7 +317,7 @@ export default function JournalForm({ onPosted }: { onPosted: () => void }) {
           {!problem ? t("Balanced. Ready to post.") : balanced ? t("Balanced. Now pick a ledger on every line.") : diff === 0 ? t("Enter an amount. The other side fills by itself.")
             : `${diff > 0 ? t("Credit is short by") : t("Debit is short by")} ${fmtMoney(Math.abs(diff))}`}
         </span>
-        {diff !== 0 && <button type="button" className="btn-ghost btn-sm" onClick={addLine}>{t("Add a line for the difference")}</button>}
+        {diff !== 0 && <button type="button" className="btn-ghost btn-sm" onClick={() => addLine(diff > 0 ? "credit" : "debit")}>{t("Add a line for the difference")}</button>}
         <button type="button" className="btn" onClick={post} disabled={busy || load !== "ready"}>{busy ? "…" : t("Post")}</button>
       </div>
 
@@ -287,6 +326,7 @@ export default function JournalForm({ onPosted }: { onPosted: () => void }) {
         <ul className="mt-2 space-y-1 muted list-disc pl-5">
           <li><b>{t("Asset")}, {t("Expense")}:</b> {t("debit increases it, credit decreases it.")}</li>
           <li><b>{t("Liability")}, {t("Equity")}, {t("Income")}:</b> {t("credit increases it, debit decreases it.")}</li>
+          <li>{t("One entry can have many debit lines and many credit lines.")}</li>
           <li>{t("Every entry has both sides, and total debit always equals total credit.")}</li>
         </ul>
       </details>
