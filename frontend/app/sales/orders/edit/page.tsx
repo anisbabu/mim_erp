@@ -92,7 +92,7 @@ export default function EditSalePage() {
     try {
       await endpoints.editSo(soId, {
         customerId, reason: reason.trim(), priceOverrideBy: me, creditOverrideBy: me,
-        transportAndLifting: transportSum(transport) + n(lifting), lifting: n(lifting) || null,
+        transportAndLifting: transportSum(transport) + n(lifting), lifting: transportSum(transport) + n(lifting) ? n(lifting) : null,
         lines: lines.filter((l) => l.productId && n(l.qty) > 0).map((l) => ({
           id: l.id ?? null, productId: l.productId, qty: n(l.qty), unitPrice: n(l.unitPrice), discountAmt: n(l.discount) || null,
         })),

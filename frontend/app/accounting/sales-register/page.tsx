@@ -12,6 +12,7 @@ import { useI18n } from "@/lib/i18n";
 type Mode = "ALL" | "CREDIT" | "CASH";
 const BAND = { credit: { background: "#fde9d0", color: "#000" }, cash: { background: "#d8f0dc", color: "#000" }, total: { background: "#e4fbcb", color: "#000" } };
 const num = (n: number) => Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const count = (n: number) => Number(n).toLocaleString("en-US", { maximumFractionDigits: 3 });   // 5, never 5.00
 
 function sums(bills: RegisterBill[]): RegisterSums {
   const add = (k: "qty" | "subTotal" | "transport" | "discount" | "net") => bills.reduce((s, b) => s + Number(b[k]), 0);
@@ -54,7 +55,7 @@ export default function SalesRegisterPage() {
     const row = (text: string, n: number, qty?: number) => (
       <tr key={text} style={{ fontWeight: 700 }}>
         <td colSpan={3} style={style}>{text}</td>
-        <td className="n" style={{ ...style, width: 90 }}>{qty === undefined ? "" : num(qty)}</td>
+        <td className="n" style={{ ...style, width: 90 }}>{qty === undefined ? "" : count(qty)}</td>
         <td colSpan={3} style={style} /><td className="n" style={style}>{num(n)}</td>
       </tr>);
     return s.transport || s.discount
@@ -107,7 +108,7 @@ export default function SalesRegisterPage() {
                     const last = { borderBottom: "1px solid var(--text)", fontWeight: 600 };
                     const total = (text: string, n: number, end: boolean, qty?: number) => {
                       const st = end ? last : { fontWeight: 600 };
-                      return <tr><td colSpan={3} style={st}>{text}</td><td className="n" style={{ ...st, width: 90 }}>{qty === undefined ? "" : num(qty)}</td>
+                      return <tr><td colSpan={3} style={st}>{text}</td><td className="n" style={{ ...st, width: 90 }}>{qty === undefined ? "" : count(qty)}</td>
                         <td colSpan={3} style={st} /><td className="n" style={{ ...st, width: 130 }}>{num(n)}</td></tr>;
                     };
                     const more = (text: string, n: number) => <tr><td colSpan={2} /><td colSpan={4}>{text}</td><td className="n" style={{ width: 105 }}>{num(n)}</td><td /></tr>;
@@ -118,13 +119,14 @@ export default function SalesRegisterPage() {
                             {b.mode === "BANK" && <span className="chip ml-2">{t("Bank")}</span>}
                             {b.pending && <span className="chip ml-2 no-print" style={{ background: "var(--st-today-bg)", color: "var(--st-today-fg)" }}>{t("Delivery pending")}</span>}</td></tr>
                         {b.lines.map((l, i) => (
-                          <tr key={i}><td colSpan={2} /><td>{pick(l.name, l.nameBn)}</td><td className="n" style={{ width: 90 }}>{num(l.qty)}</td>
+                          <tr key={i}><td colSpan={2} /><td>{pick(l.name, l.nameBn)}</td><td className="n" style={{ width: 90 }}>{count(l.qty)}</td>
                             <td>{t(l.unit)}</td><td className="n" style={{ width: 105 }}>{num(l.rate)}</td><td /><td className="n" style={{ width: 130 }}>{num(l.amount)}</td></tr>))}
                         {total(t("Sub total"), b.subTotal, !extra, b.qty)}
                         {b.lifting == null && Number(b.transport) !== 0 && more(`${t("Add:")} ${t("Transport & Lifting")}`, b.transport)}
                         {b.lifting != null && Number(b.transport) !== Number(b.lifting) && more(`${t("Add:")} ${t("Transport charge")}`, b.transport - b.lifting)}
                         {b.lifting != null && Number(b.lifting) !== 0 && more(`${t("Add:")} ${t("Lifting charge")}`, b.lifting)}
-                        {Number(b.discount) !== 0 && more(`${t("Less:")} ${t("Discount")}${b.discountBy ? ` (${b.discountBy})` : ""}`, -b.discount)}
+                        {Number(b.lineDiscount) !== 0 && more(`${t("Less:")} ${t("Discount on lines")}${b.discountBy ? ` (${b.discountBy})` : ""}`, -b.lineDiscount)}
+                        {Math.abs(b.discount - b.lineDiscount) > 0.004 && more(`${t("Less:")} ${t("Discount")}${b.discountBy ? ` (${b.discountBy})` : ""}`, b.lineDiscount - b.discount)}
                         {extra && total(t("Net total"), b.net, true)}
                       </Fragment>
                     );

@@ -441,6 +441,7 @@ export default function NewSalePage() {
         allocations.push({
           productId: d.productId, warehouseId: null, qty: Number(d.qty),
           unitPrice: Number(d.unitPrice), discountAmt: Math.round(((mode === "discount" ? lineDiscountAmt(d) : 0) + (offs.get(d) ?? 0)) * 100) / 100, deliverQty: null,
+          discountPct: mode === "discount" ? Number(d.discount) || null : null,   // printed on the discount invoice
           groupNo: gno, groupName: isBundle ? (m.name || autoName(validDetails, products, false)) : null,
           groupNameBn: isBundle ? (m.nameBn || autoName(validDetails, products, true)) : null,
           groupQty: isBundle ? Number(m.qty) || validDetails.length : null,

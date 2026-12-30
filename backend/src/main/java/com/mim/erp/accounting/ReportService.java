@@ -445,11 +445,15 @@ public class ReportService {
         // items sold as one set (group_no) are listed one by one, services (Pasting) too, as they were entered on the order
         for (Map<String, Object> r : jdbc.queryForList("""
             select x.doc, coalesce(p.full_name, p.name) as name, p.name_bn, p.unit, x.qty,
-                   round(x.qty * x.unit_price, 2) as amount, x.discount_amt as discount
-            from (select l.so_id as doc, l.id, l.line_no as ord, l.product_id, l.qty, l.unit_price, l.discount_amt, l.group_no
+                   round(x.qty * x.unit_price, 2) as amount, x.discount_amt as discount,
+                   -- the part given as a % on the line; the rest is its share of a Taka discount on the bill (split as on the invoice)
+                   case when x.discount_pct is null then 0
+                        when x.discount_amt - round(x.qty * x.unit_price * x.discount_pct / 100, 2) <= 0.01 then x.discount_amt
+                        else round(x.qty * x.unit_price * x.discount_pct / 100, 2) end as line_discount
+            from (select l.so_id as doc, l.id, l.line_no as ord, l.product_id, l.qty, l.unit_price, l.discount_amt, l.group_no, l.discount_pct
                   from so_line l join sales_order o on o.id = l.so_id where o.order_date between ?::date and ?::date and o.status <> 'CANCELLED'
                   union all
-                  select l.dc_id, l.id, 0, l.product_id, l.qty, l.unit_price, l.discount_amt, l.group_no
+                  select l.dc_id, l.id, 0, l.product_id, l.qty, l.unit_price, l.discount_amt, l.group_no, null
                   from dc_line l join delivery_challan dc on dc.id = l.dc_id where dc.so_id is null and dc.challan_date between ?::date and ?::date) x
             join product p on p.id = x.product_id
             order by x.ord, x.group_no nulls last, name, x.id
@@ -460,6 +464,7 @@ public class ReportService {
             Map<String, Object> l = new LinkedHashMap<>();
             l.put("name", r.get("name")); l.put("nameBn", r.get("name_bn")); l.put("unit", r.get("unit"));
             l.put("qty", qty); l.put("amount", amount); l.put("discount", bd(r.get("discount")));
+            l.put("lineDiscount", bd(r.get("line_discount")));
             l.put("rate", qty.signum() == 0 ? amount : amount.divide(qty, 2, java.math.RoundingMode.HALF_UP));
             @SuppressWarnings("unchecked") List<Map<String, Object>> lines = (List<Map<String, Object>>) b.get("lines");
             lines.add(l);
@@ -469,6 +474,7 @@ public class ReportService {
             @SuppressWarnings("unchecked") List<Map<String, Object>> lines = (List<Map<String, Object>>) b.get("lines");
             BigDecimal sub = total(lines, "amount"), less = total(lines, "discount");
             b.put("qty", total(lines, "qty")); b.put("subTotal", sub); b.put("discount", less);
+            b.put("lineDiscount", total(lines, "lineDiscount"));   // part of discount
             b.put("net", sub.add((BigDecimal) b.get("transport")).subtract(less));
             boolean onCredit = "CREDIT".equals(b.get("mode"));
             if (onCredit ? "CASH".equalsIgnoreCase(mode) : "CREDIT".equalsIgnoreCase(mode)) continue;

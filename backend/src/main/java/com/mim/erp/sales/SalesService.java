@@ -233,6 +233,8 @@ public class SalesService {
             sl.setQty(a.qty());
             sl.setUnitPrice(a.unitPrice());
             sl.setDiscountAmt(a.discountAmt() != null ? a.discountAmt() : BigDecimal.ZERO);
+            if (a.discountPct() != null && a.discountPct().signum() > 0 && a.discountPct().compareTo(HUNDRED) <= 0)
+                sl.setDiscountPct(a.discountPct().setScale(6, RoundingMode.HALF_UP));
             sl.setQtyPending(pending);
             sl.setVatRate(vat.rateFor(a.productId()));
             sl.setPriceOverrideBy(overrideFor(a.productId(), a.warehouseId(), a.unitPrice(), req.priceOverrideBy()));
@@ -669,6 +671,7 @@ public class SalesService {
 
         Map<UUID, SoLine> old = new HashMap<>();
         so.getLines().forEach(l -> old.put(l.getId(), l));
+        boolean discountSale = so.getLines().stream().anyMatch(l -> l.getDiscountPct() != null);
         Set<UUID> kept = new HashSet<>();
         List<SoLine> added = new ArrayList<>();
         for (var e : req.lines()) {
@@ -711,6 +714,7 @@ public class SalesService {
                 added.add(line);
             } else if (!kept.add(line.getId())) throw new ApiException("A sale line is listed twice");
             if (!e.productId().equals(line.getProductId())) line.setVatRate(vat.rateFor(e.productId()));
+            if (discountSale && !sameDiscount(line, e.qty(), price, disc)) line.setDiscountPct(pctOf(disc, e.qty(), price));
             line.setProductId(e.productId());
             line.setQty(e.qty());
             line.setQtyPending(e.qty());
@@ -826,38 +830,45 @@ public class SalesService {
 
             String mark = "CANCELLED".equals(so.getStatus()) ? " - " + kit.l("CANCELLED")
                 : so.getRevision() > 0 ? " - " + kit.l("REVISED") : "";
-            doc.add(kit.title(kit.l("SALES INVOICE") + mark, 13, Color.BLACK, Element.ALIGN_CENTER, 0, 6));
 
-            // meta: invoice details, customer and salesperson in one compact grid
-            // payment mode and "discount by" are not printed
-            String[][] invFacts = {{"Invoice No", PdfKit.docNo(so.getSoNo())}, {"Date", PdfKit.date(so.getOrderDate())}};
-            doc.add(slipMeta(kit, bn, invFacts, custOpt.orElse(null), so.getSalespersonId(), so.getShopId(),
-                null, delivery));
-
-            // every token this invoice covers, just above the lines: "Against Ref: 12, 13" (token numbers —
+            // every token this invoice covers: "Against Ref 12, 13" (token numbers —
             // the customer holds the token; an old challan with no token falls back to its challan number)
             String dcNos = challans.findBySoIdWithLines(soId).stream()
                 .filter(dc -> !"CANCELLED".equals(dc.getStatus()))
                 .map(dc -> dc.getTokenNo() != null ? dc.getTokenNo() : dc.getDcNo()).filter(Objects::nonNull).distinct()
                 .sorted(Comparator.comparing(SalesService::shortDocNo, Comparator.comparingLong(n -> n.matches("\\d+") ? Long.parseLong(n) : Long.MAX_VALUE)))
                 .map(SalesService::shortDocNo).collect(Collectors.joining(", "));
-            if (!dcNos.isEmpty())
-                doc.add(kit.para(kit.l("Against Ref") + ": " + dcNos, true, false, 9, Color.BLACK, Element.ALIGN_LEFT, 0, 4));
-
-            // line items: # | Product | Qty | Unit Price | Total (discount, if any, is one row under the lines)
-            // grouped by (challan, product) — never blend rates from different challans into one averaged
+            // line items: grouped by (challan, product) — never blend rates from different challans into one averaged
             // figure; same product at the same rate within one challan still merges (that only happens when
             // FIFO split one allocation across cost layers at an unchanged price)
             List<PricedLine> lines = wholeOrderPricedLines(so, bn);
             BigDecimal transport = so.getTransportAndLifting() != null ? so.getTransportAndLifting() : BigDecimal.ZERO;
-            BigDecimal grandTotal = pricedLinesTable(doc, kit, lines, transport, so.getLifting(), true);
-
-            closingLines(doc, kit, bn, grandTotal);
+            InvoicePdf.invoice(doc, kit, kit.l("SALES INVOICE") + mark, slipHead(kit, custOpt.orElse(null), delivery, so.getSalespersonId(), so.getShopId(),
+                    "Invoice Details", List.of(new InvoicePdf.Fact("Invoice No", PdfKit.docNo(so.getSoNo()), true),
+                        new InvoicePdf.Fact("Date", PdfKit.date(so.getOrderDate()), false),
+                        new InvoicePdf.Fact("Payment Mode", kit.l("CREDIT".equals(so.getPaymentMode()) ? "Credit" : "Cash"), true),
+                        new InvoicePdf.Fact("Against Ref", dcNos, false))),
+                lines.stream().map(l -> new InvoicePdf.Line(l.name(), l.qty(), l.unit(), l.grossTotal(), l.discountAmt(), l.lineDiscount())).toList(),
+                transport, so.getLifting());
             })));
         } catch (Exception e) {
             log.error("generateInvoicePdf failed for SO {}", soId, e);
             throw new ApiException("Failed to generate invoice: " + e.getMessage());
         }
+    }
+
+    /** The framed block at the top of an invoice, challan or token. "Discount by" is not printed. */
+    private InvoicePdf.Head slipHead(PdfKit kit, Customer c, DeliveryInfo d, UUID salespersonId, UUID shopId, String details, List<InvoicePdf.Fact> facts) {
+        boolean bn = kit.bn(), market = isMarketBill(c);
+        List<String> names = new ArrayList<>();
+        if (c == null) names.add("—");
+        else if (market) {
+            names.add(nameRows("Customer", bn, c.getName(), c.getNameBn(), null).get(0)[1]);
+            if (d.clientName() != null && !d.clientName().isBlank()) names.add(d.clientName().trim());
+        } else nameRows("Customer", bn, c.getName(), c.getNameBn(), null).forEach(x -> names.add(x[1]));
+        String seller = salespersonRows(bn, salespersonId).stream().map(x -> x[1]).filter(x -> !"—".equals(x)).collect(Collectors.joining(", "));
+        String branch = shopId == null ? null : shops.findById(shopId).map(x -> nm(bn, x.getNameBn(), x.getName())).orElse(null);
+        return new InvoicePdf.Head(market, names, d.address(), d.mobile(), details, facts, seller, branch);
     }
 
     // ===================================================================
@@ -891,20 +902,16 @@ public class SalesService {
         try {
             return renderSlips(bn, List.of(new SlipPage((doc, writer, kit) -> {
 
-            doc.add(kit.title(kit.l("DELIVERY CHALLAN"), 13, Color.BLACK, Element.ALIGN_CENTER, 0, 2));
             // one number per delivery: an order collected in parts, or from two warehouses, has several
-            doc.add(kit.title(kit.l("Challan No") + ": " + dcList.stream().sorted(Comparator.comparing(DeliveryChallan::getTokenNo))
-                .map(d -> PdfKit.docNo(d.getDcNo())).collect(Collectors.joining(", ")), 11, Color.BLACK, Element.ALIGN_CENTER, 0, 6));
-
-            // meta
-            doc.add(slipMeta(kit, bn, new String[][]{
-                    {"Sales Invoice", PdfKit.docNo(so.getSoNo())},
-                    {"Date", PdfKit.date(so.getOrderDate())}},
-                custOpt.orElse(null), so.getSalespersonId(), so.getShopId(), null, delivery));
-
+            String dcNos = dcList.stream().sorted(Comparator.comparing(DeliveryChallan::getTokenNo))
+                .map(d -> PdfKit.docNo(d.getDcNo())).collect(Collectors.joining(", "));
+            InvoicePdf.top(doc, kit, kit.l("DELIVERY CHALLAN"), slipHead(kit, custOpt.orElse(null), delivery, so.getSalespersonId(), so.getShopId(),
+                "Challan Details", List.of(new InvoicePdf.Fact("Challan No", dcNos, true),
+                    new InvoicePdf.Fact("Date", PdfKit.date(so.getOrderDate()), false),
+                    new InvoicePdf.Fact("Sales Invoice", PdfKit.docNo(so.getSoNo()), false))));
             // goods and quantities only — no prices, no warehouse on the customer's challan
-            qtyLinesTable(doc, kit, qtyLines);
-            doc.add(kit.para(kit.l("Thank you for your business with us."), false, true, 9, Color.BLACK, Element.ALIGN_CENTER, 18, 0));
+            InvoicePdf.goods(doc, kit, goods(qtyLines));
+            InvoicePdf.thanks(doc, kit);
 
             })));
         } catch (Exception e) {
@@ -939,21 +946,14 @@ public class SalesService {
         try {
             return renderSlips(bn, List.of(new SlipPage((doc, writer, kit) -> {
 
-            doc.add(kit.title(kit.l("DELIVERY CHALLAN"), 13, Color.BLACK, Element.ALIGN_CENTER, 0, 2));
-            doc.add(kit.title(kit.l("Challan No") + ": " + PdfKit.docNo(dc.getDcNo()), 11, Color.BLACK, Element.ALIGN_CENTER, 0, 6));
-
-            // meta
-            String[] date = {"Date", PdfKit.date(dc.getChallanDate())};
-            doc.add(slipMeta(kit, bn, dcSo != null ? new String[][]{{"Sales Invoice", PdfKit.docNo(dcSo.getSoNo())}, date} : new String[][]{date},
-                custOpt.orElse(null),
-                dc.getSalespersonId() != null ? dc.getSalespersonId() : dcSo != null ? dcSo.getSalespersonId() : null,
-                dc.getShopId(),
-                null,   // the customer's challan shows no warehouse; the token carries it
-                delivery));
-
-            // goods and quantities only — no prices on a challan
-            qtyLinesTable(doc, kit, qtyLines);
-            doc.add(kit.para(kit.l("Thank you for your business with us."), false, true, 9, Color.BLACK, Element.ALIGN_CENTER, 18, 0));
+            InvoicePdf.top(doc, kit, kit.l("DELIVERY CHALLAN"), slipHead(kit, custOpt.orElse(null), delivery,
+                dc.getSalespersonId() != null ? dc.getSalespersonId() : dcSo != null ? dcSo.getSalespersonId() : null, dc.getShopId(),
+                "Challan Details", List.of(new InvoicePdf.Fact("Challan No", PdfKit.docNo(dc.getDcNo()), true),
+                    new InvoicePdf.Fact("Date", PdfKit.date(dc.getChallanDate()), false),
+                    new InvoicePdf.Fact("Sales Invoice", dcSo != null ? PdfKit.docNo(dcSo.getSoNo()) : null, false))));
+            // goods and quantities only — no prices and no warehouse; the token carries the warehouse
+            InvoicePdf.goods(doc, kit, goods(qtyLines));
+            InvoicePdf.thanks(doc, kit);
 
             })));
         } catch (Exception e) {
@@ -1222,37 +1222,18 @@ public class SalesService {
             List<SlipPage> pages = new ArrayList<>();
             for (DeliveryChallan dc : dcList) {
                 pages.add(new SlipPage((doc, writer, kit) -> {
-                Color teal = PdfKit.TINT;
                 String whName = dc.getWarehouseId() != null
                     ? warehouseNames.getOrDefault(dc.getWarehouseId(), "—") : "—";
 
-                // header
+                InvoicePdf.top(doc, kit, kit.l("TOKEN"), slipHead(kit, custOpt.orElse(null), delivery,
+                    so != null ? so.getSalespersonId() : dc.getSalespersonId(), so != null ? so.getShopId() : dc.getShopId(),
+                    "Token Details", List.of(new InvoicePdf.Fact("Token No", PdfKit.docNo(dc.getTokenNo()), true),
+                        new InvoicePdf.Fact("Date", PdfKit.date(dc.getChallanDate()), false),
+                        new InvoicePdf.Fact("Sales Invoice", so != null ? PdfKit.docNo(so.getSoNo()) : null, false))));
+                InvoicePdf.band(doc, kit, bn ? kit.l("WAREHOUSE") + ": " + whName : "WAREHOUSE: " + whName.toUpperCase());
 
-                doc.add(kit.title(kit.l("TOKEN"), 13, Color.BLACK, Element.ALIGN_CENTER, 0, 2));
-                doc.add(kit.title(kit.l("Token No") + ": " + PdfKit.docNo(dc.getTokenNo()), 11, Color.BLACK, Element.ALIGN_CENTER, 0, 6));
-
-                // warehouse badge
-                PdfPTable badge = new PdfPTable(1);
-                badge.setWidthPercentage(100);
-                badge.setSpacingAfter(6);
-                PdfPCell bc = kit.cell(bn ? kit.l("WAREHOUSE") + ": " + whName : "WAREHOUSE: " + whName.toUpperCase(), true, 10, PdfKit.INK,
-                    Element.ALIGN_CENTER, kit.pageWidth(), 3);
-                bc.setBackgroundColor(teal);
-                bc.setPadding(3);
-                bc.setVerticalAlignment(Element.ALIGN_MIDDLE);
-                centerInk(bc, bn ? kit.l("WAREHOUSE") + ": " + whName : "WAREHOUSE");
-                bc.setBorder(Rectangle.NO_BORDER);
-                badge.addCell(bc);
-                doc.add(badge);
-
-                // dense grid (the warehouse is already in the badge above)
-                String[] date = {"Date", PdfKit.date(dc.getChallanDate())};
-                doc.add(slipMeta(kit, bn, so != null ? new String[][]{{"Sales Invoice", PdfKit.docNo(so.getSoNo())}, date} : new String[][]{date},
-                    custOpt.orElse(null), so != null ? so.getSalespersonId() : dc.getSalespersonId(),
-                    so != null ? so.getShopId() : dc.getShopId(), null, delivery));
-
-                // goods and quantities only — no prices on a token; the warehouse is in the badge above
-                qtyLinesTable(doc, kit, qtyLines(List.of(dc), productNames, productUnits, Map.of(), bn));
+                // goods and quantities only — no prices on a token
+                InvoicePdf.goods(doc, kit, goods(qtyLines(List.of(dc), productNames, productUnits, Map.of(), bn)));
 
                 String noteText = bn ? String.format(kit.l("dispatch note"), whName)
                     : "* This token authorises dispatch from " + whName + " only. Do not release without this token.";
@@ -1583,49 +1564,7 @@ public class SalesService {
 
     private static BigDecimal money(BigDecimal v) { return v.setScale(2, RoundingMode.HALF_UP); }
 
-    /**
-     * Bangla text cells are an image whose blank leading/descender space sits below the ink, so a
-     * middle-aligned image looks high next to Latin text. Move the padding from bottom to top to compensate.
-     */
-    private static void centerInk(PdfPCell c, String text) {
-        if (!com.mim.erp.common.BanglaPdf.hasBengali(text)) return;
-        float d = Math.min(2.3f, c.getPaddingBottom());
-        c.setPaddingTop(c.getPaddingTop() + d);
-        c.setPaddingBottom(c.getPaddingBottom() - d);
-    }
-
-    /** Invoice body cell: vertically centred so top and bottom padding match. */
-    private static void midCell(PdfPTable t, PdfKit kit, String text, int align, float colWidth) {
-        midCell(t, kit, text, align, colWidth, null);
-    }
-
-    private static void midCell(PdfPTable t, PdfKit kit, String text, int align, float colWidth, Color bg) {
-        PdfPCell c = kit.cell(text != null ? text : "", false, 9, Color.BLACK, align, colWidth, 4);
-        c.setVerticalAlignment(Element.ALIGN_MIDDLE);
-        if (bg != null) c.setBackgroundColor(bg);
-        centerInk(c, text);
-        t.addCell(c);
-    }
-
     /** Label/value pairs in a borderless 2-column block; width is the width of the outer cell. */
-    /** One label-across-four-columns + amount row at the foot of the invoice table. */
-    private static void summaryRow(PdfPTable tbl, PdfKit kit, String label, String amount, boolean bold,
-                                   float labelW, float amountW) {
-        PdfPCell lc = kit.cell(label, bold, 9, Color.BLACK, Element.ALIGN_RIGHT, labelW, 5);
-        lc.setColspan(4);
-        lc.setHorizontalAlignment(Element.ALIGN_RIGHT);
-        lc.setPadding(5);
-        lc.setVerticalAlignment(Element.ALIGN_MIDDLE);
-        centerInk(lc, label);
-        tbl.addCell(lc);
-        PdfPCell vc = kit.cell(amount, bold, 9, Color.BLACK, Element.ALIGN_RIGHT, amountW, 5);
-        vc.setHorizontalAlignment(Element.ALIGN_RIGHT);
-        vc.setPadding(5);
-        vc.setPaddingRight(4);   // same right edge as the line amounts above it
-        vc.setVerticalAlignment(Element.ALIGN_MIDDLE);
-        tbl.addCell(vc);
-    }
-
     /** One challan row: product (or Set) and quantity; {@code warehouse} non-null = list it under that warehouse heading. */
     private record QtyLine(String warehouse, String name, BigDecimal qty, String unit) {}
 
@@ -1657,137 +1596,45 @@ public class SalesService {
         return new ArrayList<>(rows.values());
     }
 
-    /** Challan table: # | Product | Qty. A shaded heading row starts each warehouse's goods. */
-    private void qtyLinesTable(Document doc, PdfKit kit, List<QtyLine> lines) throws DocumentException {
-        PdfPTable tbl = new PdfPTable(3);
-        tbl.setWidthPercentage(100);
-        tbl.setWidths(new float[]{24f, 268f, 80f});
-        float[] colW = kit.cols(24f, 268f, 80f);
-        String[] heads = {"#", "Product", "Qty"};
-        for (int i = 0; i < heads.length; i++) {
-            String headLabel = kit.l(heads[i]);
-            float hPad = i == 0 ? 2f : 5f;
-            PdfPCell h = kit.cell(headLabel, true, 9, PdfKit.INK, Element.ALIGN_CENTER, colW[i], hPad);
-            h.setBackgroundColor(PdfKit.TINT);
-            h.setHorizontalAlignment(Element.ALIGN_CENTER);
-            h.setVerticalAlignment(Element.ALIGN_MIDDLE);
-            h.setPaddingTop(5); h.setPaddingBottom(5); h.setPaddingLeft(hPad); h.setPaddingRight(hPad);
-            centerInk(h, headLabel);
-            tbl.addCell(h);
-        }
-        String lastWh = null;
-        int serial = 0;
-        for (QtyLine line : lines) {
-            if (line.warehouse() != null && !line.warehouse().equals(lastWh)) {
-                lastWh = line.warehouse();
-                String label = kit.l("Warehouse") + ": " + lastWh;
-                PdfPCell w = kit.cell(label, true, 9, Color.BLACK, Element.ALIGN_LEFT, colW[0] + colW[1] + colW[2], 5);
-                w.setColspan(3);
-                w.setBackgroundColor(new Color(238, 240, 246));
-                w.setVerticalAlignment(Element.ALIGN_MIDDLE);
-                centerInk(w, label);
-                tbl.addCell(w);
-            }
-            midCell(tbl, kit, String.valueOf(++serial), Element.ALIGN_CENTER, colW[0]);
-            midCell(tbl, kit, line.name(), Element.ALIGN_LEFT, colW[1]);
-            midCell(tbl, kit, kit.qty(line.qty(), line.unit()), Element.ALIGN_CENTER, colW[2]);
-        }
-        tbl.setSpacingAfter(8);
-        doc.add(tbl);
+    private static List<InvoicePdf.Goods> goods(List<QtyLine> lines) {
+        return lines.stream().map(l -> new InvoicePdf.Goods(l.name(), l.qty(), l.unit())).toList();
     }
 
     /** One priced product-table row, shared by the invoice, the challan and the token. {@code groupKey}
      *  controls shading (same key = same shade) — the originating challan for multi-challan documents,
      *  or the product id when there is nothing to group by. */
-    private record PricedLine(String name, BigDecimal qty, String unit, BigDecimal grossTotal, BigDecimal discountAmt, Object groupKey) {}
-
-    /**
-     * Priced product table (# | Product | Qty | Unit Price | Gross Total) with discount/transport/TOTAL
-     * rows at the foot — the table every priced document (invoice, challan, token) shares. {@code shade}
-     * alternates background per distinct {@code groupKey} when there is more than one. Returns this
-     * table's own grand total (just the lines passed in, plus {@code transport} — never the whole
-     * order's total for a document that only prints part of it). {@code lifting} is the part of
-     * {@code transport} that is lifting, printed on its own row; null = one combined row.
-     */
-    private BigDecimal pricedLinesTable(Document doc, PdfKit kit, List<PricedLine> lines, BigDecimal transport,
-                                        BigDecimal lifting, boolean shade) throws DocumentException {
-        Color teal = PdfKit.TINT;
-        PdfPTable tbl = new PdfPTable(5);
-        tbl.setWidthPercentage(100);
-        tbl.setWidths(new float[]{24f, 186f, 52f, 50f, 60f});
-        float[] colW = kit.cols(24f, 186f, 52f, 50f, 60f);
-        tbl.setSpacingAfter(8);
-
-        String[] heads = {"#", "Product", "Qty", "Unit Price", "Gross Total"};
-        int[] aligns  = {Element.ALIGN_CENTER, Element.ALIGN_CENTER, Element.ALIGN_CENTER, Element.ALIGN_RIGHT, Element.ALIGN_RIGHT};
-        for (int i = 0; i < heads.length; i++) {
-            String headLabel = i == 4 && kit.bn() ? "মোট" : kit.l(heads[i]);
-            float hPad = i == 0 ? 2f : i == 2 ? 1f : (i == 3 || i == 4) ? 3f : 5f;
-            PdfPCell h = kit.cell(headLabel, true, 9, PdfKit.INK, aligns[i], colW[i], hPad);
-            h.setBackgroundColor(teal);
-            h.setHorizontalAlignment(aligns[i]);
-            h.setVerticalAlignment(Element.ALIGN_MIDDLE);
-            h.setPaddingTop(5); h.setPaddingBottom(5); h.setPaddingLeft(hPad); h.setPaddingRight(hPad);
-            centerInk(h, headLabel);
-            tbl.addCell(h);
+    private record PricedLine(String name, BigDecimal qty, String unit, BigDecimal grossTotal, BigDecimal discountAmt, Object groupKey,
+                              BigDecimal lineDiscount) {   // the part of discountAmt given as a % on the line itself
+        /** Two rows printed as one; {@code q} is the quantity of the joined row. */
+        PricedLine plus(PricedLine b, BigDecimal q) {
+            return new PricedLine(name, q, unit, grossTotal.add(b.grossTotal), discountAmt.add(b.discountAmt), groupKey,
+                lineDiscount.add(b.lineDiscount));
         }
-
-        // shade alternate groups, only when there's more than one and the caller wants it
-        Map<Object, Color> shadeByGroup = new HashMap<>();
-        if (shade && lines.stream().map(PricedLine::groupKey).distinct().count() > 1) {
-            Color light = new Color(238, 240, 246);
-            boolean[] toggle = {false};
-            for (PricedLine line : lines) {
-                shadeByGroup.computeIfAbsent(line.groupKey(), k -> {
-                    Color c = toggle[0] ? light : Color.WHITE;
-                    toggle[0] = !toggle[0];
-                    return c;
-                });
-            }
-        }
-
-        BigDecimal grossSum = BigDecimal.ZERO, discSum = BigDecimal.ZERO;
-        int serial = 0;
-        for (PricedLine line : lines) {
-            BigDecimal unitPrice = line.qty().compareTo(BigDecimal.ZERO) == 0 ? BigDecimal.ZERO
-                : line.grossTotal().divide(line.qty(), 2, RoundingMode.HALF_UP);
-            grossSum = grossSum.add(line.grossTotal());
-            discSum  = discSum.add(line.discountAmt());
-            Color bg = shadeByGroup.get(line.groupKey());
-
-            midCell(tbl, kit, String.valueOf(++serial), Element.ALIGN_CENTER, colW[0], bg);
-            midCell(tbl, kit, line.name(), Element.ALIGN_LEFT, colW[1], bg);
-            midCell(tbl, kit, kit.qty(line.qty(), line.unit()), Element.ALIGN_CENTER, colW[2], bg);
-            midCell(tbl, kit, fmt(unitPrice), Element.ALIGN_RIGHT, colW[3], bg);
-            midCell(tbl, kit, fmt(line.grossTotal()), Element.ALIGN_RIGHT, colW[4], bg);
-        }
-
-        float labelW = colW[0] + colW[1] + colW[2] + colW[3];
-        BigDecimal grandTotal = grossSum.subtract(discSum);
-        if (discSum.signum() > 0)
-            summaryRow(tbl, kit, kit.l("Discount"), "-" + fmt(discSum), false, labelW, colW[4]);
-        if (transport.signum() > 0) {
-            if (lifting == null) {
-                summaryRow(tbl, kit, kit.l("Transport & lifting"), fmt(transport), false, labelW, colW[4]);
-            } else {
-                BigDecimal carriage = transport.subtract(lifting);
-                if (carriage.signum() > 0) summaryRow(tbl, kit, kit.l("Transport"), fmt(carriage), false, labelW, colW[4]);
-                if (lifting.signum() > 0) summaryRow(tbl, kit, kit.l("Lifting"), fmt(lifting), false, labelW, colW[4]);
-            }
-            grandTotal = grandTotal.add(transport);
-        }
-        summaryRow(tbl, kit, kit.l("TOTAL"), fmt(grandTotal), true, labelW, colW[4]);
-        tbl.setSpacingAfter(3);
-        doc.add(tbl);
-        return grandTotal;
     }
 
-    /** Under the invoice's product table: the total in words, then the thank-you line. No account balances are printed. */
-    private void closingLines(Document doc, PdfKit kit, boolean bn, BigDecimal grandTotal) throws DocumentException {
-        String inWords = bn ? com.mim.erp.accounting.ChequeReceiptPdf.banglaWords(grandTotal) + "।"
-            : invoiceWords(grandTotal);
-        doc.add(kit.para(kit.l("Inword") + ": " + inWords, true, false, 9, Color.BLACK, Element.ALIGN_LEFT, 0, 4));
-        doc.add(kit.para(kit.l("Thank you for your business with us."), false, true, 9, Color.BLACK, Element.ALIGN_CENTER, 18, 0));
+    private static final BigDecimal HUNDRED = new BigDecimal("100");
+
+    /** The % a discount amount is of a line's gross value; null when there is none. */
+    private static BigDecimal pctOf(BigDecimal disc, BigDecimal qty, BigDecimal price) {
+        BigDecimal gross = qty.multiply(price);
+        return disc.signum() <= 0 || gross.signum() <= 0 ? null : disc.multiply(HUNDRED).divide(gross, 6, RoundingMode.HALF_UP);
+    }
+
+    /** An edit left the line's price alone and its discount only follows the quantity, so the typed % still holds. */
+    private static boolean sameDiscount(SoLine line, BigDecimal qty, BigDecimal price, BigDecimal disc) {
+        if (line.getQty() == null || line.getQty().signum() == 0 || line.getUnitPrice().compareTo(price) != 0) return false;
+        return line.getDiscountAmt().multiply(qty).divide(line.getQty(), 2, RoundingMode.HALF_UP)
+            .subtract(disc).abs().compareTo(new BigDecimal("0.01")) <= 0;
+    }
+
+    /**
+     * The part of a line's discount that was given as a % on that line; the rest is its share of a Taka discount
+     * on the whole bill (all of it on a normal or a day-end sale).
+     */
+    private static BigDecimal ownDiscount(SoLine l, BigDecimal gross, BigDecimal disc) {
+        if (l.getDiscountPct() == null) return BigDecimal.ZERO;
+        BigDecimal own = gross.multiply(l.getDiscountPct()).divide(HUNDRED, 2, RoundingMode.HALF_UP);
+        return disc.subtract(own).compareTo(new BigDecimal("0.01")) <= 0 ? disc : own;   // a paisa of rounding is not a bill discount
     }
 
     /** This order's own priced lines, grouped by (challan, product) exactly like the invoice — used to
@@ -1812,6 +1659,7 @@ public class SalesService {
             Integer gno = line.getGroupNo();
             BigDecimal lineGross = line.getQty().multiply(line.getUnitPrice()).setScale(2, RoundingMode.HALF_UP);
             BigDecimal lineDisc = line.getDiscountAmt() != null ? line.getDiscountAmt() : BigDecimal.ZERO;
+            BigDecimal own = ownDiscount(line, lineGross, lineDisc);
             if (gno != null) {
                 // Master row: every Detail sharing this groupNo collapses into one customer-visible
                 // line — its own name/qty, but amounts summed from all its real Detail rows.
@@ -1819,13 +1667,13 @@ public class SalesService {
                 String name = bn && line.getGroupNameBn() != null && !line.getGroupNameBn().isBlank()
                     ? line.getGroupNameBn() : line.getGroupName();
                 String unit = bn ? "সেট" : "Set";
-                grouped.merge(key, new PricedLine(name, line.getGroupQty(), unit, lineGross, lineDisc, gno),
-                    (a, b) -> new PricedLine(a.name(), a.qty(), a.unit(), a.grossTotal().add(b.grossTotal()), a.discountAmt().add(b.discountAmt()), a.groupKey()));
+                grouped.merge(key, new PricedLine(name, line.getGroupQty(), unit, lineGross, lineDisc, gno, own),
+                    (a, b) -> a.plus(b, a.qty()));
             } else {
                 UUID groupKey = dcId != null ? dcId : pid;
                 Key key = new Key(dcId, pid, null);
-                grouped.merge(key, new PricedLine(productNames.getOrDefault(pid, "—"), line.getQty(), productUnits.get(pid), lineGross, lineDisc, groupKey),
-                    (a, b) -> new PricedLine(a.name(), a.qty().add(b.qty()), a.unit(), a.grossTotal().add(b.grossTotal()), a.discountAmt().add(b.discountAmt()), a.groupKey()));
+                grouped.merge(key, new PricedLine(productNames.getOrDefault(pid, "—"), line.getQty(), productUnits.get(pid), lineGross, lineDisc, groupKey, own),
+                    (a, b) -> a.plus(b, a.qty().add(b.qty())));
             }
         }
         return new ArrayList<>(grouped.values());
@@ -1843,133 +1691,11 @@ public class SalesService {
         return grossSum.subtract(discSum).add(transport);
     }
 
-    /**
-     * Compact header grid shared by the invoice, challans and token. Document facts first (two per row), then
-     * customer | salesperson name - mobile, their Bangla lines, customer contact, any extra facts, and the
-     * delivery address across the full width. {@code docFacts}/{@code extra} are {label, value} pairs.
-     */
     /** "DC-2026-002910" or "CN#002910" -> "2910"; any other format is returned unchanged. */
     static String shortDocNo(String no) {
         var m = java.util.regex.Pattern.compile("^[A-Z]+[-#](?:\\d{4}-)?(\\d+)$").matcher(no);
         return m.matches() ? String.valueOf(Long.parseLong(m.group(1))) : no;
     }
-
-    /**
-     * Slip header, the same on invoice, challan and token:
-     *   left column  — document no, date, customer (Bangla name under the English one)
-     *   right column — salesperson ("name - mobile"), branch name, then any extra facts
-     *   full width   — customer mobile, then address; on a Market Bill sale one "Client Name" block instead:
-     *                  ledger, client, address, mobile, one per line
-     */
-    private PdfPTable slipMeta(PdfKit kit, boolean bn, String[][] docFacts, Customer c, UUID salespersonId,
-                               UUID shopId, String[][] rightExtra, DeliveryInfo delivery) {
-        String mobile = delivery.mobile(), address = delivery.address();
-        List<String[]> custNames = c == null ? Collections.singletonList(new String[]{"Customer", "—"})
-            : nameRows("Customer", bn, c.getName(), c.getNameBn(), null);
-        String spMobile = null;
-        List<String[]> spNames = new ArrayList<>();
-        for (String[] r : salespersonRows(bn, salespersonId)) {
-            if ("Mobile".equals(r[0])) spMobile = r[1]; else spNames.add(r);
-        }
-        // salesperson name, mobile directly below it on its own line
-        String spLine = spNames.isEmpty() ? "—" : spNames.get(0)[1];
-        // the Bangla name goes in the same cell as the English one ("\n"), so it stays right under it
-        // even when the other side of the row wraps onto a second line
-        String custBn = custNames.size() > 1 ? "\n" + custNames.get(1)[1] : "";
-        String spBn = !spNames.isEmpty() && spMobile != null && !"—".equals(spMobile) ? "\n" + spMobile : "";
-        List<String[]> left = new ArrayList<>(List.of(docFacts));
-        String branch = shopId == null ? null
-            : shops.findById(shopId).map(s -> nm(bn, s.getNameBn(), s.getName())).orElse(null);
-        List<String[]> right = new ArrayList<>();
-        right.add(new String[]{"Salesperson", spLine + spBn});
-        right.add(new String[]{"Branch Name", branch != null && !branch.isBlank() ? branch : "—"});
-        if (rightExtra != null) right.addAll(List.of(rightExtra));
-
-        // left and right columns are stacked independently, so a two-line salesperson on the right
-        // does not stretch the "Invoice No" row and open a gap above "Date"
-        float[] w = kit.cols(68f, 82f, 61f, 157f);
-        PdfPTable t = new PdfPTable(4);
-        t.setWidthPercentage(100);
-        try { t.setWidths(new float[]{68f, 82f, 61f, 157f}); } catch (Exception ignored) { }
-        t.addCell(metaColumn(kit, left, w[0], w[1]));
-        t.addCell(metaColumn(kit, right, w[2], w[3]));
-        if (isMarketBill(c)) {
-            t.addCell(compactCell(kit, kit.l("Client Name"), true, w[0], 1));
-            float valueW = w[1] + w[2] + w[3];
-            PdfPTable lines = new PdfPTable(1);
-            lines.addCell(compactCell(kit, custNames.get(0)[1], true, valueW, 1));
-            for (String line : new String[]{delivery.clientName(), address, mobile})
-                if (line != null && !line.isBlank()) lines.addCell(compactCell(kit, line.trim(), false, valueW, 1));
-            PdfPCell block = new PdfPCell(lines);
-            block.setBorder(Rectangle.NO_BORDER);
-            block.setPadding(0);
-            block.setColspan(3);
-            t.addCell(block);
-            t.setSpacingAfter(12);
-            return t;
-        }
-        // everything about the customer sits together underneath, full width; labels centred on their value
-        List<String[]> contact = List.of(
-            new String[]{"Customer", custNames.get(0)[1] + custBn},
-            new String[]{"Mobile", mobile != null && !mobile.isBlank() ? mobile : "—"},
-            new String[]{"Address", address != null && !address.isBlank() ? address : "—"});
-        for (String[] r : contact) {
-            PdfPCell lc = compactCell(kit, kit.l(r[0]), true, w[0], 1);
-            lc.setVerticalAlignment(Element.ALIGN_MIDDLE);
-            t.addCell(lc);
-            PdfPCell vc = compactCell(kit, r[1], boldValue(r[0]), w[1] + w[2] + w[3], 3);
-            vc.setVerticalAlignment(Element.ALIGN_MIDDLE);
-            t.addCell(vc);
-        }
-        t.setSpacingAfter(12);
-        return t;
-    }
-
-    /** One side of the slip header: {label, value} rows packed tight, spanning two columns of the outer grid. */
-    private static PdfPCell metaColumn(PdfKit kit, List<String[]> rows, float labelW, float valueW) {
-        PdfPTable inner = new PdfPTable(2);
-        inner.setWidthPercentage(100);
-        try { inner.setWidths(new float[]{labelW, valueW}); } catch (Exception ignored) { }
-        for (String[] r : rows) {
-            inner.addCell(compactCell(kit, kit.l(r[0]), true, labelW, 1));
-            inner.addCell(compactCell(kit, r[1], boldValue(r[0]), valueW, 1));
-        }
-        PdfPCell c = new PdfPCell(inner);
-        c.setBorder(Rectangle.NO_BORDER);
-        c.setPadding(0);
-        c.setColspan(2);
-        c.setVerticalAlignment(Element.ALIGN_TOP);
-        return c;
-    }
-
-    /** Who the slip is for and who sold it stand out: their values print bold. */
-    private static boolean boldValue(String label) {
-        return "Customer".equals(label) || "Salesperson".equals(label);
-    }
-
-    private static final float META_PT = 8.5f;   // header grid text: four columns must fit the 5.5 in slip
-
-    private static PdfPCell compactCell(PdfKit kit, String text, boolean bold, float width, int colspan) {
-        if (text != null && text.contains("\n")) {
-            // one inner row per line: each line picks its own font (Latin or Bangla) and they sit tight together
-            PdfPTable lines = new PdfPTable(1);
-            for (String line : text.split("\n")) {
-                PdfPCell lc = kit.cell(line, bold, META_PT, Color.BLACK, Element.ALIGN_LEFT, width, 1.5f);
-                lc.setBorder(Rectangle.NO_BORDER);
-                lines.addCell(lc);
-            }
-            PdfPCell wrap = new PdfPCell(lines);
-            wrap.setBorder(Rectangle.NO_BORDER);
-            wrap.setColspan(colspan);
-            return wrap;
-        }
-        PdfPCell c = kit.cell(text == null ? "" : text, bold, META_PT, Color.BLACK, Element.ALIGN_LEFT, width, 1.5f);
-        c.setBorder(Rectangle.NO_BORDER);
-        c.setColspan(colspan);
-        c.setVerticalAlignment(Element.ALIGN_TOP);
-        return c;
-    }
-
 
     private static PdfPCell metaBlock(PdfKit kit, float width, String[][] rows) {
         float colW = (width - 4f) / 2f;
@@ -2102,16 +1828,12 @@ public class SalesService {
     }
 
     /** Invoice amount in words, e.g. "One Lac Two Thousand Eight Hundred Taka Only." (paisa, if any, before "Only"). */
-    private static String invoiceWords(BigDecimal amount) {
+    static String invoiceWords(BigDecimal amount) {
         BigDecimal v = amount.setScale(2, RoundingMode.HALF_UP);
         BigDecimal taka = new BigDecimal(v.toBigInteger());
         int paisa = v.subtract(taka).movePointRight(2).intValue();
         String w = com.mim.erp.accounting.ChequeReceiptPdf.words(taka).replace("Lakh", "Lac") + " Taka";
         if (paisa > 0) w += " and " + com.mim.erp.accounting.ChequeReceiptPdf.words(BigDecimal.valueOf(paisa)) + " Paisa";
         return w + " Only.";
-    }
-
-    private static String fmt(BigDecimal v) {
-        return v.setScale(2, RoundingMode.HALF_UP).toPlainString();
     }
 }

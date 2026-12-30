@@ -107,15 +107,48 @@ class SalesPaymentFlowTest {
             null, "test", "test", bd("70"), null, null, null, bd("30")));
         assertThat(split.totalValue()).isEqualByComparingTo("570");
         assertThat(text(sales.generateInvoicePdf(split.soId(), false)))
-            .contains("Transport", "40.00", "Lifting", "30.00", "570.00").doesNotContain("Transport & lifting");
+            .contains("Add: *Transport", "40.00", "Add: *Lifting", "30.00", "570.00").doesNotContain("Transport & Lifting");
 
         // a sale typed as one amount keeps the combined row
         assertThat(text(sales.generateInvoicePdf(order(c, "CREDIT", "70", now("5", "100", null)).soId(), false)))
-            .contains("Transport & lifting");
+            .contains("Add: *Transport & Lifting");
+
+        // the same two rows on a discount invoice
+        var pct = new SalesDtos.Allocation(product, null, bd("5"), bd("100"), bd("20"), null, null, null, null, null, null, null, bd("4"));
+        var both = sales.createOrder(new SalesDtos.CreateOrderRequest(shop, c, user, "CREDIT", List.of(pct),
+            null, "test", "test", bd("2400"), null, null, null, bd("1200")));
+        byte[] pdf = sales.generateInvoicePdf(both.soId(), false);
+        assertThat(text(pdf)).contains("New Price", "Add: *Transport", "Add: *Lifting", "1,200.00", "2,880.00").doesNotContain("Transport & Lifting");
+        assertThat(sales.generateInvoicePdf(both.soId(), true)).isNotEmpty();
 
         assertThatThrownBy(() -> sales.createOrder(new SalesDtos.CreateOrderRequest(shop, c, user, "CREDIT",
                 List.of(now("5", "100", null)), null, "test", "test", bd("20"), null, null, null, bd("30"))))
             .isInstanceOf(ApiException.class).hasMessageContaining("cannot be negative");
+    }
+
+    @Test
+    void discountSaleInvoiceShowsRatePercentAndNewPrice() throws Exception {
+        UUID c = customer();
+        // 4% on the line, plus 60 Taka off the whole bill
+        var a = new SalesDtos.Allocation(product, null, bd("20"), bd("2600"), bd("2140.00"), null, null, null, null, null, null, null, bd("4"));
+        var sale = order(c, "CREDIT", "1200", a);
+        assertThat(sale.totalValue()).isEqualByComparingTo("51060");
+        byte[] pdf = sales.generateInvoicePdf(sale.soId(), false);
+        assertThat(text(pdf)).contains("Rate", "4%", "New Price", "2,600.00", "2,496.00", "49,920.00", "Sub Total", "Less: Discount", "-60.00",
+            "Add: *Transport & Lifting", "1,200.00", "Invoice Total", "51,060.00", "Discount already given in New Price", "2,080.00", "Total Discount Given", "2,140.00", "Fifty One Thousand Sixty Only");
+        assertThat(sales.generateInvoicePdf(sale.soId(), true)).isNotEmpty();
+
+        // editing the quantity keeps the %; editing the discount works out a new one
+        UUID line = jdbc.queryForObject("select id from so_line where so_id = ?", UUID.class, sale.soId());
+        sales.editOrder(sale.soId(), new SalesDtos.EditOrderRequest(null, List.of(new SalesDtos.EditLine(line, product, bd("10"), bd("2600"), bd("1070"))), null, null, "less", null, null));
+        assertThat(text(sales.generateInvoicePdf(sale.soId(), false))).contains("4%", "24,960.00", "-30.00");
+        sales.editOrder(sale.soId(), new SalesDtos.EditOrderRequest(null, List.of(new SalesDtos.EditLine(line, product, bd("10"), bd("2600"), bd("1300"))), null, null, "more", null, null));
+        assertThat(text(sales.generateInvoicePdf(sale.soId(), false))).contains("5%", "2,470.00", "24,700.00").doesNotContain("Less: Discount");
+
+        // a Taka discount on a normal sale needs no % and no New Price
+        assertThat(text(sales.generateInvoicePdf(order(c, "CREDIT", null, later("5", "100", "25")).soId(), false)))
+            .contains("Rate", "Less: Discount", "-25.00", "475.00", "Payment Mode", "Credit").doesNotContain("New Price", "Total Discount Given");
+        assertThat(text(sales.generateInvoicePdf(order(c, "CASH", null, later("5", "100", null)).soId(), false))).contains("Payment Mode", "Cash");
     }
 
     private void fulfil(UUID soId, String qty) {
@@ -185,7 +218,7 @@ class SalesPaymentFlowTest {
         assertThat(status(paid.soId())).isEqualTo("CLOSED");
         assertThat(status(old.soId())).isEqualTo("DELIVERED");
         String slip = text(sales.generateInvoicePdf(paid.soId(), false));   // the sale's own total, never the customer's balance
-        assertThat(slip).contains("SALES INVOICE", "TOTAL", "400.00", "Inword", "Thank you")
+        assertThat(slip).contains("SALES INVOICE", "Invoice Total", "400.00", "In Word", "Thank you")
             .doesNotContain("Previous Balance", "Advance Balance", "This Invoice", "Cash Deposit", "Balance Due", "500.00");
         // the printed copy: same slip, in the middle of a Letter sheet, because the shop printers know no smaller paper
         byte[] print = com.mim.erp.common.PdfKit.onLetter(sales.generateInvoicePdf(paid.soId(), false));

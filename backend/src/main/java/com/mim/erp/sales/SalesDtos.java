@@ -16,14 +16,22 @@ public class SalesDtos {
      * serviceCost/serviceSupplierId apply only to a Service product (e.g. Pasting): what's owed to the
      * outside vendor who actually does the work, and which vendor — there's no FIFO layer to read a cost
      * from later, so it's typed in at sale time and carried on the line until it's posted/delivered.
+     * discountPct is the % typed on a Discount Sale line (null = none); it is only printed, discountAmt is what counts.
      */
     public record Allocation(UUID productId, UUID warehouseId, BigDecimal qty, BigDecimal unitPrice,
                              BigDecimal discountAmt, BigDecimal deliverQty,
                              Integer groupNo, String groupName, String groupNameBn, BigDecimal groupQty,
-                             BigDecimal serviceCost, UUID serviceSupplierId) {
+                             BigDecimal serviceCost, UUID serviceSupplierId, BigDecimal discountPct) {
 
         @com.fasterxml.jackson.annotation.JsonCreator
         public Allocation {}
+
+        public Allocation(UUID productId, UUID warehouseId, BigDecimal qty, BigDecimal unitPrice, BigDecimal discountAmt, BigDecimal deliverQty,
+                          Integer groupNo, String groupName, String groupNameBn, BigDecimal groupQty,
+                          BigDecimal serviceCost, UUID serviceSupplierId) {
+            this(productId, warehouseId, qty, unitPrice, discountAmt, deliverQty, groupNo, groupName, groupNameBn, groupQty,
+                serviceCost, serviceSupplierId, null);
+        }
 
         public Allocation(UUID productId, UUID warehouseId, BigDecimal qty, BigDecimal unitPrice, BigDecimal discountAmt) {
             this(productId, warehouseId, qty, unitPrice, discountAmt, null, null, null, null, null, null, null);

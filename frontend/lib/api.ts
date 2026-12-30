@@ -392,6 +392,7 @@ export type RegisterBill = {
   lines: { name: string; nameBn?: string; unit: string; qty: number; rate: number; amount: number; discount: number }[];
   qty: number; subTotal: number; transport: number; discount: number; net: number;
   lifting: number | null;   // part of transport; null = the two were typed as one amount
+  lineDiscount: number;     // part of discount: given as a % on the lines; the rest is off the whole bill
 };
 export type RegisterPart = RegisterSums & { bills: RegisterBill[] };
 export type SalesRegister = { from: string; to: string; credit: RegisterPart; cash: RegisterPart; total: RegisterSums };

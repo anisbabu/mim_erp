@@ -22,6 +22,7 @@ public class SoLine {
     private BigDecimal qty;
     private BigDecimal unitPrice;        // net selling price (after discount)
     private BigDecimal discountAmt = java.math.BigDecimal.ZERO;  // flat line discount amount
+    @Column(name = "discount_pct") private BigDecimal discountPct;  // the % typed on a Discount Sale line; null = none typed
     private BigDecimal vatRate = java.math.BigDecimal.ZERO;      // VAT % inside the price, captured at sale
     @Column(name = "qty_pending") private BigDecimal qtyPending = java.math.BigDecimal.ZERO;  // not yet delivered (backorder)
     private String priceOverrideBy;       // audit: who authorised out-of-band price

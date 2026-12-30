@@ -100,7 +100,7 @@ class MarketBillSaleTest {
         UUID so = order(market, " Eng. Manik Shaheb ").soId();
         assertThat(sellerOf(so)).isEqualTo(ruhul);
         assertThat(jdbc.queryForObject("select client_name from sales_order where id = ?", String.class, so)).isEqualTo("Eng. Manik Shaheb");
-        assertThat(invoice(so)).containsSubsequence("Client Name", "MARKET BILL (CASH) (RUHUL)", "Eng. Manik Shaheb", "Cumilla Sador", "01704-029801");
+        assertThat(invoice(so)).containsSubsequence("Client Name", "MARKET BILL (CASH) (RUHUL)", "Eng. Manik Shaheb", "Mobile: 01704-029801", "Address: Cumilla Sador");
     }
 
     @Test

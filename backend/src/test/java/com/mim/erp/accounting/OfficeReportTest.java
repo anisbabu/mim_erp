@@ -157,9 +157,26 @@ class OfficeReportTest {
         PdfReader pdf = new PdfReader(OfficeReportPdf.salesRegister(register, "ALL", false));
         StringBuilder text = new StringBuilder();
         for (int i = 1; i <= pdf.getNumberOfPages(); i++) text.append(new PdfTextExtractor(pdf).getTextFromPage(i));
-        assertThat(text.toString()).contains("Sales Register", "Qty", "Additional", "Gross Amount", "Test hinge", "Sub Total :", "*Transport & Lifting", "Discount (Boni)",
-            "Net Total :", "245.00", "Total Add :", "Total Less :", "Grand Net Total :").doesNotContain("Credit sales", "Cash sales", "in BDT", "Qty/Unit");
+        assertThat(text.toString()).contains("Sales Register", "Qty", "Additional", "Gross Amount", "Test hinge", "Sub Total :", "*Transport & Lifting", "Less: Discount (Boni)",
+            "Net Total :", "245.00", "Total Add :", "Total Less :", "Grand Net Total :").doesNotContain("Credit sales", "Cash sales", "in BDT", "Qty/Unit", " Per ", "2.00");
         assertThat(OfficeReportPdf.salesRegister(register, "CREDIT", true)).isNotEmpty();
+    }
+
+    /** 4% on the line and 60 Taka off the whole bill are two discounts on the register, as on the invoice. */
+    @Test
+    void salesRegisterKeepsLineAndBillDiscountApart() throws Exception {
+        var order = sales.createOrder(new SalesDtos.CreateOrderRequest(shop, party, user, "CREDIT", List.of(
+                new SalesDtos.Allocation(product, null, new BigDecimal("10"), new BigDecimal("1000"), new BigDecimal("460"), null, null, null, null, null, null, null, new BigDecimal("4"))),
+            null, "test", "Boni", BigDecimal.ZERO, null, null, null, null, null));
+        Map<String, Object> register = books.salesRegister(TODAY, TODAY, "ALL");
+        var bill = ReportService.billsInOrder(register).stream().filter(b -> order.soId().equals(b.get("id"))).findFirst().orElseThrow();
+        assertThat((BigDecimal) bill.get("discount")).isEqualByComparingTo("460");
+        assertThat((BigDecimal) bill.get("lineDiscount")).isEqualByComparingTo("400");
+        assertThat((BigDecimal) bill.get("net")).isEqualByComparingTo("9540");
+        PdfReader pdf = new PdfReader(OfficeReportPdf.salesRegister(register, "ALL", false));
+        StringBuilder text = new StringBuilder();
+        for (int i = 1; i <= pdf.getNumberOfPages(); i++) text.append(new PdfTextExtractor(pdf).getTextFromPage(i));
+        assertThat(text.toString()).contains("Less: Discount on lines (Boni)", "-400.00", "Less: Discount (Boni)", "-60.00", "9,540.00");
     }
 
     /** A Custom set is one row on the customer's bill, but the register lists every product in it, Pasting too. */
