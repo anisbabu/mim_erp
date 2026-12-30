@@ -6,7 +6,7 @@ import { useI18n } from "@/lib/i18n";
 /**
  * Stock colour and text of a product in the sales product lists: green = free to sell, amber = on hand but all sold
  * (awaiting pickup), red = none. Red ones are searchOnly: hidden until searched, then below the ones in stock.
- * `qty` is for salesListOrder: free to sell first (most on top), then services, sold-out-awaiting-pickup, none.
+ * `qty` is for salesListOrder: free to sell first (most on top), then sold-out-awaiting-pickup, none.
  * Until the stock figures are in (or if they fail to load) every product is listed without a colour.
  */
 export function useProductStock() {
@@ -30,10 +30,10 @@ export function useProductStock() {
 
 // Edging and loose veneer are BOARD products counted in feet: their big numbers would push every sheet down the list
 const section = (p: Product) =>
-  p.type !== "BOARD" ? 2 : p.category === "EDGING" || p.category === "LOOSE VENEER" ? 1 : 0;
+  p.service ? -1 : p.type !== "BOARD" ? 2 : p.category === "EDGING" || p.category === "LOOSE VENEER" ? 1 : 0;
 
 /**
- * Order of the sales product lists: boards, then edging and loose veneer, then hardware.
+ * Order of the sales product lists: services (Pasting) on top, as they have no stock to rank by; then boards, then edging and loose veneer, then hardware.
  * Inside each part the most free stock is on top; equal stock keeps the order it had.
  */
 export function salesListOrder(products: Product[], stockOf: ReturnType<typeof useProductStock>): Product[] {
