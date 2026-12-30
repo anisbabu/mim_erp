@@ -23,10 +23,9 @@ import { useStepCheck, type Problem } from "@/lib/useStepCheck";
 import { banglaName } from "@/lib/banglaName";
 import IconButton from "@/components/IconButton";
 
-/** serviceCost/serviceSupplierId only apply when the chosen product is a Service (e.g. Pasting): what
- *  we pay the outside vendor who actually does the work, and which vendor — there's no stock/FIFO cost
- *  to fall back on, so both are typed in on the line itself, every time (the rate isn't fixed). */
-type DetailLine = { productId: string; qty: string; unitPrice: string; discount: string; serviceCost: string; serviceSupplierId: string;
+/** A Service (e.g. Pasting) is sold like any other line. Who does the work and what we pay them is not
+ *  known at sale time, so it is not asked here: accounts book it later with a journal. */
+type DetailLine = { productId: string; qty: string; unitPrice: string; discount: string;
   qtyTouched?: boolean };   // the user typed this Detail's own qty: the set's Qty no longer overwrites it
 /**
  * One product line on the order. Most lines are plain (`custom: false`) — a single Detail, shown and
@@ -37,7 +36,7 @@ type DetailLine = { productId: string; qty: string; unitPrice: string; discount:
  */
 type MasterLine = { key: string; custom: boolean; qty: string; name: string; nameBn: string; nameTouched: boolean; nameBnTouched?: boolean; details: DetailLine[] };
 
-function blankDetail(qty = ""): DetailLine { return { productId: "", qty, unitPrice: "", discount: "", serviceCost: "", serviceSupplierId: "" }; }
+function blankDetail(qty = ""): DetailLine { return { productId: "", qty, unitPrice: "", discount: "" }; }
 function blankMaster(): MasterLine {
   return { key: Math.random().toString(36).slice(2), custom: false, qty: "1", name: "", nameBn: "", nameTouched: false, details: [blankDetail()] };
 }
@@ -184,7 +183,7 @@ export default function NewSalePage() {
         const lineDisc = Number(l.discount) || 0;
         const pct = lineGross > 0 && lineDisc > 0 ? (lineDisc / lineGross) * 100 : 0;
         if (pct > 0) anyLineDiscount = true;
-        const detail: DetailLine = { productId: p.id, qty: String(l.qty), unitPrice: String(l.unitPrice), discount: pct > 0 ? String(pct) : "", serviceCost: "", serviceSupplierId: "" };
+        const detail: DetailLine = { productId: p.id, qty: String(l.qty), unitPrice: String(l.unitPrice), discount: pct > 0 ? String(pct) : "" };
         next.push({ key: Math.random().toString(36).slice(2), custom: false, qty: String(l.qty), name: "", nameBn: "", nameTouched: false, details: [detail] });
       }
       if (next.length) setMasters(next);
@@ -194,10 +193,6 @@ export default function NewSalePage() {
   }, [products, customers, salespeople, demoLoaded]);
 
   const supplierById  = useMemo(() => Object.fromEntries(suppliers.map((s) => [s.id, s])), [suppliers]);
-  // who does a Service line's actual work (e.g. a pasting shop) — same Supplier list as Purchase uses
-  const supplierOpts: Option[] = useMemo(
-    () => suppliers.map((s) => ({ value: s.id, label: dn(s), keywords: dnBoth(s) })),
-    [suppliers, lang]);   // eslint-disable-line react-hooks/exhaustive-deps
   const warehouseById = useMemo(() => Object.fromEntries(warehouses.map((w) => [w.id, w])), [warehouses]);
   const needsSalesperson = user?.role !== "SALESPERSON";
   // whose customers: the chosen salesperson, or the signed-in salesperson themselves; linked to HR via employeeId
@@ -317,8 +312,7 @@ export default function NewSalePage() {
     if (m === "normal") setMasters((ms) => ms.map((mm) => ({ ...mm, details: mm.details.map((d) => ({ ...d, discount: "" })) })));
   }
 
-  // Enter walks a Detail's own fields (qty, price, discount %, then who does the work and their pay on a
-  // Service), skipping the gross total. After the last one it moves to the next Detail (same line, then the
+  // Enter walks a Detail's own fields (qty, price, discount %), skipping the gross total. After the last one it moves to the next Detail (same line, then the
   // next line's first Detail), adding a new Detail or line once there's nowhere left to go.
   function detailEnter(e: KeyboardEvent<HTMLElement>, mi: number, di: number) {
     const el = e.target as HTMLElement;
@@ -393,10 +387,6 @@ export default function NewSalePage() {
       if (!d.productId) return { key: `product-${mi}-${di}`, text: t("Select a product.") + row };
       if (!(Number(d.qty) > 0)) return { key: `qty-${mi}-${di}`, text: t("Enter the quantity.") + row };
       if (!(Number(d.unitPrice) > 0)) return { key: `price-${mi}-${di}`, text: t("Enter the unit price.") + row };
-      if (products.find((p) => p.id === d.productId)?.service) {
-        if (!d.serviceSupplierId) return { key: `vendor-${mi}-${di}`, text: t("Select who does the work.") + row };
-        if (!(Number(d.serviceCost) > 0)) return { key: `cost-${mi}-${di}`, text: t("Enter what we pay them.") + row };
-      }
     }
     if (billOff < 0 || (billOff > 0 && billOff > grandGross - lineDiscounts + 0.004)) return { key: "billDiscount", text: t("The discount can't be more than the total.") };
     return null;
@@ -419,15 +409,12 @@ export default function NewSalePage() {
       const isBundle = validDetails.length > 1;
       const gno = isBundle ? ++groupNo : null;
       for (const d of validDetails) {
-        const isService = products.find((p) => p.id === d.productId)?.service;
         allocations.push({
           productId: d.productId, warehouseId: null, qty: Number(d.qty),
           unitPrice: Number(d.unitPrice), discountAmt: Math.round(((mode === "discount" ? lineDiscountAmt(d) : 0) + (offs.get(d) ?? 0)) * 100) / 100, deliverQty: null,
           groupNo: gno, groupName: isBundle ? (m.name || autoName(validDetails, products, false)) : null,
           groupNameBn: isBundle ? (m.nameBn || autoName(validDetails, products, true)) : null,
           groupQty: isBundle ? Number(m.qty) || validDetails.length : null,
-          serviceCost: isService ? Number(d.serviceCost) : null,
-          serviceSupplierId: isService ? d.serviceSupplierId : null,
         });
       }
     }
@@ -643,7 +630,6 @@ export default function NewSalePage() {
                     const grossTotal = (Number(l.qty) * Number(l.unitPrice)) || 0;
                     const discountAmt = lineDiscountAmt(l);
                     const newPrice = Number(l.qty) > 0 ? Math.max(0, grossTotal - discountAmt) / Number(l.qty) : Number(l.unitPrice) || 0;
-                    const isService = !!products.find((p) => p.id === l.productId)?.service;
                     return (
                     <Fragment key={di}>
                       <tr data-mi={mi} data-di={di} onKeyDown={(e) => detailEnter(e, mi, di)}>
@@ -708,23 +694,6 @@ export default function NewSalePage() {
                           <div className="h-4 mt-1" />
                         </td>
                       </tr>
-                      {isService && (
-                        <tr data-mi={mi} data-di={di} onKeyDown={(e) => detailEnter(e, mi, di)} style={{ background: "var(--surface)" }}>
-                          <td colSpan={colCount} className="px-3 py-2">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="text-xs muted shrink-0">{t("Pasted by")} <span className="req">*</span></span>
-                              <div className={`flex-1 min-w-[160px] max-w-[260px] ${check.bad(`vendor-${mi}-${di}`)}`}>
-                                <SearchSelect options={supplierOpts} value={l.serviceSupplierId}
-                                  onChange={(v) => updateDetail(mi, di, { serviceSupplierId: v })} placeholder={t("Search…")} />
-                              </div>
-                              <span className="text-xs muted shrink-0">{t("What we pay them")} <span className="req">*</span></span>
-                              <input className={`inp text-right tabular-nums ${check.bad(`cost-${mi}-${di}`)}`} style={{ width: 96 }}
-                                type="number" min={0} value={l.serviceCost}
-                                onChange={(e) => updateDetail(mi, di, { serviceCost: e.target.value })} />
-                            </div>
-                          </td>
-                        </tr>
-                      )}
                     </Fragment>
                     );
                   })}
@@ -768,7 +737,6 @@ export default function NewSalePage() {
                 const grossTotal = (Number(l.qty) * Number(l.unitPrice)) || 0;
                 const discountAmt = lineDiscountAmt(l);
                 const newPrice = Number(l.qty) > 0 ? Math.max(0, grossTotal - discountAmt) / Number(l.qty) : Number(l.unitPrice) || 0;
-                const isService = !!products.find((p) => p.id === l.productId)?.service;
                 return (
                   <div key={di} data-mi={mi} data-di={di} onKeyDown={(e) => detailEnter(e, mi, di)}
                     className={`flex flex-col gap-3 ${m.custom ? "pl-2 border-l-2 border-[var(--border)]" : ""}`}>
@@ -816,20 +784,6 @@ export default function NewSalePage() {
                           <div className="inp text-right tabular-nums font-medium bg-transparent border-transparent">
                             {newPrice > 0 ? newPrice.toFixed(2) : "—"}
                           </div>
-                        </div>
-                      </div>
-                    )}
-                    {isService && (
-                      <div className="grid grid-cols-2 gap-3">
-                        <div className={check.bad(`vendor-${mi}-${di}`)}>
-                          <label className="text-xs muted block mb-1">{t("Pasted by")} <span className="req">*</span></label>
-                          <SearchSelect options={supplierOpts} value={l.serviceSupplierId}
-                            onChange={(v) => updateDetail(mi, di, { serviceSupplierId: v })} placeholder={t("Search…")} />
-                        </div>
-                        <div>
-                          <label className="text-xs muted block mb-1">{t("What we pay them")} <span className="req">*</span></label>
-                          <input className={`inp text-right tabular-nums w-full ${check.bad(`cost-${mi}-${di}`)}`} type="number" min={0}
-                            value={l.serviceCost} onChange={(e) => updateDetail(mi, di, { serviceCost: e.target.value })} />
                         </div>
                       </div>
                     )}

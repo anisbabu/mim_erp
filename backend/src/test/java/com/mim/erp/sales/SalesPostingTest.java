@@ -160,6 +160,25 @@ class SalesPostingTest {
         assertBillsMatchLedger(c);
     }
 
+    /** Pasting: who did it and their pay are not known at the sale, so only the sale is booked. */
+    @Test
+    void serviceWithoutVendorBooksTheSaleAndNoCost() {
+        UUID c = customer();
+        UUID pasting = UUID.randomUUID();
+        jdbc.update("insert into product (id, sku, name, type, is_service) values (?,?,?, 'HARDWARE', true)",
+            pasting, "S" + pasting.toString().substring(0, 8), "Test pasting");
+        var r = order(c, "CREDIT", null, new SalesDtos.Allocation(pasting, null, bd("3"), bd("50"), null));
+        fulfil(r.soId(), "3");
+
+        assertThat(revenue(r.soId())).isEqualByComparingTo("150");
+        assertThat(ledgers.customerBalance(c)).isEqualByComparingTo("150");
+        assertThat(jdbc.queryForObject("""
+            select count(*) from journal_line jl join journal_entry je on je.id = jl.journal_id join account a on a.id = jl.account_id
+            where a.code in ('5000', '5050', '1200') and (je.source_id = ? or je.source_id in (select id from delivery_challan where so_id = ?))
+        """, Integer.class, r.soId(), r.soId())).isZero();
+        assertBillsMatchLedger(c);
+    }
+
     @Test
     void pendingCreditOrdersCountAgainstTheLimit() {
         UUID c = customer();

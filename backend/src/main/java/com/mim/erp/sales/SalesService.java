@@ -1329,18 +1329,16 @@ public class SalesService {
                 .orElseThrow(() -> new ApiException("Product not found"));
 
             if (product.isService()) {
-                // labor/service line (e.g. Pasting): no stock layer, no FIFO. Its cost isn't ours — it's
-                // what we owe the outside vendor who actually does the work, typed in at sale time.
-                if (a.serviceSupplierId() == null)
-                    throw new ApiException("Choose who does the work for " + product.getName());
-                if (a.serviceCost() == null || a.serviceCost().signum() <= 0)
-                    throw new ApiException("Enter what we pay them for " + product.getName());
+                // labor/service line (e.g. Pasting): no stock layer, no FIFO. Who does the work and what we
+                // pay them is usually not known yet: then the line carries no cost and accounts book it
+                // later with a journal. Only when both are given is the vendor's payable posted here.
+                boolean costKnown = a.serviceSupplierId() != null && a.serviceCost() != null && a.serviceCost().signum() > 0;
                 DcLine dl = new DcLine();
                 dl.setDc(dc);
                 dl.setProductId(a.productId());
                 dl.setStockLayerId(null);
                 dl.setQty(a.qty());
-                dl.setUnitCost(a.serviceCost());
+                dl.setUnitCost(costKnown ? a.serviceCost() : BigDecimal.ZERO);
                 dl.setUnitPrice(a.unitPrice());
                 dl.setPriceOverrideBy(lineOverride);
                 dl.setDiscountAmt(totalDisc);
@@ -1349,7 +1347,7 @@ public class SalesService {
                 dl.setGroupName(a.groupName());
                 dl.setGroupNameBn(a.groupNameBn());
                 dl.setGroupQty(a.groupQty());
-                dl.setServiceSupplierId(a.serviceSupplierId());
+                dl.setServiceSupplierId(costKnown ? a.serviceSupplierId() : null);
                 dc.getLines().add(dl);
                 continue;
             }
@@ -1410,7 +1408,7 @@ public class SalesService {
     }
 
     /** Dr/Cr legs for what a batch of delivered lines cost. A stocked line hits COGS/Inventory as always;
-     *  a Service line (e.g. Pasting) has no stock — its typed cost is owed to whichever outside vendor did
+     *  a Service line (e.g. Pasting) has no stock — its cost, when one was given, is owed to whichever outside vendor did
      *  the work, so it's debited to Subcontract/Service Cost and credited straight to that vendor's own
      *  payable ledger (the same per-supplier subledger a Purchase supplier bill posts to). */
     private List<Leg> costLegs(List<DcLine> lines) {
