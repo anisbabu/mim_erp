@@ -224,4 +224,63 @@ class SalesOrderEditTest {
         fulfilAll(so.soId());
         assertThat(balance(c)).isEqualByComparingTo("-100");   // 100 paid for the one not taken
     }
+
+    /** Customer at the warehouse wants another product: old token cancelled, stock back, new token and challan, books right. */
+    @Test
+    void changingTheProductsOnATokenMakesANewTokenAndPutsTheOldGoodsBack() {
+        UUID c = customer();
+        SalesDtos.OrderResult r = order(c, "CREDIT", null, line(product, "10", "100", "10"), line(product2, "4", "50", "0"));
+        UUID oldDc = r.challanIds().get(0);
+        assertThat(inventory.available(product, warehouse)).isEqualByComparingTo("990");
+
+        Map<String, Object> made = sales.changeTokenProducts(oldDc, new SalesDtos.ChangeTokenRequest(
+            List.of(new SalesDtos.EditLine(null, product2, bd("6"), bd("40"), null)), "customer chose another"));
+
+        UUID newDc = (UUID) made.get("dcId");
+        assertThat(newDc).isNotEqualTo(oldDc);
+        assertThat(made.get("tokenNo")).isNotNull();
+        assertThat(inventory.available(product, warehouse)).isEqualByComparingTo("1000");   // back in stock
+        assertThat(inventory.available(product2, warehouse)).isEqualByComparingTo("994");
+        assertThat(sales.gateView(oldDc).get("status")).isEqualTo("CANCELLED");
+        assertThat(sales.orderPickups(r.soId())).extracting(SalesDtos.PickupView::dcId).containsExactly(newDc);
+        assertThat(balance(c)).isEqualByComparingTo("240");   // 6 x 40 delivered; the other 4 are still to deliver
+        assertThat(jdbc.queryForObject("select sum(debit) - sum(credit) from journal_line", BigDecimal.class)).isEqualByComparingTo("0");
+        assertThat(jdbc.queryForObject("select sum(qty_pending) from so_line where so_id = ?", BigDecimal.class, r.soId())).isEqualByComparingTo("4");
+        assertThat(sales.generateChallanTokenPdf(newDc, false)).startsWith("%PDF".getBytes());
+        assertThat(sales.generateOrderChallanPdf(r.soId(), true, List.of(newDc))).startsWith("%PDF".getBytes());
+
+        sales.markCollected(newDc);   // once the goods are taken it can't change
+        assertThatThrownBy(() -> sales.changeTokenProducts(newDc, new SalesDtos.ChangeTokenRequest(
+            List.of(new SalesDtos.EditLine(null, product, bd("1"), bd("100"), null)), "again"))).hasMessageContaining("have been taken");
+    }
+
+    private void loginAs(UUID id, String role) {
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+            new AuthPrincipal(id, "x", role, "Test"), null, List.of()));
+    }
+
+    /** Another salesperson can't touch the token; a manager or an admin can, and the sale stays with its salesperson. */
+    @Test
+    void onlyTheSellerAManagerOrAnAdminChangesAToken() {
+        UUID other = UUID.randomUUID();
+        jdbc.update("insert into app_user (id, username, password_hash, role) values (?,?,?, 'SALESPERSON')", other, "o" + other.toString().substring(0, 8), "x");
+        SalesDtos.OrderResult r = order(customer(), "CREDIT", null, line(product, "3", "100", "3"));
+        UUID dc = r.challanIds().get(0);
+        var req = new SalesDtos.ChangeTokenRequest(List.of(new SalesDtos.EditLine(null, product2, bd("2"), bd("50"), null)), "swap");
+
+        for (String role : List.of("SALESPERSON", "INVENTORY", "ACCOUNTANT", "ACCOUNTS_OFFICER")) {
+            loginAs(other, role);
+            assertThat(sales.gateView(dc).get("canChange")).as(role).isEqualTo(false);
+            UUID token = dc;
+            assertThatThrownBy(() -> sales.changeTokenProducts(token, req)).hasMessageContaining("Only the salesperson");
+        }
+        for (String role : List.of("MANAGER", "ADMIN")) {
+            loginAs(other, role);
+            assertThat(sales.gateView(dc).get("canChange")).as(role).isEqualTo(true);
+            dc = (UUID) sales.changeTokenProducts(dc, req).get("dcId");
+            assertThat(jdbc.queryForObject("select salesperson_id from delivery_challan where id = ?", UUID.class, dc)).isEqualTo(user);
+        }
+        loginAs(user, "SALESPERSON");
+        assertThat(sales.gateView(dc).get("canChange")).isEqualTo(true);
+    }
 }

@@ -1068,9 +1068,9 @@ public class SalesService {
         m.put("items", items);
         m.put("collectedAt", dc.getCollectedAt());
         m.put("dcId", dc.getId());
-        UUID me = null;
-        try { me = currentUser.principal().userId(); } catch (ApiException ignored) { }
-        m.put("canChange", me != null && me.equals(dc.getSalespersonId()) && dc.getCollectedAt() == null
+        boolean allowed = false;
+        try { allowed = mayChangeToken(dc); } catch (ApiException ignored) { }
+        m.put("canChange", allowed && dc.getCollectedAt() == null
             && !"CANCELLED".equals(dc.getStatus()) && dc.getSoId() != null);
         m.put("warehouseId", dc.getWarehouseId());
         var by = dc.getCollectedBy() == null ? null : users.findById(dc.getCollectedBy()).orElse(null);
@@ -1094,9 +1094,15 @@ public class SalesService {
         return gateView(dcId);
     }
 
+    /** The salesperson of the sale; a manager or an admin stands in when that person is not there. */
+    private boolean mayChangeToken(DeliveryChallan dc) {
+        var me = currentUser.principal();
+        return Set.of("MANAGER", "ADMIN").contains(me.role()) || me.userId().equals(dc.getSalespersonId());
+    }
+
     /**
      * The customer at the warehouse wants different goods before picking up. Only the salesperson who made the
-     * sale may do it, and only while the token is not picked up. In one go: the old token is cancelled (its goods
+     * sale, a manager or an admin may do it, and only while the token is not picked up. In one go: the old token is cancelled (its goods
      * go back into the stock layers they came from and what it booked is taken back), its products come off the
      * sale, the new products go on (same price and credit checks as Edit sale), and a new token is issued from
      * the same warehouse. Money already taken is not changed, as in Edit sale.
@@ -1104,9 +1110,8 @@ public class SalesService {
     @Transactional
     public Map<String, Object> changeTokenProducts(UUID dcId, SalesDtos.ChangeTokenRequest req) {
         DeliveryChallan dc = challans.findByIdForUpdate(dcId).orElseThrow(() -> new ApiException("Token not found"));
-        UUID me = currentUser.principal().userId();
-        if (dc.getSalespersonId() == null || !dc.getSalespersonId().equals(me))
-            throw new ApiException("Only the salesperson who made this sale can change its products");
+        if (!mayChangeToken(dc))
+            throw new ApiException("Only the salesperson who made this sale, a manager or an admin can change its products");
         if ("CANCELLED".equals(dc.getStatus())) throw new ApiException("This token is already cancelled");
         if (dc.getCollectedAt() != null) throw new ApiException("The goods on this token have been taken - use a sales return instead");
         if (dc.getSoId() == null) throw new ApiException("This is a day-end challan - change it with a sales return");

@@ -20,13 +20,14 @@ function onlyStocked(stock: WarehouseStock[] | undefined): WarehouseStock | null
 
 /**
  * Take Now defaults to the full ordered balance. With exactly one stocked warehouse it's picked
- * automatically and the qty is capped by what's actually on hand there; with more than one (or
- * none yet stocked) the warehouse is left for the user to choose, but the qty field still starts
- * at the ordered balance rather than blank/zero.
+ * automatically and the qty is capped by what's actually on hand there; with more than one the
+ * warehouse is left for the user to choose, but the qty field still starts at the ordered balance.
+ * Nothing in stock = 0 (not ticked), so that product never holds up the others.
  */
 function maxDraft(l: SoLineView, stock: WarehouseStock[] | undefined): Draft {
   // a Service line (e.g. Pasting) has no stock to cap against — full balance, warehouse picked by hand
   if (l.service) return { warehouseId: "", qty: String(l.qtyPending) };
+  if (!(stock ?? []).some((s) => s.qty > 0)) return { warehouseId: "", qty: "0" };
   const only = onlyStocked(stock);
   return only
     ? { warehouseId: only.warehouseId, qty: String(Math.min(l.qtyPending, only.qty)) }
@@ -36,6 +37,7 @@ function maxDraft(l: SoLineView, stock: WarehouseStock[] | undefined): Draft {
 /**
  * Right-hand drawer to deliver part or all of a sales order's open balance. Take Now defaults to the
  * full deliverable amount (capped by stock), not zero — the rest of each line stays as Balance.
+ * Each product has a tick box (ticked = Take Now above 0): only the ticked ones go on the token and challan.
  */
 export default function FulfillDrawer({ open, soId, soNo, customerName, warehouseById, onClose, onDelivered }: {
   open: boolean; soId: string | null; soNo: string; customerName: string;
@@ -114,7 +116,7 @@ export default function FulfillDrawer({ open, soId, soNo, customerName, warehous
     const onHand = (stockByProduct[l.productId] ?? []).find((s) => s.warehouseId === d.warehouseId)?.qty ?? 0;
     if (take > onHand) { problem = { key: `qty-${l.id}`, text: `${l.productName}: ${t("More than the stock on hand.")}` }; break; }
   }
-  if (!problem && lines && !anyTake) problem = { key: "any", text: t("Choose a warehouse and quantity for at least one line.") };
+  if (!problem && lines && !anyTake) problem = { key: "any", text: t("Tick at least one product.") };
   const check = useStepCheck(problem);
 
   async function submit() {
@@ -155,9 +157,17 @@ export default function FulfillDrawer({ open, soId, soNo, customerName, warehous
         {lines && pending.length === 0 && <div className="text-[13px] muted">{t("Nothing pending on this order.")}</div>}
 
         {pending.length > 0 && (
-          <button className="btn-ghost btn-sm mb-3" onClick={fillAll}>
-            <ArrowDownNarrowWide size={13} className="mr-1" />{t("Fill all")}
-          </button>
+          <div className="mb-3">
+            <div className="flex gap-2">
+              <button className="btn-ghost btn-sm" onClick={fillAll}>
+                <ArrowDownNarrowWide size={13} className="mr-1" />{t("Fill all")}
+              </button>
+              {pending.length > 1 && (
+                <button className="btn-ghost btn-sm" onClick={() => pending.forEach((l) => set(l.id, { qty: "0" }))}>{t("Clear all")}</button>
+              )}
+            </div>
+            <div className="text-[12px] muted mt-2">{t("Tick what the customer takes now. The token and challan are made only for the ticked products.")}</div>
+          </div>
         )}
 
         {pending.map((l) => {
@@ -166,9 +176,19 @@ export default function FulfillDrawer({ open, soId, soNo, customerName, warehous
           const draft = drafts[l.id] ?? { warehouseId: "", qty: "0" };
           const take = Number(draft.qty) || 0;
           const bal = l.qtyPending - take;
+          const canTake = l.service || stocked.length > 0;
+          // the most this line can give from the warehouse chosen for it (or from the only one with stock)
+          const most = () => {
+            if (l.service || !draft.warehouseId) return maxDraft(l, stock).qty;
+            return String(Math.min(l.qtyPending, stock.find((s) => s.warehouseId === draft.warehouseId)?.qty ?? 0));
+          };
           return (
             <div key={l.id} className="field mb-4">
-              <div className="text-[13px] font-medium">{l.productName}</div>
+              <label className={`flex items-start gap-2 text-[13px] font-medium ${canTake ? "cursor-pointer" : "muted"}`}>
+                <input type="checkbox" className="mt-0.5 shrink-0" checked={take > 0} disabled={!canTake}
+                       onChange={(e) => set(l.id, { qty: e.target.checked ? most() : "0" })} />
+                <span>{l.productName}</span>
+              </label>
               <div className="text-[11px] muted mt-0.5">
                 {t("Ordered")} {l.qty} · {t("Delivered")} {l.qty - l.qtyPending} · {t("Balance")} {l.qtyPending}
               </div>
@@ -197,7 +217,7 @@ export default function FulfillDrawer({ open, soId, soNo, customerName, warehous
                   <span className="text-[12px]" style={{ color: "#9a2b22" }}>{t("still no stock")}</span>
                 )}
                 <input className={`inp text-right tabular-nums ${check.bad(`qty-${l.id}`)}`} style={{ width: 70, marginLeft: "auto" }}
-                       type="number" min={0} disabled={!l.service && !stocked.length}
+                       type="number" min={0} disabled={!canTake}
                        value={draft.qty} onFocus={(e) => e.target.select()}
                        onChange={(e) => set(l.id, { qty: e.target.value })} />
               </div>

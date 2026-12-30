@@ -2,13 +2,15 @@
 import { Fragment, useEffect, useState, useMemo } from "react";
 import { StatusChip } from "@/components/PoProgressChips";
 import { docNoSearch, fmtMoney } from "@/lib/fmt";
-import { endpoints, fmtDate, type SalesOrder, type SoProgress, type Customer, type Warehouse, type PickupView } from "@/lib/api";
+import { endpoints, fmtDate, type SalesOrder, type SoProgress, type Customer, type Warehouse, type PickupView, type GatePass } from "@/lib/api";
 import { beep } from "@/lib/beep";
 import { useI18n } from "@/lib/i18n";
 import PageHeader from "@/components/PageHeader";
 import { ChevronDown, ChevronRight, Download, Loader2, Printer, Share2 } from "lucide-react";
 import TopMessage, { type Msg } from "@/components/TopMessage";
 import FulfillDrawer from "@/components/FulfillDrawer";
+import Drawer from "@/components/Drawer";
+import ChangeProducts from "@/app/gate/[token]/ChangeProducts";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/auth";
@@ -41,6 +43,8 @@ export default function SalesOrdersPage() {
   const [pickups, setPickups] = useState<Record<string, PickupView[]>>({});
   const [openPk, setOpenPk] = useState<Record<string, boolean>>({});
   const [fulfillSoId, setFulfillSoId] = useState<string | null>(null);
+  /** The pickup whose products are being changed: its signed gate token and what is on it now. */
+  const [change, setChange] = useState<{ soId: string; token: string; g: GatePass } | null>(null);
 
   useEffect(() => {
     endpoints.salesOrders().then(setOrders).catch(() => {});
@@ -65,6 +69,28 @@ export default function SalesOrdersPage() {
     }).catch(() => {});
     endpoints.salesOrders().then(setOrders).catch(() => {});
     endpoints.soProgress().then((p) => setProgress(Object.fromEntries(p.map((x) => [x.soId, x])))).catch(() => {});
+  }
+
+  /**
+   * The customer is at the warehouse and wants other goods: open the change form for that token. The server lets only
+   * the salesperson of the sale, a manager or an admin do it, and only before the goods are taken; say which rule stops it.
+   */
+  async function changeProducts(soId: string, p: PickupView) {
+    if (!p.tokenNo) return;
+    setBusy(p.dcId + "chg");
+    setTopMsg(null);
+    try {
+      const { token } = await endpoints.findGatePass(p.tokenNo);
+      const g = await endpoints.gatePass(token);
+      if (g.canChange) setChange({ soId, token, g });
+      else setTopMsg({ kind: "err", text: g.collectedAt ? t("The goods on this token are already taken. Use Sales returns.")
+        : g.status === "CANCELLED" ? t("This token is cancelled.")
+        : `${t("Only the salesperson of this sale, a manager or an admin can change it")}: ${g.salesperson ?? "—"}` });
+    } catch (e: any) {
+      setTopMsg({ kind: "err", text: e.message });
+    } finally {
+      setBusy(null);
+    }
   }
 
   const filtered = useMemo(() => {
@@ -241,6 +267,14 @@ export default function SalesOrdersPage() {
                           {canEdit && canFulfill && (
                             <Link className="btn-ghost btn-sm" href={`/sales/orders/edit?so=${o.id}`}>{t("Edit")}</Link>
                           )}
+                          {o.workflow === "SO_FIRST" && o.status !== "CANCELLED" && !!pks?.length && (
+                            // one token: change it here; more than one: open the list so the right token is chosen
+                            <button className="btn btn-share btn-sm" disabled={!!busy?.endsWith("chg")}
+                                    title={t("Customer wants other products: cancel the token and make a new token and challan")}
+                                    onClick={() => pks.length === 1 ? changeProducts(o.id, pks[0]) : setOpenPk((m) => ({ ...m, [o.id]: true }))}>
+                              {t("Change products")}
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -260,6 +294,10 @@ export default function SalesOrdersPage() {
                             <div className="text-[13px] muted">
                               {p.lines.map((l) => `${Number(l.qty)} × ${l.productName}`).join("  ·  ")}
                             </div>
+                            {o.workflow === "SO_FIRST" && p.tokenNo && (
+                              <button className="btn btn-share btn-sm mt-1" disabled={!!busy?.endsWith("chg")}
+                                      onClick={() => changeProducts(o.id, p)}>{t("Change products")}</button>
+                            )}
                           </td>
                           <td colSpan={2}>
                             <div className="flex flex-col items-start gap-1">
@@ -313,6 +351,11 @@ export default function SalesOrdersPage() {
             onClose={() => setFulfillSoId(null)}
             onDelivered={handleDelivered}
         />
+        <Drawer open={!!change} title={`${t("Change products")} — ${change?.g.tokenNo ?? ""}`} subtitle={change?.g.customer ?? undefined}
+                onClose={() => setChange(null)}>
+          {change && <ChangeProducts token={change.token} g={change.g} soId={change.soId} onDone={() => setChange(null)}
+                                     onMade={(dcId) => handleDelivered(change.soId, [dcId])} />}
+        </Drawer>
       </div>
   );
 }

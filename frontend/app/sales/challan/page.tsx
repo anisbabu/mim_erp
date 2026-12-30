@@ -9,8 +9,9 @@ import { salesCustomers } from "@/lib/salesCustomers";
 import SearchSelect, { type Option } from "@/components/SearchSelect";
 import { TrashIcon } from "@/components/Icons";
 import { productKeywords } from "@/lib/productSearch";
-import { useProductStock } from "@/lib/productStock";
+import { salesListOrder, useProductStock } from "@/lib/productStock";
 import TopMessage from "@/components/TopMessage";
+import IconButton from "@/components/IconButton";
 import { useStepCheck, type Problem } from "@/lib/useStepCheck";
 
 type Line = { productId: string; warehouseId: string; qty: string; unitPrice: string; discount: string };
@@ -38,6 +39,7 @@ export default function ChallanPage() {
   const [lines, setLines] = useState<Line[]>([{ productId: "", warehouseId: "", qty: "", unitPrice: "", discount: "" }]);
   const [msg, setMsg]   = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [soSaved, setSoSaved] = useState<string | null>(null);   // sales order taken with too little stock: its invoice can be printed
   const [stockPanel, setStockPanel]       = useState<WarehouseStock[]>([]);
   const [panelProductId, setPanelProductId] = useState("");
   const [panelLineIndex, setPanelLineIndex] = useState<number | null>(null);
@@ -69,7 +71,7 @@ export default function ChallanPage() {
   const supplierById  = useMemo(() => Object.fromEntries(suppliers.map((s) => [s.id, s])), [suppliers]);
   const stockOf = useProductStock();
   const productOpts: Option[] = useMemo(
-    () => products.filter((p) => p.active !== false).map((p) => {
+    () => salesListOrder(products.filter((p) => p.active !== false), stockOf).map((p) => {
       const supplierName = p.supplierId && supplierById[p.supplierId] ? dn(supplierById[p.supplierId]) : undefined;
       const thickness = p.thicknessLabel ?? (p.thicknessMm != null ? `${p.thicknessMm}mm` : undefined);
       const stock = stockOf(p);
@@ -140,6 +142,30 @@ export default function ChallanPage() {
     return "ok";
   }
 
+  /** A stocked product with nothing on hand in any warehouse: no warehouse to choose, all of it waits for stock. */
+  const noStock = (l: Line, stock = stockByProduct) =>
+    !!l.productId && !productById[l.productId]?.service && !!stock[l.productId] && !stock[l.productId].some((s) => s.qty > 0);
+
+  /** Per line, how much its warehouse can give now; lines of the same product and warehouse share the stock. */
+  function takeNow(stock: Record<string, WarehouseStock[]>): number[] {
+    const used: Record<string, number> = {};
+    return lines.map((l) => {
+      const qty = Number(l.qty) || 0;
+      if (noStock(l, stock)) return 0;
+      if (!l.productId || !l.warehouseId || !stock[l.productId] || productById[l.productId]?.service) return qty;
+      const key = `${l.productId}|${l.warehouseId}`;
+      const onHand = stock[l.productId].find((s) => s.warehouseId === l.warehouseId)?.qty ?? 0;
+      const now = Math.min(qty, Math.max(0, onHand - (used[key] ?? 0)));
+      used[key] = (used[key] ?? 0) + now;
+      return now;
+    });
+  }
+  const nowQty = takeNow(stockByProduct);
+  const shortText = (i: number) => {
+    const short = Math.round(((Number(lines[i].qty) || 0) - nowQty[i]) * 100) / 100;
+    return short > 0 ? `${t("Short")} ${short}` : "";
+  };
+
   const grandGross    = lines.reduce((s, l) => s + Number(l.qty) * Number(l.unitPrice), 0);
   const grandDiscount = lines.reduce((s, l) => s + lineDiscountAmt(l), 0);
   const grandNet      = grandGross - grandDiscount;
@@ -156,7 +182,7 @@ export default function ChallanPage() {
     for (const { l, i } of rows) {
       const row = lines.length > 1 ? ` (${t("line")} ${i + 1})` : "";
       if (!l.productId) return { key: `product-${i}`, text: t("Select a product.") + row };
-      if (!l.warehouseId) return { key: `wh-${i}`, text: t("Select the warehouse.") + row };
+      if (!l.warehouseId && !noStock(l)) return { key: `wh-${i}`, text: t("Select the warehouse.") + row };
       if (!(Number(l.qty) > 0)) return { key: `qty-${i}`, text: t("Enter the quantity.") + row };
     }
     return null;
@@ -166,6 +192,54 @@ export default function ChallanPage() {
   async function submit() {
     setMsg(null);
     if (check.stop()) return;
+    setSoSaved(null);
+    setBusy(true);
+    try {
+      // stock as it is now, not as it was when the product was picked
+      const pids = Array.from(new Set(lines.filter((l) => l.productId).map((l) => l.productId)));
+      const fresh = Object.fromEntries(await Promise.all(pids.map(async (id) => [id, await endpoints.availability(id)] as const)));
+      setStockByProduct((m) => ({ ...m, ...fresh }));
+      const now = takeNow(fresh);
+      if (lines.some((l, i) => l.productId && Number(l.qty) > now[i] + 0.001)) { await takeOrder(now); return; }
+      await issue();
+    } catch (e: any) { setMsg({ kind: "err", text: e.message }); }
+    finally { setBusy(false); }
+  }
+
+  /**
+   * Not enough stock: the customer is not sent away. The whole sale is saved as a credit sales order, so its invoice
+   * can be printed now; what is in stock goes out on a token and the rest waits (Sales reports: Insufficient stock).
+   */
+  async function takeOrder(now: number[]) {
+    const sold = lines.map((l, i) => ({ l, now: now[i] })).filter(({ l }) => l.productId && Number(l.qty) > 0);
+    const order = {
+      shopId, customerId, salespersonId: needsSalesperson ? salespersonId : null, paymentMode: "CREDIT",
+      allocations: sold.map(({ l, now }) => ({
+        productId: l.productId, warehouseId: now > 0 ? l.warehouseId : null, qty: Number(l.qty), deliverQty: now, unitPrice: Number(l.unitPrice),
+        discountAmt: mode === "discount" ? Math.round(lineDiscountAmt(l) * 100) / 100 : 0,
+      })),
+      priceOverrideBy: "(not authorised)",
+      discountBy: grandDiscount > 0 ? "MIM Enterprise" : null,
+    };
+    // a token was never stopped by the credit limit, so neither is this; who passed the limit is kept on the order
+    const res: any = await endpoints.createOrder(order).catch((e: any) => {
+      if (!String(e.message).startsWith("Credit limit exceeded")) throw e;
+      return endpoints.createOrder({ ...order, creditOverrideBy: user?.username });
+    });
+    const short = sold.filter(({ l, now }) => Number(l.qty) > now)
+      .map(({ l, now }) => `${productById[l.productId]?.fullName || productById[l.productId]?.name} (${t("Short")} ${Math.round((Number(l.qty) - now) * 100) / 100})`);
+    setSoSaved(res.soId);
+    setMsg({ kind: "ok", text: `${t("Sales order is taken")}: ${res.soNo}. ${t("Insufficient stock")}: ${short.join(", ")}` });
+    setLines([{ productId: "", warehouseId: "", qty: "", unitPrice: "", discount: "" }]);
+  }
+
+  async function printInvoice(printLang: "en" | "bn") {
+    if (!soSaved) return;
+    try { window.open(URL.createObjectURL(await endpoints.invoiceBlob(soSaved, printLang)), "_blank"); }
+    catch (e: any) { setMsg({ kind: "err", text: e.message }); }
+  }
+
+  async function issue() {
     const allocations = lines
       .filter((l) => l.productId && l.warehouseId && Number(l.qty) > 0)
       .map((l) => ({
@@ -183,22 +257,18 @@ export default function ChallanPage() {
       byWarehouse.set(a.warehouseId, g);
     }
 
-    setBusy(true);
-    try {
-      const dcNos: string[] = [];
-      for (const [warehouseId, allocs] of byWarehouse) {
-        const dc: any = await endpoints.issueChallan({
-          shopId, customerId, salespersonId: needsSalesperson ? salespersonId : null, warehouseId, allocations: allocs,
-          priceOverrideBy: "(not authorised)",
-          discountBy: allocs.some((a) => a.discountAmt > 0) ? "MIM Enterprise" : null,
-        });
-        dcNos.push(dc.dcNo);
-      }
-      const noun = mode === "discount" ? (dcNos.length > 1 ? "Discount sales" : "Discount sale") : (dcNos.length > 1 ? "Challans" : "Challan");
-      setMsg({ kind: "ok", text: `${t(noun)} ${dcNos.join(", ")} ${t("issued.")}` });
-      setLines([{ productId: "", warehouseId: "", qty: "", unitPrice: "", discount: "" }]);
-    } catch (e: any) { setMsg({ kind: "err", text: e.message }); }
-    finally { setBusy(false); }
+    const dcNos: string[] = [];
+    for (const [warehouseId, allocs] of byWarehouse) {
+      const dc: any = await endpoints.issueChallan({
+        shopId, customerId, salespersonId: needsSalesperson ? salespersonId : null, warehouseId, allocations: allocs,
+        priceOverrideBy: "(not authorised)",
+        discountBy: allocs.some((a) => a.discountAmt > 0) ? "MIM Enterprise" : null,
+      });
+      dcNos.push(dc.dcNo);
+    }
+    const noun = mode === "discount" ? (dcNos.length > 1 ? "Discount sales" : "Discount sale") : (dcNos.length > 1 ? "Challans" : "Challan");
+    setMsg({ kind: "ok", text: `${t(noun)} ${dcNos.join(", ")} ${t("issued.")}` });
+    setLines([{ productId: "", warehouseId: "", qty: "", unitPrice: "", discount: "" }]);
   }
 
   return (
@@ -341,7 +411,7 @@ export default function ChallanPage() {
                       <input className={`inp text-right tabular-nums ${check.bad(`qty-${i}`)}`} style={{ width: 80, marginLeft: "auto" }}
                         type="number" min={0} value={l.qty}
                         onChange={(e) => update(i, { qty: e.target.value })} />
-                      <div className="h-4 mt-1" />
+                      <div className="text-[11px] mt-1 h-4 leading-4 whitespace-nowrap" style={{ color: "var(--role-danger)" }}>{shortText(i)}</div>
                     </td>
                     <td className="text-right align-top">
                       <input className="inp text-right tabular-nums"
@@ -436,6 +506,7 @@ export default function ChallanPage() {
                     <label className="text-xs muted block mb-1">{t("Qty")}</label>
                     <input className={`inp text-right tabular-nums w-full ${check.bad(`qty-${i}`)}`} type="number" min={0}
                       value={l.qty} onChange={(e) => update(i, { qty: e.target.value })} />
+                    <div className="text-[11px] mt-1 h-4 leading-4" style={{ color: "var(--role-danger)" }}>{shortText(i)}</div>
                   </div>
                   <div>
                     <label className="text-xs block mb-1" style={{ color: band === "out" ? "#b3261e" : "var(--muted)" }}>
@@ -506,7 +577,12 @@ export default function ChallanPage() {
             ? (busy ? t("Issuing discount sale…") : t("Issue discount sale"))
             : (busy ? t("Issuing…") : t("Issue Token"))}
         </button>
-        <TopMessage msg={check.msg ?? msg} />
+        <TopMessage msg={check.msg ?? msg}>
+          {soSaved && msg?.kind === "ok" && <span className="flex gap-2 shrink-0">
+            <IconButton kind="print" title={t("Print invoice in English")} onClick={() => printInvoice("en")} />
+            <IconButton kind="bangla" title={t("Print invoice in Bangla")} onClick={() => printInvoice("bn")} />
+          </span>}
+        </TopMessage>
       </div>
     </div>
   );

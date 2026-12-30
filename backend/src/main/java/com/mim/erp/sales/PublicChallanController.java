@@ -68,7 +68,7 @@ public class PublicChallanController {
         return service.markCollected(verify(token));
     }
 
-    /** Change product before pickup — the service lets only the salesperson who made the sale do it. */
+    /** Change product before pickup — the service lets only the salesperson of the sale, a manager or an admin do it. */
     @PostMapping("/api/gate/{token}/change")
     public Map<String, Object> change(@PathVariable String token, @org.springframework.web.bind.annotation.RequestBody SalesDtos.ChangeTokenRequest req) {
         return service.changeTokenProducts(verify(token), req);

@@ -499,6 +499,16 @@ export type ProfitKind = "all" | "cash" | "credit";
 export type ProfitRow = { id: string; name: string; nameBn?: string | null; code?: string | null; qty: number; tokens: number;
   amount: number; cost: number; profit: number; profitPct: number | null };
 export type ProfitReport = { from: string; to: string; by: ProfitBy; rows: ProfitRow[]; amount: number; cost: number; profit: number; profitPct: number | null };
+/** Order line sold with too little stock (GET /api/sales/reports/short-stock); `short` = no stock left for it. */
+export type ShortStockRow = { soId: string; soNo: string; orderDate: string; customer: string; customerBn?: string | null; mobile?: string | null;
+  salesperson?: string | null; productId: string; sku: string; product: string; productBn?: string | null; unit: string; days: number;
+  ordered: number; delivered: number; pending: number; onHand: number; short: number; value: number };
+/** The same per product, for ordering: `onOrder` = open purchase orders, `toOrder` = short less on order; value = sale value. */
+export type ShortStockProduct = { productId: string; sku: string; product: string; productBn?: string | null; unit: string; onHand: number;
+  supplier?: string | null; supplierBn?: string | null; supplierMobile?: string | null; onOrder: number; toOrder: number;
+  short: number; value: number; orders: number; days: number };
+export type ShortStock = { productCount: number; toOrderCount: number; orderCount: number; customerCount: number; value: number;
+  shortByUnit: Record<string, number>; products: ShortStockProduct[]; lines: ShortStockRow[] };
 /** Sales Person Commission report (GET /api/sales/reports/commission). */
 export type CommissionRow = { soId: string; date: string; invoiceNo: string; kind: "PCT" | "FLAT"; rate: number; net: number; commission: number };
 export type CommissionGroup = { salespersonId: string; name: string; nameBn: string | null; label: string; labelBn: string | null;
@@ -794,6 +804,8 @@ export const endpoints = {
                   api.get<GeneralLedger>(`/api/accounting/reports/ledger?accountId=${accountId}&from=${from}&to=${to}`),
   partySummary: (type: "CUSTOMER" | "SUPPLIER", from: string, to: string) =>
                   api.get<PartySummary>(`/api/accounting/reports/parties?type=${type}&from=${from}&to=${to}`),
+  shortStock: () => api.get<ShortStock>("/api/sales/reports/short-stock"),
+  shortStockPdf: (lang: "en" | "bn") => pdfBlob(`/api/sales/reports/short-stock/pdf?lang=${lang}`),
   profitReport: (from: string, to: string, by: ProfitBy, kind: ProfitKind = "all") =>
     api.get<ProfitReport>(`/api/sales/reports/profit?from=${from}&to=${to}&by=${by}&kind=${kind}`),
   commissionReport: (from: string, to: string, salespersonId = "") =>

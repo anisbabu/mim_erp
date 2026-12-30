@@ -12,7 +12,7 @@ import QuickCustomer from "@/components/QuickCustomer";
 import SearchSelect, { type Option } from "@/components/SearchSelect";
 import BankSelect from "@/components/BankSelect";
 import { productKeywords } from "@/lib/productSearch";
-import { useProductStock } from "@/lib/productStock";
+import { salesListOrder, useProductStock } from "@/lib/productStock";
 import { useI18n } from "@/lib/i18n";
 import TransportRows, { transportSum } from "@/components/TransportRows";
 import { shareOnWhatsApp, whatsappAuto } from "@/lib/whatsapp";
@@ -235,7 +235,7 @@ export default function NewSalePage() {
     [salespeople]);
   const stockOf = useProductStock();
   const productOpts: Option[] = useMemo(
-    () => products.filter((p) => p.active !== false).map((p) => {
+    () => salesListOrder(products.filter((p) => p.active !== false), stockOf).map((p) => {
       const supplierName = p.supplierId && supplierById[p.supplierId] ? dn(supplierById[p.supplierId]) : undefined;
       const thickness = p.thicknessLabel ?? (p.thicknessMm != null ? `${p.thicknessMm}mm` : undefined);
       const stock = stockOf(p);

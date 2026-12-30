@@ -4,15 +4,20 @@ import Link from "next/link";
 import SearchSelect, { type Option } from "@/components/SearchSelect";
 import { endpoints, type GatePass, type Product } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
+import { salesListOrder, useProductStock } from "@/lib/productStock";
+import IconButton from "@/components/IconButton";
 
 type Row = { productId: string; qty: string; unitPrice: string; discountAmt: string; stock?: number | null };
 
 /**
- * Change product before pickup — shown only to the salesperson who made the sale (the server checks it too).
+ * Change product before pickup — shown only to the salesperson of the sale, a manager or an admin (the server checks it too).
  * The rows are the full new list for this token; it starts as what is on the token now. Saving cancels the old
  * token and issues a new one from the same warehouse.
+ * On the gate page, and in a drawer on Sales orders (soId given: the new token, challan and invoice print from here).
  */
-export default function ChangeProducts({ token, g, onDone }: { token: string; g: GatePass; onDone: () => void }) {
+export default function ChangeProducts({ token, g, onDone, soId, onMade }: {
+  token: string; g: GatePass; onDone: () => void; soId?: string; onMade?: (dcId: string) => void;
+}) {
   const { t, lang } = useI18n();
   const [products, setProducts] = useState<Product[]>([]);
   const [rows, setRows] = useState<Row[]>(() => g.items.map((it) => ({
@@ -27,16 +32,20 @@ export default function ChangeProducts({ token, g, onDone }: { token: string; g:
   useEffect(() => { rows.forEach((r, i) => { if (r.productId && r.stock === undefined) loadStock(i, r.productId); }); },   // eslint-disable-line react-hooks/exhaustive-deps
     []);
 
-  const opts: Option[] = useMemo(() => products.filter((p) => p.active !== false && !p.service).map((p) => ({
-    value: p.id, label: (lang === "bn" && p.nameBn) || p.fullName || p.name, sublabel: p.sku,
+  const stockOf = useProductStock();
+  const opts: Option[] = useMemo(() => salesListOrder(products.filter((p) => p.active !== false && !p.service), stockOf).map((p) => ({
+    value: p.id, label: (lang === "bn" && p.nameBn) || p.fullName || p.name, sublabel: [stockOf(p).text, p.sku].filter(Boolean).join(" · "),
+    ...stockOf(p).option,
     keywords: [p.name, p.nameBn, p.fullName, p.sku].filter(Boolean).join(" "),
-  })), [products, lang]);
+  })), [products, lang, stockOf]);
 
   async function loadStock(i: number, productId: string) {
     try {
       const s = await endpoints.availability(productId);
       const here = s.find((x) => x.warehouseId === g.warehouseId);
-      setRows((rs) => rs.map((r, j) => j === i ? { ...r, stock: here ? Number(here.qty) : 0 } : r));
+      // what is on the old token goes back to this warehouse first, so it can be taken again
+      const back = g.items.filter((it) => it.productId === productId).reduce((n, it) => n + Number(it.qty), 0);
+      setRows((rs) => rs.map((r, j) => j === i ? { ...r, stock: (here ? Number(here.qty) : 0) + back } : r));
     } catch { /* stock hint only */ }
   }
   function set(i: number, p: Partial<Row>) { setErr(""); setRows((rs) => rs.map((r, j) => j === i ? { ...r, ...p } : r)); }
@@ -53,26 +62,40 @@ export default function ChangeProducts({ token, g, onDone }: { token: string; g:
     if (!reason.trim()) { setErr(t("Write the reason for the change")); return; }
     setBusy(true); setErr("");
     try {
-      setMade(await endpoints.changeTokenProducts(token, {
+      const res = await endpoints.changeTokenProducts(token, {
         reason: reason.trim(),
         lines: lines.map((r) => ({ productId: r.productId, qty: Number(r.qty), unitPrice: Number(r.unitPrice) || 0, discountAmt: Number(r.discountAmt) || 0 })),
-      }));
+      });
+      setMade(res);
+      onMade?.(res.dcId);
     } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   }
 
-  async function printToken(dcId: string) {
-    try { window.open(URL.createObjectURL(await endpoints.challanTokenBlob(dcId, lang)), "_blank"); }
+  async function open(blob: Promise<Blob>) {
+    try { window.open(URL.createObjectURL(await blob), "_blank"); }
     catch (e: any) { setErr(e.message); }
   }
+  const docs: [string, (l: "en" | "bn") => Promise<Blob>][] = made && soId ? [
+    ["Token", (l) => endpoints.challanTokenBlob(made.dcId, l)],
+    ["Challan", (l) => endpoints.orderChallanBlob(soId, l, [made.dcId])],
+    ["Invoice", (l) => endpoints.invoiceBlob(soId, l)],
+  ] : [];
 
   if (made) return (
     <div className="card p-5 mt-4 text-center">
       <div className="text-lg font-bold" style={{ color: "#1a7f37" }}>{t("New token made")}: <span className="font-mono">{made.tokenNo}</span></div>
       <div className="text-sm muted mt-1">{t("The old token is cancelled. Give the customer the new token.")}</div>
-      <div className="flex gap-2 justify-center mt-4">
-        <button className="btn btn-print" onClick={() => printToken(made.dcId)}>{t("Print token")}</button>
+      {docs.map(([label, get]) => (
+        <div key={label} className="flex items-center justify-center gap-2 mt-3">
+          <span className="text-sm font-medium" style={{ width: 90, textAlign: "left" }}>{t(label)}</span>
+          <IconButton kind="print" title={`${t(label)}: ${t("Print in English")}`} onClick={() => open(get("en"))} />
+          <IconButton kind="bangla" title={`${t(label)}: ${t("Print in Bangla")}`} onClick={() => open(get("bn"))} />
+        </div>
+      ))}
+      {soId ? <button className="btn-ghost mt-5" onClick={onDone}>{t("Close")}</button> : <div className="flex gap-2 justify-center mt-4">
+        <button className="btn btn-print" onClick={() => open(endpoints.challanTokenBlob(made.dcId, lang))}>{t("Print token")}</button>
         <Link className="btn-ghost" href={`/gate/${made.gateToken}`} onClick={onDone}>{t("Open new token")}</Link>
-      </div>
+      </div>}
       {err && <div className="text-[12px] mt-2" style={{ color: "#c01c28" }}>{err}</div>}
     </div>
   );
