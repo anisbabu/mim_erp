@@ -95,7 +95,7 @@ export default function SalesRegisterPage() {
               <th style={{ width: 95 }}>{t("Date")}</th><th style={{ width: 130, textAlign: "left" }}>{t("Ref. no")}</th>
               <th style={{ textAlign: "left" }}>{t("Particulars")}</th><th className="n" style={{ width: 90 }}>{t("Qty")}</th>
               <th style={{ width: 60, textAlign: "left" }}>{t("Unit")}</th><th className="n" style={{ width: 105 }}>{t("Rate")}</th>
-              <th className="n" style={{ width: 105 }}>{t("Add / Less")}</th><th className="n" style={{ width: 130 }}>{t("Total amount")}</th>
+              <th className="n" style={{ width: 105 }}>{t("Additional")}</th><th className="n" style={{ width: 130 }}>{t("Gross Amount")}</th>
             </tr></thead>
             <tbody>
               {parts.map((p) => (

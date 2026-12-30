@@ -72,6 +72,8 @@ export const DICT: Record<string, { en: string; bn: string }> = {
   "Ref. no": { en: "Ref. no", bn: "বিল নং" },
   "Sub total": { en: "Sub total", bn: "উপমোট" },
   "Add / Less": { en: "Add / Less", bn: "যোগ / বাদ" },
+  "Additional": { en: "Additional", bn: "অতিরিক্ত" },
+  "Gross Amount": { en: "Gross Amount", bn: "মোট টাকা" },
   "Total amount": { en: "Total amount", bn: "মোট টাকা" },
   "Delivery pending": { en: "Delivery pending", bn: "ডেলিভারি বাকি" },
   "Search customer, bill no or product…": { en: "Search customer, bill no or product…", bn: "গ্রাহক, বিল নং বা পণ্য খুঁজুন…" },

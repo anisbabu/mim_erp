@@ -266,7 +266,7 @@ final class OfficeReportPdf {
     // ------------------------------------------------------------------ sales register
     private static final Color REG_HEAD = new Color(0xE6, 0xFD, 0xCC), REG_LINE = new Color(0xE8, 0xE8, 0xE8);
     /** Column widths in points, measured from the old software's Sales Register. */
-    private static final float[] REG = {48, 80, 126, 63, 20, 36, 33, 73, 73};
+    private static final float[] REG = {46, 60, 184, 50, 23, 43, 26, 52, 68};
     private static final float REG_SIZE = 7.2f;
 
     /** From page 2 on: the company in italics, then report name and period. */
@@ -297,15 +297,15 @@ final class OfficeReportPdf {
             t.setWidthPercentage(100);
             t.setHeaderRows(1);
             String[] heads = bn
-                ? new String[]{"তারিখ", "বিল নং", "বিবরণ", "পরিমাণ", "", "দর", "একক", "অন্যান্য যোগ", "মোট টাকা"}
-                : new String[]{"Date", "Ref. No", "Particulars", "Qty/Unit", "", "Rate\n(in BDT)", "Per", "Other Additional\nAccounts\n(in BDT)", "Total Amount\n(in BDT)"};
+                ? new String[]{"তারিখ", "বিল নং", "বিবরণ", "পরিমাণ", "", "দর", "একক", "অতিরিক্ত", "মোট টাকা"}
+                : new String[]{"Date", "Ref. No", "Particulars", "Qty", "", "Rate", "Per", "Additional", "Gross Amount"};
             for (int i = 0; i < 9; i++) {
                 int side = i == 0 ? Rectangle.LEFT : i == 8 ? Rectangle.RIGHT : 0;
                 PdfPCell c = k.cell(heads[i], true, 7, Color.BLACK, i < 3 || i == 6 ? L : i == 7 ? C : R, REG[i], 2);
                 c.setPaddingLeft(i < 3 ? 6 : i == 6 ? 5 : 0);
                 c.setPaddingRight(i == 3 || i == 8 ? 5.5f : i == 5 ? 1 : 0);
-                c.setNoWrap(!bn && i != 7);
-                c.setMinimumHeight(30);
+                c.setNoWrap(!bn);
+                c.setMinimumHeight(20);
                 c.setBackgroundColor(REG_HEAD);
                 c.setBorder(Rectangle.TOP | Rectangle.BOTTOM | side);
                 c.setBorderWidth(1);
@@ -385,19 +385,28 @@ final class OfficeReportPdf {
     /** One cell of a register row; {@code pad} is the space on the side the text is aligned to. */
     private record Part(String text, boolean bold, int align, int span, float pad) {}
 
+    /** The size at which a product name stays on one line: the usual one, smaller only for a very long name. */
+    private static float oneLine(String text, float width) {
+        float w = BanglaPdf.hasBengali(text) ? BanglaPdf.width(text, false, REG_SIZE)
+            : com.lowagie.text.FontFactory.getFont(com.lowagie.text.FontFactory.HELVETICA).getCalculatedBaseFont(true).getWidthPoint(text, REG_SIZE);
+        return w <= width ? REG_SIZE : REG_SIZE * width / w;
+    }
+
     /** A register row; {@code boxed} rows have a pale grey frame around the whole row. */
     private static void row(PdfPTable t, PdfKit k, boolean boxed, Part... parts) {
         int col = 0;
         for (Part x : parts) {
             float w = 0;
             for (int i = col; i < col + x.span(); i++) w += REG[i];
-            PdfPCell c = k.cell(x.text(), x.bold(), x.bold() ? 7 : REG_SIZE, Color.BLACK, x.align(), w, 0);
-            c.setLeading(9.2f, 0);   // a long name on two lines is spaced like the old print
+            boolean product = col == 2 && x.span() == 1 && !x.bold();
+            float size = product ? oneLine(x.text(), w - x.pad() - 3) : x.bold() ? 7 : REG_SIZE;
+            PdfPCell c = k.cell(x.text(), x.bold(), size, Color.BLACK, x.align(), w, 0);
+            c.setLeading(9.2f, 0);
             c.setPaddingTop(BanglaPdf.hasBengali(x.text()) ? 3 : 1);
             c.setPaddingBottom(3);
             c.setPaddingLeft(x.align() == L ? x.pad() : 0);
             c.setPaddingRight(x.align() == R ? x.pad() : 0);
-            c.setNoWrap(x.align() == R);
+            c.setNoWrap(x.align() == R || product);
             c.setVerticalAlignment(Element.ALIGN_TOP);
             c.setMinimumHeight(13.5f);
             c.setColspan(x.span());

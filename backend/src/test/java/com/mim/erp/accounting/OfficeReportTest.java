@@ -157,8 +157,8 @@ class OfficeReportTest {
         PdfReader pdf = new PdfReader(OfficeReportPdf.salesRegister(register, "ALL", false));
         StringBuilder text = new StringBuilder();
         for (int i = 1; i <= pdf.getNumberOfPages(); i++) text.append(new PdfTextExtractor(pdf).getTextFromPage(i));
-        assertThat(text.toString()).contains("Sales Register", "Other Additional", "Test hinge", "Sub Total :", "*Transport & Lifting", "Discount (Boni)",
-            "Net Total :", "245.00", "Total Add :", "Total Less :", "Grand Net Total :").doesNotContain("Credit sales", "Cash sales");
+        assertThat(text.toString()).contains("Sales Register", "Qty", "Additional", "Gross Amount", "Test hinge", "Sub Total :", "*Transport & Lifting", "Discount (Boni)",
+            "Net Total :", "245.00", "Total Add :", "Total Less :", "Grand Net Total :").doesNotContain("Credit sales", "Cash sales", "in BDT", "Qty/Unit");
         assertThat(OfficeReportPdf.salesRegister(register, "CREDIT", true)).isNotEmpty();
     }
 
