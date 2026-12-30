@@ -442,22 +442,17 @@ public class ReportService {
             b.put("lines", new ArrayList<Map<String, Object>>());
             bills.put((UUID) r.get("id"), b);
         }
-        // items sold as one set (group_no) show as that set, as on the customer's bill
+        // items sold as one set (group_no) are listed one by one, services (Pasting) too, as they were entered on the order
         for (Map<String, Object> r : jdbc.queryForList("""
-            select x.doc, x.group_no, min(x.ord) as ord,
-                   case when x.group_no is null then max(coalesce(p.full_name, p.name)) else max(x.group_name) end as name,
-                   case when x.group_no is null then max(p.name_bn) else max(x.group_name_bn) end as name_bn,
-                   case when x.group_no is null then max(p.unit) else 'SET' end as unit,
-                   case when x.group_no is null then sum(x.qty) else max(x.group_qty) end as qty,
-                   sum(round(x.qty * x.unit_price, 2)) as amount, sum(x.discount_amt) as discount
-            from (select l.so_id as doc, l.id, l.line_no as ord, l.product_id, l.qty, l.unit_price, l.discount_amt, l.group_no, l.group_name, l.group_name_bn, l.group_qty
+            select x.doc, coalesce(p.full_name, p.name) as name, p.name_bn, p.unit, x.qty,
+                   round(x.qty * x.unit_price, 2) as amount, x.discount_amt as discount
+            from (select l.so_id as doc, l.id, l.line_no as ord, l.product_id, l.qty, l.unit_price, l.discount_amt, l.group_no
                   from so_line l join sales_order o on o.id = l.so_id where o.order_date between ?::date and ?::date and o.status <> 'CANCELLED'
                   union all
-                  select l.dc_id, l.id, 0, l.product_id, l.qty, l.unit_price, l.discount_amt, l.group_no, l.group_name, l.group_name_bn, l.group_qty
+                  select l.dc_id, l.id, 0, l.product_id, l.qty, l.unit_price, l.discount_amt, l.group_no
                   from dc_line l join delivery_challan dc on dc.id = l.dc_id where dc.so_id is null and dc.challan_date between ?::date and ?::date) x
             join product p on p.id = x.product_id
-            group by x.doc, x.group_no, case when x.group_no is null then x.id end
-            order by ord, name
+            order by x.ord, x.group_no nulls last, name, x.id
         """, f, t, f, t)) {
             Map<String, Object> b = bills.get((UUID) r.get("doc"));
             if (b == null) continue;

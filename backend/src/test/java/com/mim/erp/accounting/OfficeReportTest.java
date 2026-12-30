@@ -161,4 +161,26 @@ class OfficeReportTest {
             "Net Total :", "245.00", "Total Add :", "Total Less :", "Grand Net Total :").doesNotContain("Credit sales", "Cash sales");
         assertThat(OfficeReportPdf.salesRegister(register, "CREDIT", true)).isNotEmpty();
     }
+
+    /** A Custom set is one row on the customer's bill, but the register lists every product in it, Pasting too. */
+    @Test
+    @SuppressWarnings("unchecked")
+    void salesRegisterListsEveryProductOfASet() {
+        UUID pasting = UUID.randomUUID();
+        jdbc.update("insert into product (id, sku, name, type, unit, is_service) values (?,?,?, 'HARDWARE', 'PCS', true)",
+            pasting, "S" + pasting.toString().substring(0, 8), "Test pasting");
+        var order = sales.createOrder(new SalesDtos.CreateOrderRequest(shop, party, user, "CREDIT", List.of(
+                new SalesDtos.Allocation(product, null, new BigDecimal("2"), new BigDecimal("100"), null, 1, "Board set", "সেট", new BigDecimal("3"), null, null),
+                new SalesDtos.Allocation(pasting, null, new BigDecimal("3"), new BigDecimal("50"), null, 1, "Board set", "সেট", new BigDecimal("3"), null, null)),
+            null, "test", "Boni", BigDecimal.ZERO, null, null, null, null, null));
+
+        var bill = ReportService.billsInOrder(books.salesRegister(TODAY, TODAY, "ALL")).stream()
+            .filter(b -> order.soId().equals(b.get("id"))).findFirst().orElseThrow();
+        var lines = (List<Map<String, Object>>) bill.get("lines");
+        assertThat(lines).extracting(l -> l.get("name")).hasSize(2).contains("Test pasting").doesNotContain("Board set");
+        assertThat(lines).extracting(l -> l.get("unit")).doesNotContain("SET");
+        assertThat(lines).extracting(l -> ((BigDecimal) l.get("rate")).intValueExact()).containsExactly(100, 50);
+        assertThat((BigDecimal) bill.get("qty")).isEqualByComparingTo("5");
+        assertThat((BigDecimal) bill.get("net")).isEqualByComparingTo("350");
+    }
 }
