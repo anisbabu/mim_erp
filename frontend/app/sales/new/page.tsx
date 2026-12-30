@@ -26,6 +26,7 @@ import IconButton from "@/components/IconButton";
 /** A Service (e.g. Pasting) is sold like any other line. Who does the work and what we pay them is not
  *  known at sale time, so it is not asked here: accounts book it later with a journal. */
 type DetailLine = { productId: string; qty: string; unitPrice: string; discount: string;
+  colorCode?: string;     // a sheet's color code typed on a Custom set, for its name
   qtyTouched?: boolean };   // the user typed this Detail's own qty: the set's Qty no longer overwrites it
 /**
  * One product line on the order. Most lines are plain (`custom: false`) — a single Detail, shown and
@@ -61,24 +62,36 @@ function lineDiscountAmt(l: DetailLine): number {
   return gross * pct / 100;
 }
 
-// Category -> short, meaningful token used to auto-build a Set's name (e.g. "Board + HPL"). Service
-// items (Pasting/labor) never appear in the auto-name — they're priced but not a "facing material".
-const BOARD_CATEGORIES = new Set(["PLY", "MARINE ACRYLIC", "MDF", "MELAMINE", "PLAIN BOARD", "VENEER", "LOOSE VENEER", "ELEGANT", "WPC"]);
-const TOKEN_BN: Record<string, string> = { "Board": "বোর্ড", "HPL/Acrylic": "এইচপিএল/অ্যাক্রিলিক", "Formica": "ফরমিকা" };
-function shortToken(p?: Product): string | null {
+// A Set's name is built from its Details: a board by its full name, a facing sheet by its kind and color
+// code, e.g. "18MM GARJON PLY (SUPER) + Formica 103 MAT + HPL 5596 + Acrylic 2017". Services (Pasting)
+// are priced but never named.
+const SHEET = /^(FORMICA|HPL SHEET|ACRYLIC SHEET)\b/i;
+const SHEET_LABEL: Record<string, string> = { "FORMICA": "Formica", "HPL SHEET": "HPL", "ACRYLIC SHEET": "Acrylic" };
+const isSheet = (p?: Product) => !!p && !p.service && SHEET.test(p.name);
+/** The color code a sheet already carries: its own field, else the number (and finish) in its name, else the color. */
+function sheetCode(p?: Product): string {
+  if (!p) return "";
+  if (p.colorCode) return p.colorCode;
+  const rest = p.name.replace(SHEET, "");
+  const no = rest.match(/(?:^|[^\d.])(\d{3,})(?!\d)/)?.[1];
+  const finish = rest.match(/\b(GLOSSY|MAT|SUEDE)\b/i)?.[1];
+  if (no) return finish ? `${no} ${finish}` : no;
+  return rest.replace(/\([^)]*\)?|\d+(\.\d+)?(MM)?/gi, " ").replace(/\s+/g, " ").trim();
+}
+function detailName(d: DetailLine, p: Product | undefined, bn: boolean): string | null {
   if (!p || p.service) return null;
-  if (BOARD_CATEGORIES.has(p.category || "")) return "Board";
-  if (p.category === "HPL" || p.category === "ACRYLIC SHEET") return "HPL/Acrylic";
-  if (p.category === "FORMICA") return "Formica";
-  return p.category || p.name || null;
+  const kind = p.name.match(SHEET)?.[1].toUpperCase();
+  if (kind) {
+    const name = `${SHEET_LABEL[kind]} ${d.colorCode?.trim() || sheetCode(p)}`.trim();
+    return bn ? banglaName(name) : name;
+  }
+  if (p.type === "BOARD" || p.category === "HPL" || p.category === "FORMICA") return bn ? p.nameBn || banglaName(p.name) : p.fullName || p.name;
+  const name = p.category || p.name;
+  return bn ? banglaName(name) : name;
 }
 function autoName(details: DetailLine[], products: Product[], bn: boolean): string {
-  const tokens: string[] = [];
-  for (const d of details) {
-    const tok = shortToken(products.find((p) => p.id === d.productId));
-    if (tok && !tokens.includes(tok)) tokens.push(tok);
-  }
-  return tokens.map((tk) => bn ? (TOKEN_BN[tk] ?? tk) : tk).join(" + ");
+  const names = details.map((d) => detailName(d, products.find((p) => p.id === d.productId), bn));
+  return Array.from(new Set(names.filter(Boolean))).join(" + ").slice(0, 255);
 }
 
 export default function NewSalePage() {
@@ -255,7 +268,7 @@ export default function NewSalePage() {
   }
 
   async function selectDetailProduct(mi: number, di: number, productId: string) {
-    updateDetail(mi, di, { productId });
+    updateDetail(mi, di, { productId, colorCode: "" });
     recomputeName(mi);
     if (!productId) return;
     setPanelProductId(productId);
@@ -312,7 +325,7 @@ export default function NewSalePage() {
     if (m === "normal") setMasters((ms) => ms.map((mm) => ({ ...mm, details: mm.details.map((d) => ({ ...d, discount: "" })) })));
   }
 
-  // Enter walks a Detail's own fields (qty, price, discount %), skipping the gross total. After the last one it moves to the next Detail (same line, then the
+  // Enter walks a Detail's own fields (color code, qty, price, discount %), skipping the gross total. After the last one it moves to the next Detail (same line, then the
   // next line's first Detail), adding a new Detail or line once there's nowhere left to go.
   function detailEnter(e: KeyboardEvent<HTMLElement>, mi: number, di: number) {
     const el = e.target as HTMLElement;
@@ -609,10 +622,10 @@ export default function NewSalePage() {
                           <label className="text-xs muted shrink-0">{t("Qty")}</label>
                           <input className="inp text-right tabular-nums" style={{ width: 60 }} type="number" min={0}
                             value={m.qty} onChange={(e) => updateMasterQty(mi, e.target.value)} />
-                          <input className="inp" style={{ maxWidth: 200, flex: "1 1 160px" }}
+                          <input className="inp" style={{ maxWidth: 420, flex: "1 1 220px" }} title={m.name}
                             placeholder={t("Set name (auto)")} value={m.name}
                             onChange={(e) => updateMasterName(mi, { name: e.target.value })} />
-                          <input className="inp" style={{ maxWidth: 200, flex: "1 1 160px" }}
+                          <input className="inp" style={{ maxWidth: 420, flex: "1 1 220px" }} title={m.nameBn}
                             placeholder={t("Set name (Bangla, auto)")} value={m.nameBn}
                             onChange={(e) => updateMasterName(mi, { nameBn: e.target.value })} />
                           <span className="text-xs muted ml-auto shrink-0">{t("Net total")}</span>
@@ -628,6 +641,7 @@ export default function NewSalePage() {
                   )}
                   {m.details.map((l, di) => {
                     const grossTotal = (Number(l.qty) * Number(l.unitPrice)) || 0;
+                    const p = products.find((x) => x.id === l.productId);
                     const discountAmt = lineDiscountAmt(l);
                     const newPrice = Number(l.qty) > 0 ? Math.max(0, grossTotal - discountAmt) / Number(l.qty) : Number(l.unitPrice) || 0;
                     return (
@@ -637,6 +651,9 @@ export default function NewSalePage() {
                           <div className={check.bad(`product-${mi}-${di}`)}><SearchSelect required onEnterEmpty={mi + di > 0 ? () => finishLines(mi, di) : undefined}
                             options={productOpts} value={l.productId}
                             onChange={(v) => selectDetailProduct(mi, di, v)} placeholder={t("Search name, code, supplier, mm…")} /></div>
+                          {m.custom && isSheet(p) && <input className="inp" style={{ width: 200 }} maxLength={40} aria-label={t("Color Code")} title={t("Color Code")}
+                            placeholder={sheetCode(p) || t("Color Code")} value={l.colorCode ?? ""}
+                            onChange={(e) => { updateDetail(mi, di, { colorCode: e.target.value }); recomputeName(mi); }} />}
                           <div className="h-4 mt-1" />
                         </td>
                         <td className="text-right align-top">
@@ -735,6 +752,7 @@ export default function NewSalePage() {
               </div>
               {m.details.map((l, di) => {
                 const grossTotal = (Number(l.qty) * Number(l.unitPrice)) || 0;
+                const p = products.find((x) => x.id === l.productId);
                 const discountAmt = lineDiscountAmt(l);
                 const newPrice = Number(l.qty) > 0 ? Math.max(0, grossTotal - discountAmt) / Number(l.qty) : Number(l.unitPrice) || 0;
                 return (
@@ -752,6 +770,9 @@ export default function NewSalePage() {
                     <div className={check.bad(`product-${mi}-${di}`)}><SearchSelect required onEnterEmpty={mi + di > 0 ? () => finishLines(mi, di) : undefined}
                             options={productOpts} value={l.productId}
                       onChange={(v) => selectDetailProduct(mi, di, v)} placeholder={t("Search name, code, supplier, mm…")} /></div>
+                    {m.custom && isSheet(p) && <input className="inp" style={{ width: "100%" }} maxLength={40} aria-label={t("Color Code")} title={t("Color Code")}
+                      placeholder={sheetCode(p) || t("Color Code")} value={l.colorCode ?? ""}
+                      onChange={(e) => { updateDetail(mi, di, { colorCode: e.target.value }); recomputeName(mi); }} />}
                     <div className="grid grid-cols-2 gap-3">
                       <div>
                         <label className="text-xs muted block mb-1">{t("Qty")}</label>
