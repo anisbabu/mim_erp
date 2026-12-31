@@ -199,6 +199,12 @@ public class ShopCashService {
         };
     }
 
+    /** The cash book of another shop is not for an accounts officer; the main cash book is open to them. */
+    public void checkCashBook(String code) {
+        if (!"ACCOUNTS_OFFICER".equals(currentUser.principal().role())) return;
+        jdbc.queryForList("select s.id from shop s join account a on a.id = s.cash_account_id where a.code = ?", UUID.class, code).forEach(this::checkShop);
+    }
+
     private void checkShop(UUID shopId) {
         if (shopId == null) throw new ApiException("Select a shop");
         if (!mayUse(currentUser.me(), shopId)) throw new ApiException("That is not your shop");

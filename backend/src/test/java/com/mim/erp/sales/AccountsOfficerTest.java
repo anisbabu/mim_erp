@@ -44,6 +44,7 @@ class AccountsOfficerTest {
     @ServiceConnection
     static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16");
 
+    @Autowired com.mim.erp.accounting.LedgerService ledgers;
     @Autowired UserService userService;
     @Autowired SalesService sales;
     @Autowired SalesReturnService returns;
@@ -117,17 +118,22 @@ class AccountsOfficerTest {
 
     @Test
     void opensOnlyItsOwnScreens() {
-        String token = jwt.issue(user("ACCOUNTS_OFFICER", shop()));
+        UUID own = shop();
+        String token = jwt.issue(user("ACCOUNTS_OFFICER", own));
         for (String ok : List.of("/api/sales/orders", "/api/sales/challans", "/api/sales/reports/commission?from=2026-01-01&to=2026-01-02",
                 "/api/inventory/overview", "/api/inventory/price-variance", "/api/accounting/reports/sales-register",
                 "/api/accounting/reports/sales-ledger", "/api/accounting/reports/sales-ledger/pdf", "/api/accounting/reports/sales-ledger/pdf?lang=bn",
                 "/api/accounting/customer-invoices/group-outstanding", "/api/dashboard", "/api/accounting/customer-invoices",
-                "/api/accounting/payments?direction=IN", "/api/accounting/banks?activeOnly=true", "/api/shop-cash/shops", "/api/shop-cash/expense-ledgers"))
+                "/api/accounting/payments?direction=IN", "/api/accounting/banks?activeOnly=true", "/api/shop-cash/shops", "/api/shop-cash/expense-ledgers",
+                "/api/accounting/reports/cash-book", "/api/accounting/reports/cash-book/pdf", "/api/accounting/reports/cash-book?account=" + ledgers.shopCashLedger(own).getCode()))
             assertThat(status(HttpMethod.GET, ok, token)).as(ok).isEqualTo(200);
         for (String no : List.of("/api/accounting/reports/ledger?accountId=" + UUID.randomUUID(), "/api/accounting/reports/daily-due",
                 "/api/accounting/journal", "/api/accounting/cheques", "/api/accounting/reports/party-statement", "/api/purchase/orders",
                 "/api/hr/employees", "/api/audit-log"))
             assertThat(status(HttpMethod.GET, no, token)).as(no).isEqualTo(403);
+        String otherShop = ledgers.shopCashLedger(shop()).getCode();   // the cash of another shop stays closed
+        assertThat(status(HttpMethod.GET, "/api/accounting/reports/cash-book?account=" + otherShop, token)).isEqualTo(422);
+        assertThat(status(HttpMethod.GET, "/api/accounting/reports/cash-book/pdf?account=" + otherShop, token)).isEqualTo(422);
         String id = UUID.randomUUID().toString();
         assertThat(status(HttpMethod.POST, "/api/sales/orders/" + id + "/cancel", token)).isNotEqualTo(403);
         assertThat(status(HttpMethod.POST, "/api/sales/orders/" + id + "/close", token)).isNotEqualTo(403);
