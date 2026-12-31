@@ -275,10 +275,9 @@ export default function UsersPage() {
                   .map((e) => <option key={e.id} value={e.id}>{dn(e)} ({e.code})</option>)}
               </Select>
             </div>
-            <div>
+            <div title={t("Discount on this person's sales goes to this ledger.")}>
               <label className="text-xs text-[#6b6960]">{t("Discount ledger")}</label>
-              <Select className="inp mt-1" value={editDiscountId} onChange={(e) => setEditDiscountId(e.target.value)}
-                title={t("Discount on this person's sales goes to this ledger.")}>
+              <Select className="inp mt-1" value={editDiscountId} onChange={(e) => setEditDiscountId(e.target.value)}>
                 <option value="">{t("Sales Discount (common)")}</option>
                 {discountLedgers.filter((a) => a.id === editDiscountId || a.active !== false)
                   .map((a) => <option key={a.id} value={a.id}>{dn(a)} ({a.code})</option>)}
