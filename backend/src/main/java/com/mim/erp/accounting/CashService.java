@@ -110,6 +110,11 @@ public class CashService {
             bankAccountNo, bankBranch, null, note, null, null, null));
     }
 
+    public boolean isCustomerReceipt(UUID paymentId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+            "select exists(select 1 from payment where id = ? and direction = 'IN' and party_type = 'CUSTOMER')", Boolean.class, paymentId));
+    }
+
     /** Past receipts (IN) or payments (OUT), newest first, with the party's name. */
     public List<Map<String, Object>> list(String direction, int limit) {
         if (!"IN".equals(direction) && !"OUT".equals(direction)) throw new ApiException("Direction must be IN or OUT");

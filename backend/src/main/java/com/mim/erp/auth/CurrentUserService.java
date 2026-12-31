@@ -18,6 +18,12 @@ public class CurrentUserService {
         return p;
     }
 
+    /** An accounts officer works with customer receipts only: stop anything of a supplier or a payment going out. */
+    public void officerOnlyReceipts(boolean customerReceipt) {
+        if (!customerReceipt && "ACCOUNTS_OFFICER".equals(principal().role()))
+            throw new ApiException("An accounts officer can only work with customer receipts");
+    }
+
     /** The full user record (with assigned shops) for the current request. */
     public AppUser me() {
         return users.findById(principal().userId())

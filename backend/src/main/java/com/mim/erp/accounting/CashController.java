@@ -1,5 +1,6 @@
 package com.mim.erp.accounting;
 
+import com.mim.erp.auth.CurrentUserService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import java.math.BigDecimal;
@@ -15,9 +16,10 @@ public class CashController {
     private final CashService cash;
     private final ApprovalService approvals;
     private final ReceiptNoticeService notices;
+    private final CurrentUserService currentUser;
 
-    public CashController(CashService cash, ApprovalService approvals, ReceiptNoticeService notices) {
-        this.cash = cash; this.approvals = approvals; this.notices = notices;
+    public CashController(CashService cash, ApprovalService approvals, ReceiptNoticeService notices, CurrentUserService currentUser) {
+        this.cash = cash; this.approvals = approvals; this.notices = notices; this.currentUser = currentUser;
     }
 
     /** Receipt (IN) / payment (OUT) voucher. {@code allocations} empty = settle the oldest bills first. */
@@ -31,12 +33,14 @@ public class CashController {
     @GetMapping("/payments")
     public List<Map<String, Object>> payments(@RequestParam String direction,
                                               @RequestParam(defaultValue = "200") int limit) {
+        currentUser.officerOnlyReceipts("IN".equals(direction));
         return cash.list(direction, limit);
     }
 
     @PostMapping("/payments")
     /** Posts the voucher, or (payment above the approval limit) queues it and returns {pending, requestNo}. */
     public Object payment(@RequestBody PaymentRequest r) {
+        currentUser.officerOnlyReceipts("IN".equals(r.direction()) && "CUSTOMER".equals(r.partyType()));
         var req = new CashService.VoucherRequest(r.direction(), r.partyType(), r.partyId(), r.date(),
             r.amount(), r.discount(), r.method(), r.cashAccount(), r.bankAccountNo(), r.bankBranch(),
             r.reference(), r.note(), r.allocations(), r.ait(), r.vds());
@@ -49,6 +53,7 @@ public class CashController {
     @GetMapping(value = "/payments/{id}/pdf", produces = "application/pdf")
     public ResponseEntity<byte[]> voucherPdf(@PathVariable UUID id, @RequestParam(defaultValue = "en") String lang,
                                               @RequestParam(defaultValue = "false") boolean anis) {
+        currentUser.officerOnlyReceipts(cash.isCustomerReceipt(id));
         boolean bn = "bn".equalsIgnoreCase(lang);
         return ResponseEntity.ok()
             .header("Content-Disposition", "inline; filename=\"voucher-" + id + (bn ? "-bn" : "") + ".pdf\"")
@@ -58,6 +63,7 @@ public class CashController {
     /** The receipt as a PNG picture, to go with its WhatsApp message. */
     @GetMapping(value = "/payments/{id}/image", produces = "image/png")
     public ResponseEntity<byte[]> voucherImage(@PathVariable UUID id, @RequestParam(defaultValue = "en") String lang) {
+        currentUser.officerOnlyReceipts(cash.isCustomerReceipt(id));
         return ResponseEntity.ok(cash.voucherImage(id, "bn".equalsIgnoreCase(lang)));
     }
 
