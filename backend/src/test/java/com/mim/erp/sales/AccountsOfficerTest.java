@@ -35,7 +35,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** An accounts officer keys in other people's sales and sees only sales, stock, the sales register and the sales ledger. */
+/** An accounts officer keys in other people's sales and sees only sales, stock, the sales register, the sales ledger, customer invoices and receipts. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Testcontainers
 class AccountsOfficerTest {
@@ -109,10 +109,11 @@ class AccountsOfficerTest {
         for (String ok : List.of("/api/sales/orders", "/api/sales/challans", "/api/sales/reports/commission?from=2026-01-01&to=2026-01-02",
                 "/api/inventory/overview", "/api/inventory/price-variance", "/api/accounting/reports/sales-register",
                 "/api/accounting/reports/sales-ledger", "/api/accounting/reports/sales-ledger/pdf", "/api/accounting/reports/sales-ledger/pdf?lang=bn",
-                "/api/accounting/customer-invoices/group-outstanding", "/api/dashboard"))
+                "/api/accounting/customer-invoices/group-outstanding", "/api/dashboard", "/api/accounting/customer-invoices",
+                "/api/accounting/payments?direction=IN", "/api/accounting/banks?activeOnly=true"))
             assertThat(status(HttpMethod.GET, ok, token)).as(ok).isEqualTo(200);
         for (String no : List.of("/api/accounting/reports/ledger?accountId=" + UUID.randomUUID(), "/api/accounting/reports/daily-due",
-                "/api/accounting/customer-invoices", "/api/accounting/payments", "/api/accounting/journal", "/api/purchase/orders",
+                "/api/accounting/journal", "/api/accounting/cheques", "/api/accounting/reports/party-statement", "/api/purchase/orders",
                 "/api/hr/employees", "/api/audit-log"))
             assertThat(status(HttpMethod.GET, no, token)).as(no).isEqualTo(403);
         String id = UUID.randomUUID().toString();
@@ -123,10 +124,43 @@ class AccountsOfficerTest {
         assertThat(status(HttpMethod.POST, "/api/users", token)).isEqualTo(403);
     }
 
-    private int status(HttpMethod m, String path, String token) {
+    @Test
+    void takesCustomerReceiptsButNoSupplierPayments() {
+        UUID customer = UUID.randomUUID(), supplier = UUID.randomUUID();
+        String k = customer.toString().substring(0, 6);
+        jdbc.update("insert into customer (id, code, name, type, credit_days, credit_limit) values (?,?,?, 'PARTY', 0, 100000)", customer, "C" + k, "Cust");
+        jdbc.update("insert into supplier (id, code, name) values (?,?,?)", supplier, "V" + k, "Supp");
+        String officer = jwt.issue(user("ACCOUNTS_OFFICER", shop())), accountant = jwt.issue(user("ACCOUNTANT", shop()));
+
+        assertThat(status(HttpMethod.POST, "/api/accounting/payments", officer, voucher("IN", "CUSTOMER", customer))).isEqualTo(200);
+        assertThat(status(HttpMethod.POST, "/api/accounting/payments", officer, voucher("OUT", "SUPPLIER", supplier))).isEqualTo(422);
+        assertThat(status(HttpMethod.POST, "/api/accounting/payments", officer, voucher("IN", "SUPPLIER", supplier))).isEqualTo(422);
+        assertThat(jdbc.queryForObject("select count(*) from payment where party_id = ?", Integer.class, supplier)).isZero();
+        assertThat(status(HttpMethod.POST, "/api/accounting/payments", accountant, voucher("OUT", "SUPPLIER", supplier))).isEqualTo(200);
+
+        String receipt = "/api/accounting/payments/" + paymentOf(customer), payment = "/api/accounting/payments/" + paymentOf(supplier);
+        assertThat(status(HttpMethod.GET, receipt + "/pdf", officer)).isEqualTo(200);
+        assertThat(status(HttpMethod.POST, receipt + "/whatsapp", officer)).isEqualTo(200);
+        assertThat(status(HttpMethod.GET, payment + "/pdf", accountant)).isEqualTo(200);
+        assertThat(status(HttpMethod.GET, "/api/accounting/parties/CUSTOMER/" + customer + "/open-items", officer)).isEqualTo(200);
+        for (String no : List.of(payment + "/pdf", payment + "/image", "/api/accounting/payments?direction=OUT",
+                "/api/accounting/parties/SUPPLIER/" + supplier + "/open-items"))
+            assertThat(status(HttpMethod.GET, no, officer)).as(no).isEqualTo(422);
+        assertThat(status(HttpMethod.POST, "/api/accounting/petty-cash", officer)).isEqualTo(403);
+    }
+
+    private UUID paymentOf(UUID party) { return jdbc.queryForObject("select id from payment where party_id = ?", UUID.class, party); }
+
+    private static String voucher(String direction, String partyType, UUID party) {
+        return "{\"direction\":\"%s\",\"partyType\":\"%s\",\"partyId\":\"%s\",\"amount\":50,\"method\":\"CASH\"}".formatted(direction, partyType, party);
+    }
+
+    private int status(HttpMethod m, String path, String token) { return status(m, path, token, "{}"); }
+
+    private int status(HttpMethod m, String path, String token, String body) {
         HttpHeaders h = new HttpHeaders();
         h.setBearerAuth(token);
         h.setContentType(MediaType.APPLICATION_JSON);
-        return http.exchange(path, m, new HttpEntity<>(m == HttpMethod.GET ? null : "{}", h), byte[].class).getStatusCode().value();
+        return http.exchange(path, m, new HttpEntity<>(m == HttpMethod.GET ? null : body, h), byte[].class).getStatusCode().value();
     }
 }

@@ -4,6 +4,7 @@ import Select from "@/components/Select";
 import DateInput from "@/components/DateInput";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import PageHeader from "@/components/PageHeader";
 import SearchSelect, { type Option } from "@/components/SearchSelect";
@@ -22,6 +23,7 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 /** Shared body for the Receipts (dir="IN") and Payments (dir="OUT") pages — direction is fixed for the page's lifetime. */
 export default function PaymentsView({ dir }: { dir: Dir }) {
   const { t, dn, lang } = useI18n();
+  const { user } = useAuth();
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [rows, setRows] = useState<PaymentRow[]>([]);
@@ -189,7 +191,7 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
     <div>
       <PageHeader crumbs={["Accounting", "Transactions"]} title={isPay ? t("Payments") : t("Receipts")}
         subtitle={isPay ? t("Payment vouchers to suppliers, settled bill-wise against their open bills.") : t("Receipt vouchers from customers, settled bill-wise against their open bills.")}
-        actions={<Link className="btn-ghost" href="/accounting/party-statement">{t("Party statement")}</Link>} />
+        actions={user?.role !== "ACCOUNTS_OFFICER" && <Link className="btn-ghost" href="/accounting/party-statement">{t("Party statement")}</Link>} />
 
       {/* entry */}
       <div className="card p-5 mb-6">

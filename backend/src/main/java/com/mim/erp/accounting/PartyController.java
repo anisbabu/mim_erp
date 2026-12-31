@@ -1,5 +1,6 @@
 package com.mim.erp.accounting;
 
+import com.mim.erp.auth.CurrentUserService;
 import com.mim.erp.common.ApiException;
 import org.springframework.web.bind.annotation.*;
 
@@ -15,9 +16,10 @@ public class PartyController {
 
     private final BillService bills;
     private final AccountRepository accounts;
+    private final CurrentUserService currentUser;
 
-    public PartyController(BillService bills, AccountRepository accounts) {
-        this.bills = bills; this.accounts = accounts;
+    public PartyController(BillService bills, AccountRepository accounts, CurrentUserService currentUser) {
+        this.bills = bills; this.accounts = accounts; this.currentUser = currentUser;
     }
 
     private static String type(String t) {
@@ -29,6 +31,7 @@ public class PartyController {
     /** Open bills (oldest due first) and unallocated advances; balance = bills - advances. */
     @GetMapping("/parties/{type}/{id}/open-items")
     public Map<String, Object> openItems(@PathVariable String type, @PathVariable UUID id) {
+        currentUser.officerOnlyReceipts("CUSTOMER".equals(type(type)));
         return bills.openItems(type(type), id);
     }
 

@@ -114,12 +114,17 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/accounting/contra", "/api/accounting/bills/match",
                     "/api/accounting/bills/*/unmatch").hasAnyRole("ACCOUNTANT", "ADMIN")
                 // cash movements
-                .requestMatchers("/api/accounting/payments", "/api/accounting/payments/*/whatsapp", "/api/accounting/petty-cash")
-                    .hasAnyRole("ACCOUNTANT", "ADMIN")
-                // the only accounting an accounts officer sees: sales register, sales ledger, dues by customer group
+                // an accounts officer takes customer receipts only: CashController and PartyController refuse the supplier side
+                .requestMatchers("/api/accounting/payments", "/api/accounting/payments/*/whatsapp")
+                    .hasAnyRole("ACCOUNTS_OFFICER", "ACCOUNTANT", "ADMIN")
+                .requestMatchers("/api/accounting/petty-cash").hasAnyRole("ACCOUNTANT", "ADMIN")
+                .requestMatchers(HttpMethod.GET, "/api/accounting/payments/*/pdf", "/api/accounting/payments/*/image",
+                    "/api/accounting/parties/*/*/open-items")
+                    .hasAnyRole("ACCOUNTS_OFFICER", "ACCOUNTANT", "MANAGER", "ADMIN")
+                // the other accounting an accounts officer sees: sales register, sales ledger, customer invoices, dues by customer group
                 .requestMatchers(HttpMethod.GET, "/api/accounting/reports/sales-register", "/api/accounting/reports/sales-register/pdf",
                     "/api/accounting/reports/sales-ledger", "/api/accounting/reports/sales-ledger/pdf",
-                    "/api/accounting/customer-invoices/group-outstanding")
+                    "/api/accounting/customer-invoices", "/api/accounting/customer-invoices/group-outstanding")
                     .hasAnyRole("ACCOUNTS_OFFICER", "ACCOUNTANT", "MANAGER", "ADMIN")
                 // financial statements
                 .requestMatchers("/api/accounting/**").hasAnyRole("ACCOUNTANT", "MANAGER", "ADMIN")
