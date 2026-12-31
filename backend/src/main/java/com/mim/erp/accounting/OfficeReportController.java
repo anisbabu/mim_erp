@@ -17,17 +17,20 @@ public class OfficeReportController {
     private final OfficeReportService service;
     private final BillWiseReportService billWise;
     private final CreditCustomerService creditCustomers;
+    private final ShopCashService shopCash;
 
-    public OfficeReportController(OfficeReportService service, BillWiseReportService billWise, CreditCustomerService creditCustomers) {
-        this.service = service; this.billWise = billWise; this.creditCustomers = creditCustomers;
+    public OfficeReportController(OfficeReportService service, BillWiseReportService billWise, CreditCustomerService creditCustomers,
+                                  ShopCashService shopCash) {
+        this.shopCash = shopCash; this.service = service; this.billWise = billWise; this.creditCustomers = creditCustomers;
     }
 
     private static LocalDate date(String s, LocalDate fallback) { return s == null || s.isBlank() ? fallback : LocalDate.parse(s); }
 
-    /** account = 1000 (Cash) or 1300 (Petty Cash). */
+    /** account = 1000 (Cash), 1300 (Petty Cash) or the cash ledger of a shop (an accounts officer: their own shops only). */
     @GetMapping("/cash-book")
     public Map<String, Object> cashBook(@RequestParam(defaultValue = "1000") String account, @RequestParam(required = false) String from,
                                         @RequestParam(required = false) String to) {
+        shopCash.checkCashBook(account);
         LocalDate f = date(from, LocalDate.now());
         return service.cashBook(account, f, date(to, f));
     }

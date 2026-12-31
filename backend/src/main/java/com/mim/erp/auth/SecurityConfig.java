@@ -128,6 +128,7 @@ public class SecurityConfig {
                 // the other accounting an accounts officer sees: sales register, sales ledger, customer invoices, dues by customer group
                 .requestMatchers(HttpMethod.GET, "/api/accounting/reports/sales-register", "/api/accounting/reports/sales-register/pdf",
                     "/api/accounting/reports/sales-ledger", "/api/accounting/reports/sales-ledger/pdf",
+                    "/api/accounting/reports/cash-book", "/api/accounting/reports/cash-book/pdf",   // shop cash: own shops, checked in the controller
                     "/api/accounting/customer-invoices", "/api/accounting/customer-invoices/group-outstanding")
                     .hasAnyRole("ACCOUNTS_OFFICER", "ACCOUNTANT", "MANAGER", "ADMIN")
                 // financial statements
