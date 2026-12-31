@@ -133,8 +133,8 @@ class AccountsOfficerTest {
         String officer = jwt.issue(user("ACCOUNTS_OFFICER", shop())), accountant = jwt.issue(user("ACCOUNTANT", shop()));
 
         assertThat(status(HttpMethod.POST, "/api/accounting/payments", officer, voucher("IN", "CUSTOMER", customer))).isEqualTo(200);
-        assertThat(status(HttpMethod.POST, "/api/accounting/payments", officer, voucher("OUT", "SUPPLIER", supplier))).isEqualTo(400);
-        assertThat(status(HttpMethod.POST, "/api/accounting/payments", officer, voucher("IN", "SUPPLIER", supplier))).isEqualTo(400);
+        assertThat(status(HttpMethod.POST, "/api/accounting/payments", officer, voucher("OUT", "SUPPLIER", supplier))).isEqualTo(422);
+        assertThat(status(HttpMethod.POST, "/api/accounting/payments", officer, voucher("IN", "SUPPLIER", supplier))).isEqualTo(422);
         assertThat(jdbc.queryForObject("select count(*) from payment where party_id = ?", Integer.class, supplier)).isZero();
         assertThat(status(HttpMethod.POST, "/api/accounting/payments", accountant, voucher("OUT", "SUPPLIER", supplier))).isEqualTo(200);
 
@@ -145,7 +145,7 @@ class AccountsOfficerTest {
         assertThat(status(HttpMethod.GET, "/api/accounting/parties/CUSTOMER/" + customer + "/open-items", officer)).isEqualTo(200);
         for (String no : List.of(payment + "/pdf", payment + "/image", "/api/accounting/payments?direction=OUT",
                 "/api/accounting/parties/SUPPLIER/" + supplier + "/open-items"))
-            assertThat(status(HttpMethod.GET, no, officer)).as(no).isEqualTo(400);
+            assertThat(status(HttpMethod.GET, no, officer)).as(no).isEqualTo(422);
         assertThat(status(HttpMethod.POST, "/api/accounting/petty-cash", officer)).isEqualTo(403);
     }
 
