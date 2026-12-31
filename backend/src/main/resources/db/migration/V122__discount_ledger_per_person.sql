@@ -8,10 +8,10 @@ ALTER TABLE account ADD COLUMN trade_discount BOOLEAN NOT NULL DEFAULT false;
 UPDATE app_user u SET discount_account_id = a.id
   FROM (VALUES ('arif', 'Discount (Arif)'), ('boniamin', 'Discount (Boni Amin)'), ('fahim', 'Discount (Fahim)'),
                ('faruk', 'Discount (Faruk Bhai)'), ('foraizul', 'Discount (Foraizul)'), ('forkan', 'Discount (Forkan)'),
-               ('imran', 'Discount (Imran)'), ('mamun', 'Discount (Mamun)'), ('miraz', 'Discount (Meraj)'),
+               ('imran', 'Discount (Imran)'), ('mamun', 'Discount (Mamun)'), ('masum', 'Discount (Masum H/W)'), ('miraz', 'Discount (Meraj)'),
                ('moklasur', 'Discount (Mokles)'), ('rabbaniemon', 'Discount (Rabbani Emon)'), ('rashidul', 'Discount (Rashidul)'),
                ('ronyamin', 'Discount (Roni Amin)'), ('ruhul', 'Discount (Ruhul)'), ('sagor', 'Discount (Sagor)'),
-               ('saimun', 'Discount (Saimun)'), ('tuhin', 'Discount (Tuhin)'), ('ujjal', 'Discount (Ujjal)')) m(username, ledger)
+               ('saimun', 'Discount (Saimun)'), ('sohel', 'Discount (Sohel)'), ('tuhin', 'Discount (Tuhin)'), ('ujjal', 'Discount (Ujjal)')) m(username, ledger)
   JOIN account a ON a.name = m.ledger AND a.code LIKE 'X-DSC-%'
  WHERE u.username = m.username;
 
