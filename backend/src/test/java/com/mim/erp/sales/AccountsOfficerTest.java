@@ -129,8 +129,8 @@ class AccountsOfficerTest {
                 "/api/hr/employees", "/api/audit-log"))
             assertThat(status(HttpMethod.GET, no, token)).as(no).isEqualTo(403);
         String id = UUID.randomUUID().toString();
-        assertThat(status(HttpMethod.POST, "/api/sales/orders/" + id + "/cancel", token)).isEqualTo(403);
-        assertThat(status(HttpMethod.POST, "/api/sales/orders/" + id + "/close", token)).isEqualTo(403);
+        assertThat(status(HttpMethod.POST, "/api/sales/orders/" + id + "/cancel", token)).isNotEqualTo(403);
+        assertThat(status(HttpMethod.POST, "/api/sales/orders/" + id + "/close", token)).isNotEqualTo(403);
         assertThat(status(HttpMethod.PUT, "/api/sales/orders/" + id, token)).isNotEqualTo(403);   // may edit a sale
         assertThat(status(HttpMethod.POST, "/api/sales/returns", token)).isNotEqualTo(403);   // may take goods back
         assertThat(status(HttpMethod.GET, "/api/sales/returns", token)).isEqualTo(200);

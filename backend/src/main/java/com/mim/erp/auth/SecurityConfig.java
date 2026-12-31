@@ -91,9 +91,9 @@ public class SecurityConfig {
                 .requestMatchers("/api/inventory/reports/store-ledger").hasAnyRole("ACCOUNTS_OFFICER", "MANAGER", "ACCOUNTANT", "INVENTORY", "ADMIN")
                 // sales floor
                 .requestMatchers(HttpMethod.POST, "/api/sales/returns").hasAnyRole("ACCOUNTS_OFFICER", "MANAGER", "ADMIN")
-                // editing a sale (an accounts officer: own shops only, checked in the service); cancelling or closing one
+                // editing, cancelling or closing a sale (an accounts officer: own shops only, checked in the service)
                 .requestMatchers(HttpMethod.PUT, "/api/sales/orders/*").hasAnyRole("ACCOUNTS_OFFICER", "MANAGER", "ADMIN")
-                .requestMatchers(HttpMethod.POST, "/api/sales/orders/*/cancel", "/api/sales/orders/*/close").hasAnyRole("MANAGER", "ADMIN")
+                .requestMatchers(HttpMethod.POST, "/api/sales/orders/*/cancel", "/api/sales/orders/*/close").hasAnyRole("ACCOUNTS_OFFICER", "MANAGER", "ADMIN")
                 // customer page and top / quiet customers: accounts follow dues too
                 // sales profit shows cost prices: not for the sales floor
                 .requestMatchers("/api/sales/reports/profit").hasAnyRole("MANAGER", "ACCOUNTANT", "ADMIN")

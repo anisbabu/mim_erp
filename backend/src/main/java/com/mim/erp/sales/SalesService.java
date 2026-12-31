@@ -658,11 +658,12 @@ public class SalesService {
     @Transactional
     public SalesOrder editOrder(UUID soId, SalesDtos.EditOrderRequest req) {
         SalesOrder so = editableOrder(soId);
+        checkOfficer(so);
         if ("ACCOUNTS_OFFICER".equals(currentUser.principal().role())) {
-            if (!officerMayChange(so)) throw new ApiException("This sale is not from your shop");
-            // an officer corrects sales but does not approve a price outside the band or a sale over the credit limit
+            // as on a new sale: any price saves, with the officer's name kept on a line outside the band; the credit limit still holds
+            var me = currentUser.principal();
             req = new SalesDtos.EditOrderRequest(req.customerId(), req.lines(), req.transportAndLifting(), req.lifting(),
-                req.reason(), null, null);
+                req.reason(), me.fullName() == null || me.fullName().isBlank() ? me.username() : me.fullName(), null);
         }
         String why = reason(req.reason());
         boolean anyDelivered = so.getLines().stream().anyMatch(l -> delivered(l).signum() > 0);
@@ -786,6 +787,7 @@ public class SalesService {
     @Transactional
     public SalesOrder cancelOrder(UUID soId, String reason) {
         SalesOrder so = editableOrder(soId);
+        checkOfficer(so);
         String why = reason(reason);
         if (so.getLines().stream().anyMatch(l -> delivered(l).signum() > 0))
             throw new ApiException("Goods have been delivered on " + so.getSoNo() + " - use \"Close the rest\" instead");
@@ -803,6 +805,7 @@ public class SalesService {
     @Transactional
     public SalesOrder closeRest(UUID soId, String reason) {
         SalesOrder so = editableOrder(soId);
+        checkOfficer(so);
         String why = reason(reason);
         if (so.getLines().stream().noneMatch(l -> delivered(l).signum() > 0))
             throw new ApiException("Nothing has been delivered on " + so.getSoNo() + " - cancel it instead");
@@ -1107,6 +1110,11 @@ public class SalesService {
         AppUser u = currentUser.me();
         return "ACCOUNTS_OFFICER".equals(u.getRole())
             && (u.getShopIds().contains(so.getShopId()) || u.getId().equals(so.getCreatedBy()));
+    }
+
+    private void checkOfficer(SalesOrder so) {
+        if ("ACCOUNTS_OFFICER".equals(currentUser.principal().role()) && !officerMayChange(so))
+            throw new ApiException("This sale is not from your shop");
     }
 
     /** The salesperson of the sale, the person who entered it or an accounts officer of its shop; a manager or an admin stands in when they are not there. */
