@@ -45,7 +45,7 @@ public class SecurityConfig {
                 // confirming a pickup at the gate is for warehouse staff only; seeing the token needs any login
                 .requestMatchers(HttpMethod.POST, "/api/gate/*/collect").hasRole("INVENTORY")
                 .requestMatchers(HttpMethod.GET, "/api/gate/*").authenticated()
-                // change product before pickup: checked in the service — the salesperson, the person who entered the sale, a manager or an admin
+                // change product before pickup: checked in the service — the salesperson, the person who entered the sale, an accounts officer of the shop, a manager or an admin
                 .requestMatchers(HttpMethod.POST, "/api/gate/*/change").authenticated()
                 // activity log — admin only, and read only (the controller has no write endpoint)
                 .requestMatchers("/api/audit-log/**").hasRole("ADMIN")
@@ -90,9 +90,9 @@ public class SecurityConfig {
                 // store ledger shows cost prices
                 .requestMatchers("/api/inventory/reports/store-ledger").hasAnyRole("ACCOUNTS_OFFICER", "MANAGER", "ACCOUNTANT", "INVENTORY", "ADMIN")
                 // sales floor
-                .requestMatchers(HttpMethod.POST, "/api/sales/returns").hasAnyRole("MANAGER", "ADMIN")
-                // editing, cancelling or closing a sale
-                .requestMatchers(HttpMethod.PUT, "/api/sales/orders/*").hasAnyRole("MANAGER", "ADMIN")
+                .requestMatchers(HttpMethod.POST, "/api/sales/returns").hasAnyRole("ACCOUNTS_OFFICER", "MANAGER", "ADMIN")
+                // editing a sale (an accounts officer: own shops only, checked in the service); cancelling or closing one
+                .requestMatchers(HttpMethod.PUT, "/api/sales/orders/*").hasAnyRole("ACCOUNTS_OFFICER", "MANAGER", "ADMIN")
                 .requestMatchers(HttpMethod.POST, "/api/sales/orders/*/cancel", "/api/sales/orders/*/close").hasAnyRole("MANAGER", "ADMIN")
                 // customer page and top / quiet customers: accounts follow dues too
                 // sales profit shows cost prices: not for the sales floor

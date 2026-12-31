@@ -60,7 +60,7 @@ const groups: Group[] = [
     { href: "/sales/tokens", label: "Token List", roles: SALES, icon: FileText },
     { href: "/sales/consolidate", label: "Day-end consolidate", roles: SALES, icon: CalendarRange },
     { href: "/sales/demo-invoice", label: "Demo invoice", roles: SALES, icon: FilePen },
-    { href: "/sales/returns", label: "Sales returns", roles: ["MANAGER", "ADMIN"], icon: Undo2 },
+    { href: "/sales/returns", label: "Sales returns", roles: ["ACCOUNTS_OFFICER", "MANAGER", "ADMIN"], icon: Undo2 },
     { heading: "Reports" },
     { href: "/sales/customer", label: "Customer page", roles: [...SALES, "ACCOUNTANT"], icon: UserRound },
     { href: "/sales/commission", label: "Sales Person Commission", roles: [...SALES, "ACCOUNTANT"], icon: Percent },

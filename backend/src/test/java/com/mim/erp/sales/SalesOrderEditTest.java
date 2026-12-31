@@ -307,4 +307,40 @@ class SalesOrderEditTest {
         assertThat(jdbc.queryForObject("select salesperson_id from delivery_challan where id = ?", UUID.class, fresh)).isEqualTo(user);
         assertThat(jdbc.queryForObject("select created_by from sales_order where id = ?", UUID.class, r.soId())).isEqualTo(officer);
     }
+
+    /** An accounts officer edits any sale of their own shop and changes its token, but approves no price or credit override. */
+    @Test
+    void anAccountsOfficerOfTheShopEditsTheSaleAndItsToken() {
+        UUID officer = UUID.randomUUID(), outsider = UUID.randomUUID();
+        for (UUID id : List.of(officer, outsider))
+            jdbc.update("insert into app_user (id, username, password_hash, role) values (?,?,?, 'ACCOUNTS_OFFICER')", id, "f" + id.toString().substring(0, 8), "x");
+        jdbc.update("insert into user_shop (user_id, shop_id) values (?,?)", officer, shop);
+        UUID c = customer();
+        SalesDtos.OrderResult r = order(c, "CREDIT", null, line(product, "3", "100", "3"), line(product2, "4", "50", "0"));
+        UUID dc = r.challanIds().get(0), so = r.soId(), done = lineOf(so, product), open = lineOf(so, product2);
+        var swap = new SalesDtos.ChangeTokenRequest(List.of(new SalesDtos.EditLine(null, product2, bd("2"), bd("50"), null)), "swap");
+
+        loginAs(outsider, "ACCOUNTS_OFFICER");
+        assertThat(sales.gateView(dc).get("canChange")).isEqualTo(false);
+        assertThatThrownBy(() -> sales.changeTokenProducts(dc, swap)).hasMessageContaining("Only the salesperson");
+        assertThatThrownBy(() -> sales.editOrder(so, edit(done, open, "5"))).hasMessageContaining("not from your shop");
+
+        loginAs(officer, "ACCOUNTS_OFFICER");
+        sales.editOrder(so, edit(done, open, "5"));
+        assertThat(jdbc.queryForObject("select qty from so_line where id = ?", BigDecimal.class, open)).isEqualByComparingTo("5");
+        jdbc.update("update customer set credit_limit = 1000 where id = ?", c);
+        assertThatThrownBy(() -> sales.editOrder(so, edit(done, open, "500"))).isInstanceOf(ApiException.class).hasMessageContaining("redit");
+        jdbc.update("update customer set credit_limit = 1000000 where id = ?", c);
+
+        assertThat(sales.gateView(dc).get("canChange")).isEqualTo(true);
+        UUID fresh = (UUID) sales.changeTokenProducts(dc, swap).get("dcId");
+        assertThat(jdbc.queryForObject("select salesperson_id from delivery_challan where id = ?", UUID.class, fresh)).isEqualTo(user);
+        assertThat(jdbc.queryForObject("select sum(debit) - sum(credit) from journal_line", BigDecimal.class)).isEqualByComparingTo("0");
+    }
+
+    /** The delivered line as it is, the open one with a new quantity; names itself as the approver, as the screen does. */
+    private SalesDtos.EditOrderRequest edit(UUID done, UUID open, String qty) {
+        return new SalesDtos.EditOrderRequest(null, List.of(new SalesDtos.EditLine(done, product, bd("3"), bd("100"), null),
+            new SalesDtos.EditLine(open, product2, bd(qty), bd("50"), null)), null, null, "correction", "Officer", "Officer");
+    }
 }
