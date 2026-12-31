@@ -8,7 +8,7 @@ import { useI18n } from "@/lib/i18n";
 import { ReportTitle, Toolbar, readSaved, useSaved } from "./ReportKit";
 import TopMessage from "@/components/TopMessage";
 
-/** Trade discount (Sales Discount 4010) given in a period, per salesperson, net of returns. */
+/** Trade discount (Sales Discount 4010 and each salesperson's own discount ledger) given in a period, per salesperson, net of returns. */
 export function DiscountBySalespersonReport() {
   const { t, lang } = useI18n();
   const [from, setFrom, setFromDefault] = useSaved("from", "");
@@ -59,7 +59,7 @@ export function DiscountBySalespersonReport() {
             </tbody>
           </table>
         )}
-        <p className="text-[12px] muted mt-4">{t("From postings to Sales Discount (4010); returns reduce the salesperson who made the sale.")}</p>
+        <p className="text-[12px] muted mt-4">{t("From postings to Sales Discount (4010) and the salespeople's discount ledgers; returns reduce the salesperson who made the sale.")}</p>
       </div>
     </div>
   );

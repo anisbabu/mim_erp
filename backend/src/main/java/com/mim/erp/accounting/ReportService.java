@@ -353,7 +353,7 @@ public class ReportService {
             ), sold as (
                 select e.customer_id, sum(jl.credit - jl.debit) as n
                 from entry e join journal_line jl on jl.journal_id = e.id join account a on a.id = jl.account_id
-                where e.kind in ('SALES_DELIVERY','SALES_INVOICE','SALES_RETURN') and a.code in ('4000','4010','4400','2100')
+                where e.kind in ('SALES_DELIVERY','SALES_INVOICE','SALES_RETURN') and (a.code in ('4000','4010','4400','2100') or a.trade_discount)
                 group by e.customer_id
             )
             select e.id as salesperson_id, e.code, e.name,
@@ -605,7 +605,7 @@ public class ReportService {
     }
 
     /**
-     * Trade discount (Sales Discount 4010) given in a period, by the salesperson on the order or challan.
+     * Trade discount (Sales Discount 4010 and the salespeople's own discount ledgers) given in a period, by the salesperson on the order or challan.
      * Read from the postings, so returns (and reclassified old sales) are netted in.
      */
     public Map<String, Object> discountBySalesperson(java.time.LocalDate from, java.time.LocalDate to) {
@@ -616,12 +616,13 @@ public class ReportService {
                      coalesce(so.id, dc.so_id, sr.so_id) as so_id, dc.id as dc_id
               from journal_line jl
               join journal_entry je on je.id = jl.journal_id
-              join account a on a.id = jl.account_id and a.code = '4010'
+              join account a on a.id = jl.account_id and (a.code = '4010' or a.trade_discount)
               left join sales_order so on so.id = je.source_id
               left join delivery_challan dc on dc.id = je.source_id
               left join sales_return sr on sr.id = je.source_id
               left join sales_order rso on rso.id = sr.so_id
               where je.entry_date between ? and ?
+                and (a.code = '4010' or coalesce(so.id, dc.id, sr.id) is not null)   -- a hand-made journal on a person's ledger is no sale
             )
             select d.user_id, u.username, u.full_name, u.full_name_bn,
                    sum(d.amount) as discount,

@@ -115,7 +115,7 @@ public class OfficeReportService {
                 where je.entry_date between ?::date and ?::date
                   and exists (select 1 from journal_line c where c.journal_id = je.id and c.account_id = ?)
             ), leg as (
-                select e.id, e.sale and a.code in ('4000','4010') as goods, a.code, a.name, a.name_bn, jl.debit - jl.credit as n, jl.id as line_id
+                select e.id, e.sale and (a.code in ('4000','4010') or a.trade_discount) as goods, a.code, a.name, a.name_bn, jl.debit - jl.credit as n, jl.id as line_id
                 from entry e join journal_line jl on jl.journal_id = e.id join account a on a.id = jl.account_id
                 where jl.account_id <> ?
                   and not (e.sale and (a.code in ('1200','5000','5050') or a.party_type is not distinct from 'SUPPLIER'))
@@ -201,7 +201,7 @@ public class OfficeReportService {
                 group by e.id, e.kind, a.party_id
             ), other as (
                 select e.id, e.kind, e.doc,
-                       coalesce(sum(jl.credit - jl.debit) filter (where a.code in ('4000','4010','4400','2100')), 0) as revenue,
+                       coalesce(sum(jl.credit - jl.debit) filter (where a.code in ('4000','4010','4400','2100') or a.trade_discount), 0) as revenue,
                        coalesce(sum(jl.credit - jl.debit) filter (where a.code = '2100'), 0) as vat,
                        coalesce(sum(jl.debit - jl.credit) filter (where a.code in ('5500','1460','1470')), 0) as adj
                 from entry e join journal_line jl on jl.journal_id = e.id join account a on a.id = jl.account_id

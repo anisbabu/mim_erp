@@ -593,7 +593,7 @@ public class DashboardService {
 
         BigDecimal income = num("""
             select coalesce(sum(jl.credit - jl.debit), 0) from journal_line jl join journal_entry je on je.id = jl.journal_id
-            join account a on a.id = jl.account_id where a.type = 'INCOME' and je.entry_date between :monthStart and :today
+            join account a on a.id = jl.account_id where (a.type = 'INCOME' or a.trade_discount) and je.entry_date between :monthStart and :today
         """, p);
         BigDecimal cost = num("""
             select coalesce(sum(jl.debit - jl.credit), 0) from journal_line jl join journal_entry je on je.id = jl.journal_id
@@ -607,7 +607,7 @@ public class DashboardService {
         Map<String, Object> pd = new LinkedHashMap<>();
         pd.putAll(drill("""
             select 'Sales', a.name, sum(jl.credit - jl.debit) from journal_line jl join journal_entry je on je.id = jl.journal_id
-            join account a on a.id = jl.account_id where a.type = 'INCOME' and je.entry_date between :monthStart and :today
+            join account a on a.id = jl.account_id where (a.type = 'INCOME' or a.trade_discount) and je.entry_date between :monthStart and :today
             group by a.name having sum(jl.credit - jl.debit) <> 0
             union all
             select 'Cost of goods sold', a.name, sum(jl.debit - jl.credit) from journal_line jl join journal_entry je on je.id = jl.journal_id

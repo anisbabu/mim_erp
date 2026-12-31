@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Select from "@/components/Select";
-import { endpoints, type UserView, type Shop, type Role, type Employee } from "@/lib/api";
+import { endpoints, type UserView, type Shop, type Role, type Employee, type Account } from "@/lib/api";
 import { EditIcon } from "@/components/Icons";
 import { useI18n } from "@/lib/i18n";
 import TopMessage from "@/components/TopMessage";
@@ -17,6 +17,9 @@ export default function UsersPage() {
   const [shops, setShops] = useState<Shop[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [editEmployeeId, setEditEmployeeId] = useState("");   // HR employee this login is: their customers on the sales screen
+
+  const [discountLedgers, setDiscountLedgers] = useState<Account[]>([]);   // the ledgers beside Discount Allowed (5500)
+  const [editDiscountId, setEditDiscountId] = useState("");   // where the discount on this person's sales is booked
 
   // create form
   const [username, setUsername] = useState("");
@@ -48,6 +51,10 @@ export default function UsersPage() {
       .then((s) => setShops([...s].sort((a, b) => (a.code ?? "").localeCompare(b.code ?? ""))))
       .catch(() => {});
     endpoints.employees().then((e) => setEmployees([...e].sort((a, b) => dn(a).localeCompare(dn(b))))).catch(() => {});
+    endpoints.accounts().then((a) => {
+      const group = a.find((x) => x.code === "5500")?.groupId;
+      setDiscountLedgers(a.filter((x) => group && x.groupId === group && x.code !== "5500").sort((x, y) => dn(x).localeCompare(dn(y))));
+    }).catch(() => {});
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   const empName = (id?: string) => { const e = employees.find((x) => x.id === id); return e ? dn(e) : ""; };
 
@@ -77,6 +84,7 @@ export default function UsersPage() {
     setEditShopIds([...u.shopIds]);
     setEditActive(u.active);
     setEditEmployeeId(u.employeeId ?? "");
+    setEditDiscountId(u.discountAccountId ?? "");
     setEditMsg(null);
   }
 
@@ -142,6 +150,7 @@ export default function UsersPage() {
         shopIds: editBindsShops ? editShopIds : [],
         active: editActive,
         employeeId: editEmployeeId,
+        discountAccountId: editDiscountId,
       });
       setMsg({ kind: "ok", text: t("Saved.") });   // on the page: the drawer closes
       load(); setEditUser(null); setEditMsg(null);
@@ -267,6 +276,15 @@ export default function UsersPage() {
               </Select>
             </div>
             <div>
+              <label className="text-xs text-[#6b6960]">{t("Discount ledger")}</label>
+              <Select className="inp mt-1" value={editDiscountId} onChange={(e) => setEditDiscountId(e.target.value)}
+                title={t("Discount on this person's sales goes to this ledger.")}>
+                <option value="">{t("Sales Discount (common)")}</option>
+                {discountLedgers.filter((a) => a.id === editDiscountId || a.active !== false)
+                  .map((a) => <option key={a.id} value={a.id}>{dn(a)} ({a.code})</option>)}
+              </Select>
+            </div>
+            <div>
               <label className="text-xs text-[#6b6960]">{t("New password")} <span className="text-[#aaa]">{t("(leave blank to keep)")}</span></label>
               <input className="inp mt-1" type="password" value={editPassword} onChange={(e) => setEditPassword(e.target.value)} placeholder="••••••" />
             </div>
@@ -332,7 +350,7 @@ export default function UsersPage() {
       <div className="border border-line rounded-xl bg-white overflow-hidden">
         <div className="table-wrap">
         <table className="tbl">
-          <thead><tr><th>{t("Username")}</th><th>{t("Name")}</th><th>{t("Mobile")}</th><th>{t("Employee")}</th><th>{t("Role")}</th><th>{t("Shops")}</th><th>{t("Status")}</th><th></th></tr></thead>
+          <thead><tr><th>{t("Username")}</th><th>{t("Name")}</th><th>{t("Mobile")}</th><th>{t("Employee")}</th><th>{t("Discount ledger")}</th><th>{t("Role")}</th><th>{t("Shops")}</th><th>{t("Status")}</th><th></th></tr></thead>
           <tbody>
             {shown.map((u) => (
               <tr key={u.id} className={editUser?.id === u.id ? "bg-teal-50" : ""}>
@@ -340,6 +358,7 @@ export default function UsersPage() {
                 <td>{u.fullName ?? "—"}</td>
                 <td className="text-[13px]">{u.mobile ?? "—"}</td>
                 <td className="text-[13px]">{empName(u.employeeId) || "—"}</td>
+                <td className="text-[13px]">{(() => { const a = discountLedgers.find((x) => x.id === u.discountAccountId); return a ? dn(a) : "—"; })()}</td>
                 <td className="text-xs">{roleLabel(u.role)}</td>
                 <td className="text-[13px]">
                   {u.shopIds.length === 0
@@ -356,7 +375,7 @@ export default function UsersPage() {
                 </td>
               </tr>
             ))}
-            {words.length > 0 && shown.length === 0 && <tr><td colSpan={8} className="muted text-sm">{t("No matches")}</td></tr>}
+            {words.length > 0 && shown.length === 0 && <tr><td colSpan={9} className="muted text-sm">{t("No matches")}</td></tr>}
           </tbody>
         </table>
         </div>

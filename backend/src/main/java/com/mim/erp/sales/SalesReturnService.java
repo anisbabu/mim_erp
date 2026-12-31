@@ -176,7 +176,8 @@ public class SalesReturnService {
         if (goods.signum() > 0) {   // the sale and the output VAT charged on it both come back
             BigDecimal list = goods.subtract(vatBack).add(discBack);   // list price ex VAT; the discount given comes back too
             if (list.signum() > 0) legs.add(Leg.debit("4000", list));
-            if (discBack.signum() > 0) legs.add(Leg.credit("4010", discBack));
+            if (discBack.signum() > 0) legs.add(Leg.credit(
+                ledgers.discountLedgerOfOrder(req.soId(), (UUID) so.get("salesperson_id")), discBack));
             if (vatBack.signum() > 0) legs.add(Leg.debit(com.mim.erp.accounting.VatService.OUTPUT_VAT, vatBack));
             legs.add(Leg.credit(customerSide, goods));
         }
@@ -228,7 +229,7 @@ public class SalesReturnService {
     // ------------------------------------------------------------------ helpers
     private Map<String, Object> order(UUID soId) {
         List<Map<String, Object>> r = jdbc.queryForList("""
-            select so.id, so.so_no, so.shop_id, so.customer_id, so.payment_mode, so.status, so.order_date,
+            select so.id, so.so_no, so.shop_id, so.salesperson_id, so.customer_id, so.payment_mode, so.status, so.order_date,
                    c.code as customer_code, c.name as customer_name, c.name_bn as customer_name_bn
             from sales_order so join customer c on c.id = so.customer_id where so.id = ?
         """, soId);
@@ -250,7 +251,7 @@ public class SalesReturnService {
         return out;
     }
 
-    /** Trade discount per unit sold, by product, so a return gives back its share of Sales Discount (4010). */
+    /** Trade discount per unit sold, by product, so a return gives back its share of the discount given. */
     private Map<UUID, BigDecimal> unitDiscounts(UUID soId) {
         Map<UUID, BigDecimal> out = new HashMap<>();
         jdbc.queryForList("""

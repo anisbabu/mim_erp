@@ -185,9 +185,41 @@ public class LedgerService {
         return booked("'2100'", sourceType, sourceIds);
     }
 
-    /** Trade discount (Sales Discount 4010, a debit) already booked for the given documents. */
+    /** Trade discount (Sales Discount 4010 and the salespeople's own discount ledgers, a debit) already booked for the given documents. */
     public java.math.BigDecimal discountBooked(String sourceType, java.util.Collection<UUID> sourceIds) {
         return booked("'4010'", sourceType, sourceIds).negate();
+    }
+
+    /** SQL test on account "a" for these ledger codes; Sales Discount 4010 also stands for every salesperson's discount ledger. */
+    static String inCodes(String codes) {
+        return codes.contains("'4010'") ? "(a.code in (" + codes + ") or a.trade_discount)" : "a.code in (" + codes + ")";
+    }
+
+    /**
+     * Ledger the trade discount of a sale belongs on: the one its documents already used, so a later delivery, a return or
+     * a cancelled token always meets the first posting; else the salesperson's own discount ledger; else Sales Discount (4010).
+     */
+    public String discountLedger(java.util.Collection<UUID> docs, UUID salespersonId) {
+        if (!docs.isEmpty()) {
+            String marks = String.join(",", java.util.Collections.nCopies(docs.size(), "?::uuid"));
+            List<String> used = jdbc.queryForList(
+                "select a.code from journal_line jl join journal_entry je on je.id = jl.journal_id join account a on a.id = jl.account_id "
+              + "where " + inCodes("'4010'") + " and je.source_type in ('SALES_DELIVERY', 'SALES_INVOICE', 'RECLASS') and je.source_id in ("
+              + marks + ") and je.reversed_by is null and je.reversal_of is null "
+              + "group by a.code having sum(jl.debit - jl.credit) > 0 order by sum(jl.debit - jl.credit) desc, a.code limit 1",
+                String.class, docs.toArray());
+            if (!used.isEmpty()) return used.get(0);
+        }
+        List<String> own = salespersonId == null ? List.of() : jdbc.queryForList(
+            "select a.code from app_user u join account a on a.id = u.discount_account_id where u.id = ? and a.active", String.class, salespersonId);
+        return own.isEmpty() ? "4010" : own.get(0);
+    }
+
+    /** The same for an order, with the postings of its challans. */
+    public String discountLedgerOfOrder(UUID soId, UUID salespersonId) {
+        List<UUID> docs = new java.util.ArrayList<>(jdbc.queryForList("select id from delivery_challan where so_id = ?", UUID.class, soId));
+        docs.add(soId);
+        return discountLedger(docs, salespersonId);
     }
 
     private java.math.BigDecimal booked(String codes, String sourceType, java.util.Collection<UUID> sourceIds) {
@@ -199,7 +231,7 @@ public class LedgerService {
         return jdbc.queryForObject(
             "select coalesce(sum(jl.credit - jl.debit), 0) from journal_line jl "
           + "join journal_entry je on je.id = jl.journal_id join account a on a.id = jl.account_id "
-          + "where a.code in (" + codes + ") and je.source_type = ? and je.source_id in (" + marks + ")"
+          + "where " + inCodes(codes) + " and je.source_type = ? and je.source_id in (" + marks + ")"
           + " and je.reversed_by is null",   // a reversed entry and its reversal cancel out
             java.math.BigDecimal.class, args.toArray());
     }
@@ -244,7 +276,7 @@ public class LedgerService {
             left join (select je.source_id, sum(jl.credit - jl.debit) as booked
                        from journal_line jl join journal_entry je on je.id = jl.journal_id
                        join account a on a.id = jl.account_id
-                       where a.code in ('4000', '4010', '4400', '2100') and je.source_type = 'SALES_DELIVERY'
+                       where (a.code in ('4000', '4010', '4400', '2100') or a.trade_discount) and je.source_type = 'SALES_DELIVERY'
                          and je.reversed_by is null
                        group by je.source_id) b on b.source_id = o.id
         """, java.math.BigDecimal.class, customerId);

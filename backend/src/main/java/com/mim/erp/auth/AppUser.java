@@ -22,6 +22,9 @@ public class AppUser {
     /** The HR employee this login is (customer.salesperson_id points at employee); null = not linked. */
     @Column(name = "employee_id")
     private UUID employeeId;
+    /** Ledger the trade discount on this person's sales is booked to; null = Sales Discount (4010). */
+    @Column(name = "discount_account_id")
+    private UUID discountAccountId;
     /** ADMIN who may also read the activity log. Set only by migration / SQL, never through the API. */
     @Column(name = "super_admin")
     private boolean superAdmin = false;
