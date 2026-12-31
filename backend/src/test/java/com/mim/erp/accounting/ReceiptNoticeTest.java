@@ -19,7 +19,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** A customer receipt makes one WhatsApp message each for the customer, the salesperson and the owner. */
+/** A customer receipt makes one WhatsApp message each for the customer and the salesperson, none for the owner. */
 @SpringBootTest(properties = {"mim.whatsapp.token=", "mim.whatsapp.phone-id="})   // never sends for real
 @Testcontainers
 class ReceiptNoticeTest {
@@ -64,23 +64,21 @@ class ReceiptNoticeTest {
     }
 
     @Test
-    void customerSalespersonAndOwnerEachGetTheirMessage() {
+    void customerAndSalespersonEachGetTheirMessage() {
         List<ReceiptNoticeService.Notice> l = notices.send(receive(customer("01711000003", anis), "125000"), false);
-        assertThat(l).extracting(ReceiptNoticeService.Notice::role).containsExactly("CUSTOMER", "SALESPERSON", "OWNER");
+        assertThat(l).extracting(ReceiptNoticeService.Notice::role).containsExactly("CUSTOMER", "SALESPERSON");
         assertThat(l).allMatch(n -> n.status().equals("READY"));
         assertThat(l.get(0).waUrl()).startsWith("https://wa.me/8801711000003?text=Dear%20Uzzal");
         assertThat(l.get(0).text()).contains("Tk 1,25,000 (Cash)", "Due now: Tk 1,25,000 (advance)");
         assertThat(l.get(1).waUrl()).startsWith("https://wa.me/8801711000002?");
-        assertThat(l.get(2).waUrl()).startsWith("https://wa.me/8801711000001?");
-        assertThat(l.get(2).text()).contains("Dear Ashik Mahmud Faruk", "Customer: Uzzal", "Salesperson: Anis");
+        assertThat(l.get(1).text()).contains("Dear Anis", "Customer: Uzzal", "Salesperson: Anis");
     }
 
     @Test
     void missingNumberOrSalespersonDoesNotStopTheOthers() {
         List<ReceiptNoticeService.Notice> l = notices.send(receive(customer(null, null), "500.50"), true);
-        assertThat(l).extracting(ReceiptNoticeService.Notice::status).containsExactly("NO_NUMBER", "NO_PERSON", "READY");
-        assertThat(l.get(2).role()).isEqualTo("OWNER");
-        assertThat(l.get(2).text()).contains("500.50 টাকা (নগদ)");
+        assertThat(l).extracting(ReceiptNoticeService.Notice::status).containsExactly("NO_NUMBER", "NO_PERSON");
+        assertThat(l.get(0).text()).contains("500.50 টাকা", "(নগদ)");
     }
 
     @Test
@@ -91,7 +89,7 @@ class ReceiptNoticeTest {
         jdbc.update("update customer set parent_id = ? where id = ?", top, middle);
         jdbc.update("update customer set parent_id = ? where id = ?", middle, shop);
         List<ReceiptNoticeService.Notice> l = notices.send(receive(shop, "100"), false);
-        assertThat(l).extracting(ReceiptNoticeService.Notice::name).containsExactly("Uzzal", "Anis", "Ashik Mahmud Faruk");
+        assertThat(l).extracting(ReceiptNoticeService.Notice::name).containsExactly("Uzzal", "Anis");
 
         UUID rony = employee("Rony", "Sales", "01711000008");
         jdbc.update("update customer set salesperson_id = ? where id = ?", rony, shop);
@@ -99,11 +97,10 @@ class ReceiptNoticeTest {
     }
 
     @Test
-    void ownerWhoIsAlsoTheSalespersonGetsOneMessage() {
+    void ownerWhoIsAlsoTheSalespersonGetsNoMessage() {
         UUID faruk = jdbc.queryForObject("select id from employee where active and designation = 'Managing Director'", UUID.class);
         List<ReceiptNoticeService.Notice> l = notices.send(receive(customer("01711000003", faruk), "100"), false);
-        assertThat(l).extracting(ReceiptNoticeService.Notice::role).containsExactly("CUSTOMER", "OWNER");
-        assertThat(l.get(1).text()).contains("Salesperson: Ashik Mahmud Faruk");
+        assertThat(l).extracting(ReceiptNoticeService.Notice::role).containsExactly("CUSTOMER");
     }
 
     @Test

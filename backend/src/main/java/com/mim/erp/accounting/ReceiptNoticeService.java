@@ -20,7 +20,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * WhatsApp notice of a customer receipt to three people: the customer, the salesperson and the owner.
+ * WhatsApp notice of a customer receipt to the customer and the salesperson. The owner gets none, not even as the salesperson.
  * With the Meta Cloud API set up the messages go out by themselves with the receipt PDF attached (approved
  * templates with a Document header); until then, or
  * when one fails, {@code waUrl} opens the staff member's own WhatsApp with the message typed in.
@@ -100,23 +100,16 @@ public class ReceiptNoticeService {
                : "Dear %s,\nWe have received Tk %s (%s) from you.\nReceipt no: %s\nDate: %s\nDue now: Tk %s\nThank you.\nMIM Enterprise"));
         String staffText = bn ? "%s,\nটাকা জমা হয়েছে।\nকাস্টমার: %s\nপরিমাণ: %s টাকা (%s)\nরসিদ নং: %s\nতারিখ: %s\nএখন বাকি: %s টাকা\nসেলসপারসন: %s\nমিম এন্টারপ্রাইজ"
                               : "Dear %s,\nPayment received.\nCustomer: %s\nAmount: Tk %s (%s)\nReceipt no: %s\nDate: %s\nDue now: Tk %s\nSalesperson: %s\nMIM Enterprise";
-        String spShown = spName == null ? "-" : spName;
-        List<Map<String, Object>> owners = jdbc.queryForList("""
-                select name, name_bn, mobile from employee
-                where active and (designation ilike '%owner%' or designation ilike '%proprietor%' or designation ilike 'managing director%')
-                order by code
-            """);
-        // the owner is the salesperson too: one message, as the owner
+        List<String> owners = jdbc.queryForList("""
+                select mobile from employee
+                where active and mobile is not null
+                  and (designation ilike '%owner%' or designation ilike '%proprietor%' or designation ilike 'managing director%')
+            """, String.class);
         String spTo = WhatsAppClient.normalizeMobile(spMobile);
-        boolean spIsOwner = spTo != null && owners.stream().anyMatch(o -> spTo.equals(WhatsAppClient.normalizeMobile((String) o.get("mobile"))));
+        boolean spIsOwner = spTo != null && owners.stream().anyMatch(o -> spTo.equals(WhatsAppClient.normalizeMobile(o)));
         if (spName == null) out.add(new Notice("SALESPERSON", null, null, "", null, "NO_PERSON", null));
         else if (!spIsOwner) out.add(deliver(pdf, file, "SALESPERSON", spName, spMobile, bn ? staffBn : staffEn, bn,
-                List.of(spName, customer, amount, method, no, day, dueText, spShown), staffText));
-        for (Map<String, Object> o : owners) {
-            String owner = name(bn, o.get("name"), o.get("name_bn"));
-            out.add(deliver(pdf, file, "OWNER", owner, (String) o.get("mobile"), bn ? staffBn : staffEn, bn,
-                List.of(owner, customer, amount, method, no, day, dueText, spShown), staffText));
-        }
+                List.of(spName, customer, amount, method, no, day, dueText, spName), staffText));
         return out;
     }
 

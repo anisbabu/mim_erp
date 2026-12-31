@@ -6,7 +6,7 @@ import { WhatsAppIcon } from "@/components/Icons";
 import { endpoints, type ReceiptNotice } from "@/lib/api";
 import IconButton from "@/components/IconButton";
 
-const ROLE = { CUSTOMER: "Customer", SALESPERSON: "Salesperson", OWNER: "Owner" } as const;
+const ROLE = { CUSTOMER: "Customer", SALESPERSON: "Salesperson" } as const;
 
 /** A phone or tablet whose share sheet takes a picture. A computer copies the picture instead: its chat opens on the right number. */
 function sharesPictures(): boolean {
@@ -72,7 +72,7 @@ export default function ReceiptNotices({ id, lang, list, onClose }: { id: string
       <div className="mb-4 mx-auto w-full" style={{ maxWidth: 560, aspectRatio: "7.3 / 4.3" }}>
         {pic && <img src={pic.url} alt={t("Receipt picture")} className="w-full h-full object-contain" />}
       </div>
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-2">
         {list.map((n, i) => (
           <div key={i} className="flex flex-col gap-3 p-4 rounded-lg" style={{ border: "1px solid var(--border)" }}>
             <div>

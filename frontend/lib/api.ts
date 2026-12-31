@@ -124,7 +124,7 @@ export type LedgerRow = {
   period_debit: number; period_credit: number; closing: number;
 };
 /** WhatsApp notice of a receipt to one person. */
-export type ReceiptNotice = { role: "CUSTOMER" | "SALESPERSON" | "OWNER"; name: string | null; mobile?: string | null; text: string; waUrl?: string | null; status: "SENT" | "READY" | "FAILED" | "NO_NUMBER" | "NO_PERSON"; error?: string | null };
+export type ReceiptNotice = { role: "CUSTOMER" | "SALESPERSON"; name: string | null; mobile?: string | null; text: string; waUrl?: string | null; status: "SENT" | "READY" | "FAILED" | "NO_NUMBER" | "NO_PERSON"; error?: string | null };
 export type PaymentRow = {
   id: string; payment_no: string; direction: "IN" | "OUT"; party_type: string; party_id: string;
   amount: number; method: string; note?: string; payment_date: string;

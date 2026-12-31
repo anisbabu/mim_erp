@@ -1509,7 +1509,6 @@ export const DICT: Record<string, { en: string; bn: string }> = {
   "Sent by itself": { en: "Sent by itself", bn: "নিজে থেকে পাঠানো হয়েছে" },
   "Could not send by itself": { en: "Could not send by itself", bn: "নিজে থেকে পাঠানো যায়নি" },
   "Opened": { en: "Opened", bn: "খোলা হয়েছে" },
-  "Owner": { en: "Owner", bn: "মালিক" },
   "Press Send. The chat opens with the receipt picture copied: press Ctrl+V, then Send.": { en: "Press Send. The chat opens with the receipt picture copied: press Ctrl+V, then Send.", bn: "পাঠান চাপুন। রসিদের ছবি কপি হয়ে চ্যাট খুলবে: Ctrl+V চাপুন, তারপর পাঠান।" },
   "Press Send, then pick this person's chat in WhatsApp. The receipt picture goes with the message.": { en: "Press Send, then pick this person's chat in WhatsApp. The receipt picture goes with the message.", bn: "পাঠান চাপুন, তারপর হোয়াটসঅ্যাপে এই ব্যক্তির চ্যাট বেছে নিন। মেসেজের সাথে রসিদের ছবি যাবে।" },
   "The picture could not be copied, so it was downloaded. Attach it in the chat.": { en: "The picture could not be copied, so it was downloaded. Attach it in the chat.", bn: "ছবি কপি করা যায়নি, তাই ডাউনলোড হয়েছে। চ্যাটে সেটি যোগ করুন।" },
