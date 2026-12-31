@@ -73,7 +73,7 @@ export default function SalesOrdersPage() {
 
   /**
    * The customer is at the warehouse and wants other goods: open the change form for that token. The server lets only
-   * the salesperson of the sale, a manager or an admin do it, and only before the goods are taken; say which rule stops it.
+   * the salesperson of the sale, the person who created it, a manager or an admin do it, and only before the goods are taken; say which rule stops it.
    */
   async function changeProducts(soId: string, p: PickupView) {
     if (!p.tokenNo) return;
@@ -85,7 +85,7 @@ export default function SalesOrdersPage() {
       if (g.canChange) setChange({ soId, token, g });
       else setTopMsg({ kind: "err", text: g.collectedAt ? t("The goods on this token are already taken. Use Sales returns.")
         : g.status === "CANCELLED" ? t("This token is cancelled.")
-        : `${t("Only the salesperson of this sale, a manager or an admin can change it")}: ${g.salesperson ?? "—"}` });
+        : `${t("Only the salesperson of this sale, the person who created it, a manager or an admin can change it")}: ${g.salesperson ?? "—"}` });
     } catch (e: any) {
       setTopMsg({ kind: "err", text: e.message });
     } finally {

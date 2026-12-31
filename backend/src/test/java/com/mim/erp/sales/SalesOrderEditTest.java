@@ -283,4 +283,28 @@ class SalesOrderEditTest {
         loginAs(user, "SALESPERSON");
         assertThat(sales.gateView(dc).get("canChange")).isEqualTo(true);
     }
+
+    /** An accounts officer enters a sale for a salesperson: that officer may change its products, another may not. */
+    @Test
+    void thePersonWhoEnteredTheSaleChangesItsToken() {
+        UUID officer = UUID.randomUUID(), stranger = UUID.randomUUID();
+        for (UUID id : List.of(officer, stranger))
+            jdbc.update("insert into app_user (id, username, password_hash, role) values (?,?,?, 'ACCOUNTS_OFFICER')", id, "a" + id.toString().substring(0, 8), "x");
+        SalesDtos.OrderResult r = order(customer(), "CREDIT", null, line(product, "3", "100", "3"));
+        assertThat(jdbc.queryForObject("select created_by from sales_order where id = ?", UUID.class, r.soId())).isEqualTo(user);
+        UUID dc = r.challanIds().get(0);
+        jdbc.update("update sales_order set created_by = ? where id = ?", officer, r.soId());
+        var req = new SalesDtos.ChangeTokenRequest(List.of(new SalesDtos.EditLine(null, product2, bd("2"), bd("50"), null)), "swap");
+
+        loginAs(stranger, "ACCOUNTS_OFFICER");
+        assertThat(sales.gateView(dc).get("canChange")).isEqualTo(false);
+        assertThatThrownBy(() -> sales.changeTokenProducts(dc, req)).hasMessageContaining("the person who created it");
+
+        loginAs(officer, "ACCOUNTS_OFFICER");
+        assertThat(sales.gateView(dc).get("canChange")).isEqualTo(true);
+        UUID fresh = (UUID) sales.changeTokenProducts(dc, req).get("dcId");
+        assertThat(sales.gateView(fresh).get("canChange")).isEqualTo(true);   // and again on the new token
+        assertThat(jdbc.queryForObject("select salesperson_id from delivery_challan where id = ?", UUID.class, fresh)).isEqualTo(user);
+        assertThat(jdbc.queryForObject("select created_by from sales_order where id = ?", UUID.class, r.soId())).isEqualTo(officer);
+    }
 }

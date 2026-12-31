@@ -478,7 +478,7 @@ export interface GatePass {
   customer: string | null; customerBn: string | null; warehouse: string | null; warehouseBn: string | null;
   items: { productId: string; product: string; productBn: string | null; unit: string | null; qty: number; unitPrice: number; discountAmt: number }[];
   collectedAt: string | null; collectedBy: string | null;
-  dcId: string; warehouseId: string; canChange: boolean;   // canChange: this user made the sale and the goods are not taken
+  dcId: string; warehouseId: string; canChange: boolean;   // canChange: this user sold or entered the sale (or is manager/admin) and the goods are not taken
 }
 
 /** A bank account or overdraft with its ledger and current-year balance (on an OD, the amount owed). */

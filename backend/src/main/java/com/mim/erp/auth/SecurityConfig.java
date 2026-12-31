@@ -45,7 +45,7 @@ public class SecurityConfig {
                 // confirming a pickup at the gate is for warehouse staff only; seeing the token needs any login
                 .requestMatchers(HttpMethod.POST, "/api/gate/*/collect").hasRole("INVENTORY")
                 .requestMatchers(HttpMethod.GET, "/api/gate/*").authenticated()
-                // change product before pickup: checked in the service — only the salesperson who made the sale
+                // change product before pickup: checked in the service — the salesperson, the person who entered the sale, a manager or an admin
                 .requestMatchers(HttpMethod.POST, "/api/gate/*/change").authenticated()
                 // activity log — admin only, and read only (the controller has no write endpoint)
                 .requestMatchers("/api/audit-log/**").hasRole("ADMIN")
