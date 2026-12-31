@@ -9,9 +9,10 @@ import { useI18n } from "@/lib/i18n";
 import TopMessage from "@/components/TopMessage";
 import BrandField from "@/components/BrandField";
 import ColorCodeField from "@/components/ColorCodeField";
+import ThicknessField from "@/components/ThicknessField";
 import {
-  CATEGORIES, EDGING_SIZES, VENEER_THICKNESSES, HW_UNITS,
-  thicknessOptionsFor, colorOptionsFor, unitForCategory, genBoardSku, genHardwareSku, SIDES,
+  CATEGORIES, HW_UNITS,
+  colorOptionsFor, unitForCategory, genBoardSku, genHardwareSku, SIDES,
   missingProductFields, productSaveBody, withBoardName, formFullName,
 } from "@/lib/productForm";
 
@@ -30,12 +31,13 @@ export default function QuickProduct({ open, onClose, suppliers, initialSupplier
   const [f, setF] = useState<Partial<Product>>(blank);
   const [brands, setBrands] = useState<Brand[]>([]);
   const [colorCodes, setColorCodes] = useState<ColorCode[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);   // for the thicknesses in use
   const [autoName, setAutoName] = useState(true);   // board name built from the fields; false once typed by hand
   const [manualSku, setManualSku] = useState(false);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => { if (open) { endpoints.brands().then(setBrands).catch(() => {}); endpoints.colorCodes().then(setColorCodes).catch(() => {}); } }, [open]);
+  useEffect(() => { if (open) { endpoints.products().then(setProducts).catch(() => {}); endpoints.brands().then(setBrands).catch(() => {}); endpoints.colorCodes().then(setColorCodes).catch(() => {}); } }, [open]);
 
   useEffect(() => {
     if (open) setF({ ...blank, supplierId: initialSupplierId });
@@ -105,25 +107,7 @@ export default function QuickProduct({ open, onClose, suppliers, initialSupplier
                 <option value="">— {t("Select")} —</option>
                 {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
               </Select></div>
-            {f.category === "EDGING" ? (
-              <div className="field"><label>{t("Thickness")} <span className="req">*</span></label>
-                <Select className="inp" value={f.edgingSize ?? ""} onChange={(e) => setF({ ...f, edgingSize: e.target.value || undefined })}>
-                  <option value="">— {t("Select")} —</option>
-                  {EDGING_SIZES.map((v) => <option key={v} value={v}>{v}</option>)}
-                </Select></div>
-            ) : f.category === "LOOSE VENEER" ? (
-              <div className="field"><label>{t("Thickness")} (INCH) <span className="req">*</span></label>
-                <Select className="inp" value={f.thicknessMm ?? ""} onChange={(e) => setF({ ...f, thicknessMm: e.target.value ? Number(e.target.value) : undefined })}>
-                  <option value="">— {t("Select")} —</option>
-                  {VENEER_THICKNESSES.map((v) => <option key={v} value={v}>{v}</option>)}
-                </Select></div>
-            ) : (
-              <div className="field"><label>{t("Thickness")} (MM) <span className="req">*</span></label>
-                <Select className="inp" value={f.thicknessMm ?? ""} onChange={(e) => setF({ ...f, thicknessMm: e.target.value ? Number(e.target.value) : undefined })}>
-                  <option value="">— {t("Select")} —</option>
-                  {thicknessOptionsFor(f.category, f.thicknessMm).map((v) => <option key={v} value={v}>{v}</option>)}
-                </Select></div>
-            )}
+            <ThicknessField f={f} products={products} onChange={(size) => setF((prev) => ({ ...prev, ...size }))} />
           </div>
         )}
 

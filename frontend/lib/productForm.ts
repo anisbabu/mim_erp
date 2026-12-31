@@ -22,19 +22,46 @@ const CATEGORY_THICKNESSES: Record<string, number[]> = {
   "FORMICA": FORMICA_THICKNESSES,
   "ACRYLIC SHEET": [0.8, ...THICKNESSES],
 };
-export function thicknessOptionsFor(category?: string, current?: number): number[] {
-  const opts = (category && CATEGORY_THICKNESSES[category]) || THICKNESSES;
-  // keep a saved value (e.g. imported) selectable even if it isn't in the category list
-  return current != null && !opts.includes(Number(current))
-    ? [...opts, Number(current)].sort((a, b) => a - b)
-    : opts;
+/** Thickness typed by hand: above 0, up to 100, at most 2 decimals; undefined when it is not. */
+export function parseThickness(typed: string): number | undefined {
+  const s = typed.trim().replace(/ *(MM|INCH)$/i, "");
+  const v = Number(s);
+  return /^(\d+(\.\d{1,2})?|\.\d{1,2})$/.test(s) && v > 0 && v <= 100 ? v : undefined;
 }
-export const EDGING_SIZES = [
+/** Edging size typed by hand, written as in the list: "0.5 x 19" is ".5X19"; undefined when it is not a size. */
+export function parseEdgingSize(typed: string): string | undefined {
+  const s = typed.toUpperCase().replace(/\s+/g, "").replace("*", "X").replace(/^0+(?=\.)/, "");
+  return /^(\d+(\.\d+)?|\.\d+)X\d+(\.\d+)?$/.test(s) ? s : undefined;
+}
+type Sized = { type?: string; category?: string; thicknessMm?: number; thicknessLabel?: string; edgingSize?: string };
+/** The usual thicknesses of a category, those its products already have, and the one on the form now. */
+export function thicknessesFor(category: string | undefined, products: Sized[], current?: number): number[] {
+  const out = new Set(category === "LOOSE VENEER" ? VENEER_THICKNESSES : (category && CATEGORY_THICKNESSES[category]) || THICKNESSES);
+  for (const p of products) {
+    if (!category || p.category !== category || p.thicknessMm == null || p.thicknessLabel) continue;
+    const v = parseThickness(String(Number(p.thicknessMm)));   // leaves out slips of the old data such as 1145
+    if (v != null) out.add(v);
+  }
+  if (current != null) out.add(Number(current));
+  return Array.from(out).sort((a, b) => a - b);
+}
+/** The same for edging. A saved size is kept as it is written, even when the list would write it another way. */
+export function edgingSizesFor(products: Sized[], current?: string): string[] {
+  const out = new Set(EDGING_SIZES);
+  for (const p of products) {
+    const v = p.category === "EDGING" && p.edgingSize ? parseEdgingSize(p.edgingSize) : undefined;
+    if (v) out.add(v);
+  }
+  if (current) out.add(current);
+  const n = (x: string) => x.split("X").map(Number);
+  return Array.from(out).sort((a, b) => n(a)[0] - n(b)[0] || (n(a)[1] ?? 0) - (n(b)[1] ?? 0));
+}
+const EDGING_SIZES = [
   ".5X19", ".5X22", ".5X29", ".5X38",
   "1X19", "1X22", "1X29", "1X38",
   "2X19", "2X22", "2X29", "2X38",
 ];
-export const VENEER_THICKNESSES = [2.5, 4, 6];
+const VENEER_THICKNESSES = [2.5, 4, 6];
 const MELAMINE_COLORS = [
   "ALBINO OAK", "ALVINO OAK", "AMBER OAK", "AMBER SILK", "AMBER SPECIAL TEAK",
   "AMBER TEAK", "AMERICAN TEAK", "AMERICAN WALNUT", "ANATUR", "ANATURE", "ANTIC",

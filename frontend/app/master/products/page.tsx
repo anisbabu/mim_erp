@@ -10,12 +10,13 @@ import TopMessage from "@/components/TopMessage";
 import GroupField from "@/components/GroupField";
 import BrandField from "@/components/BrandField";
 import ColorCodeField from "@/components/ColorCodeField";
+import ThicknessField from "@/components/ThicknessField";
 import { followBanglaName } from "@/lib/banglaName";
 import SearchSelect, { type Option } from "@/components/SearchSelect";
 import QuickSupplier from "@/components/QuickSupplier";
 import {
-  CATEGORIES, EDGING_SIZES, VENEER_THICKNESSES, SIDES, HW_UNITS,
-  thicknessOptionsFor, colorOptionsFor, unitForCategory, genBoardSku, genHardwareSku,
+  CATEGORIES, SIDES, HW_UNITS,
+  colorOptionsFor, unitForCategory, genBoardSku, genHardwareSku,
   missingProductFields, productSaveBody, isDamageName, isNewProduct, isAutoBoardName, withBoardName, formFullName,
 } from "@/lib/productForm";
 
@@ -193,31 +194,7 @@ export default function ProductsPage() {
                 {CATEGORIES.map((c) => <option key={c} value={c} data-keywords={c}>{t(c)}</option>)}
               </Select></div>
           )}
-          {isBoard && (f.category === "EDGING" ? (
-            <div className="field"><label>{t("Thickness")} <R /></label>
-              <Select className="inp" value={f.edgingSize ?? ""} onChange={(e) => setF({ ...f, edgingSize: e.target.value || undefined })}>
-                <option value="">— {t("Select")} —</option>
-                {EDGING_SIZES.map((v) => <option key={v} value={v}>{v}</option>)}
-              </Select></div>
-          ) : f.category === "LOOSE VENEER" ? (
-            <div className="field"><label>{t("Thickness")} ({t("INCH")}) <R /></label>
-                <Select className="inp" value={f.thicknessMm ?? ""} onChange={(e) => setF({ ...f, thicknessMm: e.target.value ? Number(e.target.value) : undefined, thicknessLabel: undefined })}>
-                  <option value="">— {t("Select")} —</option>
-                  {(f.thicknessMm != null && !VENEER_THICKNESSES.includes(Number(f.thicknessMm))
-                    ? [...VENEER_THICKNESSES, Number(f.thicknessMm)].sort((a, b) => a - b)
-                    : VENEER_THICKNESSES).map((v) => (
-                    <option key={v} value={v}>{f.thicknessLabel && v === Number(f.thicknessMm) ? f.thicknessLabel : v}</option>))}
-                </Select>
-              </div>
-          ) : (
-            <div className="field"><label>{t("Thickness")} ({t("MM")}) <R /></label>
-                <Select className="inp" value={f.thicknessMm ?? ""} onChange={(e) => setF({ ...f, thicknessMm: e.target.value ? Number(e.target.value) : undefined, thicknessLabel: undefined })}>
-                  <option value="">— {t("Select")} —</option>
-                  {thicknessOptionsFor(f.category, f.thicknessMm).map((v) => (
-                    <option key={v} value={v}>{f.thicknessLabel && v === Number(f.thicknessMm) ? f.thicknessLabel : v}</option>))}
-                </Select>
-              </div>
-          ))}
+          {isBoard && <ThicknessField f={f} products={rows} onChange={(size) => setF((prev) => ({ ...prev, ...size }))} />}
           <div className="field"><label>{t("Name")} {isBoard && <>({t("auto")}) </>}<R /></label>
             <input className="inp inp-upper" value={f.name ?? ""} onChange={(e) => handleName(e.target.value)}
               onBlur={() => { if (!f.name?.trim()) setAutoName(true); }} /></div>

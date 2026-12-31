@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import SearchSelect from "@/components/SearchSelect";
 import { useI18n } from "@/lib/i18n";
 import TopMessage from "@/components/TopMessage";
@@ -8,7 +8,7 @@ type Item = { id: string; name: string };
 
 /** Pick a name from a list, or add a missing one with "+ New ...". The value is the name. */
 export default function PickOrAddField({ label, noneLabel, newLabel, nameLabel, maxLength, items, value, create, onChange, onCreated }: {
-  label: string; noneLabel: string; newLabel: string; nameLabel: string; maxLength: number;   // already translated
+  label: ReactNode; noneLabel: string; newLabel: string; nameLabel: string; maxLength: number;   // already translated
   items: Item[]; value: string;
   create: (name: string) => Promise<Item>;   // an existing name comes back as that item
   onChange: (name: string) => void; onCreated: (x: Item) => void;
