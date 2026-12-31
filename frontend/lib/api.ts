@@ -378,6 +378,12 @@ export type GeneralLedger = {
 export type CashBookRow = { date: string; entryNo: string; kind: string; reversal: boolean; voucher: string; narration?: string | null;
   debit: number; credit: number; balance: number; details: { name: string; nameBn?: string | null; amount: number }[] };
 export type CashBook = { from: string; to: string; opening: number; rows: CashBookRow[]; totalDebit: number; totalCredit: number; closing: number; grandTotal: number };
+/** Shop cash: each shop's own cash ledger (account = its code). */
+export type ShopCashShop = { id: string; name: string; nameBn?: string | null; account: string; balance: number };
+export type ShopExpenseLedger = { id: string; code: string; name: string; nameBn?: string | null; group?: string | null };
+export type ShopCashRow = CashBookRow & { expenseId?: string | null; cancelled?: boolean };
+export type ShopCashPurchase = { id: string; poNo: string; date: string; supplier: string; supplierBn?: string | null; total: number; due: number; goods: string };
+export type ShopCashBook = Omit<CashBook, "rows"> & { rows: ShopCashRow[]; balance: number; purchases: ShopCashPurchase[] };
 /** Debtor Wise Profitability Statement. */
 export type DebtorSums = { opening: number; qty: number; bill: number; adjDr: number; total: number; collection: number; adjCr: number;
   totalCollection: number; returns: number; cost: number; profit: number; closing: number };
@@ -859,7 +865,16 @@ export const endpoints = {
                   api.post<ReceiptNotice[]>(`/api/accounting/payments/${id}/whatsapp?lang=${lang}`, {}),
   paymentList:  (direction: "IN" | "OUT", limit = 200) =>
                   api.get<PaymentRow[]>(`/api/accounting/payments?direction=${direction}&limit=${limit}`),
-  pettyCash:    (b: unknown) => api.post("/api/accounting/petty-cash", b),
+  shopCashShops:  () => api.get<ShopCashShop[]>("/api/shop-cash/shops"),
+  shopCashBook:   (shopId: string, from: string, to: string) => api.get<ShopCashBook>(`/api/shop-cash?shopId=${shopId}&from=${from}&to=${to}`),
+  shopExpenseLedgers: () => api.get<ShopExpenseLedger[]>("/api/shop-cash/expense-ledgers"),
+  shopExpense:    (b: { shopId: string; date: string; expenseAccountId: string; amount: number; note?: string }) =>
+    api.post<{ voucherNo: string; balance: number }>("/api/shop-cash/expense", b),
+  cancelShopExpense: (id: string, reason: string) => api.post<{ voucherNo: string; balance: number }>(`/api/shop-cash/expense/${id}/cancel`, { reason }),
+  /** Products bought from an outside shop: stock and supplier bill, and the payment from shop cash when paid now. */
+  shopPurchase:   (b: { shopId: string; date: string; supplierId: string; warehouseId: string; billNo?: string; paidNow: boolean;
+                        lines: { productId: string; qty: number; unitPrice: number }[] }) =>
+    api.post<DirectPurchaseResult & { paid: boolean; balance: number }>("/api/shop-cash/purchase", b),
   contraLedgers: () => api.get<MoneyLedger[]>("/api/accounting/contra/ledgers"),
   contraList:   (limit = 200) => api.get<ContraRow[]>(`/api/accounting/contra?limit=${limit}`),
   contra:       (b: { date: string; fromAccount: string; toAccount: string; amount: number; reference?: string; note?: string }) =>

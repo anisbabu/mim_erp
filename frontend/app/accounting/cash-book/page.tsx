@@ -2,10 +2,11 @@
 
 import { Fragment, useEffect, useState } from "react";
 import DateInput from "@/components/DateInput";
+import Select from "@/components/Select";
 import PageHeader from "@/components/PageHeader";
 import TopMessage from "@/components/TopMessage";
 import { ReportTitle, Toolbar, savePdf } from "@/components/reports/ReportKit";
-import { endpoints, fmtDate, type CashBook, type CashBookRow } from "@/lib/api";
+import { endpoints, fmtDate, type CashBook, type CashBookRow, type ShopCashShop } from "@/lib/api";
 import { today } from "@/lib/fmt";
 import { useI18n } from "@/lib/i18n";
 
@@ -13,7 +14,7 @@ const num = (n: number) => Number(n).toLocaleString("en-US", { minimumFractionDi
 const some = (n: number) => (Number(n) ? num(n) : "");
 const drCr = (n: number) => `${num(Math.abs(Number(n)))} ${Number(n) < 0 ? "Cr" : "Dr"}`;
 const KIND: Record<string, string> = {
-  CONTRA: "Contra", PAYMENT: "Payment", PETTY_CASH: "Petty cash", RECEIPT: "Receipt",
+  CONTRA: "Contra", PAYMENT: "Payment", PETTY_CASH: "Shop expense", RECEIPT: "Receipt",
   SALES_DELIVERY: "Sales Invoice", SALES_INVOICE: "Sales Invoice", SALES_RETURN: "Sales return",
 };
 
@@ -21,6 +22,8 @@ const KIND: Record<string, string> = {
 export default function CashBookPage() {
   const { t, lang } = useI18n();
   const [account, setAccount] = useState("1000");
+  const [shops, setShops] = useState<ShopCashShop[]>([]);
+  useEffect(() => { endpoints.shopCashShops().then(setShops).catch(() => {}); }, []);
   const [from, setFrom] = useState(today());
   const [to, setTo] = useState(today());
   const [rep, setRep] = useState<CashBook | null>(null);
@@ -36,6 +39,8 @@ export default function CashBookPage() {
 
   const pick = (x: { name: string; nameBn?: string | null }) => (lang === "bn" && x.nameBn) || x.name;
   const who = (r: CashBookRow) => r.details.length > 1 ? t("As per Details") : r.details.length ? pick(r.details[0]) : r.narration;
+  const shop = shops.find((s) => s.account === account);
+  const ledger = shop ? `${t("Shop cash")} - ${pick(shop)}` : t(account === "1000" ? "Cash" : "Petty cash");
   const closing = Number(rep?.closing ?? 0);
 
   return (
@@ -52,11 +57,16 @@ export default function CashBookPage() {
           <DateInput className="inp" value={to} onChange={(e) => { const v = e.target.value; setTo(v); if (v && v < from) setFrom(v); }} /></div>
         {([["1000", "Cash"], ["1300", "Petty cash"]] as const).map(([c, label]) => (
           <button key={c} type="button" className={`${account === c ? "btn" : "btn-ghost"} btn-sm`} onClick={() => setAccount(c)}>{t(label)}</button>))}
+        {shops.length > 0 && <div className="field"><label>{t("Shop cash")}</label>
+          <Select className="inp" value={shops.some((s) => s.account === account) ? account : ""} onChange={(e) => setAccount(e.target.value || "1000")}>
+            <option value="">—</option>
+            {shops.map((s) => <option key={s.id} value={s.account}>{pick(s)}</option>)}
+          </Select></div>}
       </Toolbar>
       <TopMessage err={err} />
 
       <div className="report-sheet">
-        <ReportTitle name={`${t("Cash Book (Detail)")} - ${t(account === "1000" ? "Cash" : "Petty cash")}`}
+        <ReportTitle name={`${t("Cash Book (Detail)")} - ${ledger}`}
           period={from === to ? fmtDate(from) : `${fmtDate(from)} – ${fmtDate(to)}`} />
         {!rep && !err && <p className="muted">{t("Loading…")}</p>}
         {rep && <div className="table-wrap">

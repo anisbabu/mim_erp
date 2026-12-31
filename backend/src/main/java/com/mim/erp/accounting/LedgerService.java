@@ -71,6 +71,38 @@ public class LedgerService {
         });
     }
 
+    /** The cash ledger of a shop, beside Cash (1000); made on first use for a shop that has none yet. */
+    @Transactional
+    public Account shopCashLedger(UUID shopId) {
+        Map<String, Object> s = jdbc.queryForList("select code, name, name_bn, cash_account_id from shop where id = ?", shopId)
+            .stream().findFirst().orElseThrow(() -> new ApiException("Shop not found"));
+        if (s.get("cash_account_id") != null) return accounts.findById((UUID) s.get("cash_account_id")).orElseThrow();
+        String code = "CASH-" + s.get("code");
+        if (code.length() > 20 || accounts.findByCode(code).isPresent()) code = "CASH-" + shopId.toString().substring(0, 13);
+        Account a = new Account();
+        a.setCode(code);
+        a.setType("ASSET");
+        a.setGroupId(groups.findByCode("A-CH").orElseThrow(() -> new ApiException("Cash in Hand group missing")).getId());
+        nameShopCash(a, s);
+        a = accounts.saveAndFlush(a);
+        jdbc.update("update shop set cash_account_id = ? where id = ?", a.getId(), shopId);
+        return a;
+    }
+
+    /** After a shop is added or renamed: its cash ledger carries the shop's name. */
+    @Transactional
+    public void renameShopCash(UUID shopId) {
+        Account a = shopCashLedger(shopId);
+        nameShopCash(a, jdbc.queryForMap("select name, name_bn from shop where id = ?", shopId));
+        accounts.save(a);
+    }
+
+    private static void nameShopCash(Account a, Map<String, Object> shop) {
+        String bn = "দোকানের নগদ - " + (shop.get("name_bn") == null ? shop.get("name") : shop.get("name_bn")), en = "Shop Cash - " + shop.get("name");
+        a.setName(en.substring(0, Math.min(120, en.length())));
+        a.setNameBn(bn.substring(0, Math.min(200, bn.length())));
+    }
+
     /** A customer's current receivable: opening of the current year + this year's movement (Dr − Cr). */
     public java.math.BigDecimal customerBalance(UUID customerId) {
         Account a = accounts.findByPartyTypeAndPartyId("CUSTOMER", customerId).orElse(null);

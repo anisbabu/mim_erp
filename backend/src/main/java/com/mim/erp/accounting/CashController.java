@@ -27,8 +27,6 @@ public class CashController {
                                  BigDecimal amount, BigDecimal discount, String method, String cashAccount,
                                  String note, String reference, String bankAccountNo, String bankBranch,
                                  List<BillService.Alloc> allocations, BigDecimal ait, BigDecimal vds) {}
-    public record PettyCashRequest(UUID shopId, BigDecimal amount,
-                                   UUID expenseAccountId, String description) {}
 
     @GetMapping("/payments")
     public List<Map<String, Object>> payments(@RequestParam String direction,
@@ -73,8 +71,4 @@ public class CashController {
         return notices.send(id, "bn".equalsIgnoreCase(lang));
     }
 
-    @PostMapping("/petty-cash")
-    public PettyCashVoucher pettyCash(@RequestBody PettyCashRequest r) {
-        return cash.pettyCash(r.shopId(), r.amount(), r.expenseAccountId(), r.description());
-    }
 }

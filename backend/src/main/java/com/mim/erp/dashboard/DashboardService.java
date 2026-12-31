@@ -399,11 +399,12 @@ public class DashboardService {
         List<List<Object>> balances = rows("""
             select a.name, coalesce((select sum(o.debit - o.credit) from opening_balance o join financial_year f on f.id = o.financial_year_id and f.is_current
                                      where o.account_id = a.id), 0)
-                 + coalesce((select sum(jl.debit - jl.credit) from journal_line jl where jl.account_id = a.id), 0) bal, a.code
+                 + coalesce((select sum(jl.debit - jl.credit) from journal_line jl where jl.account_id = a.id), 0) bal,
+                   a.code = '1000' or exists (select 1 from account_group g where g.id = a.group_id and g.code = 'A-CH') as cash
             from account a where a.id in %s and a.active order by a.code
         """.formatted(CASH_BANK), p);
-        BigDecimal cash = balances.stream().filter(r -> "1000".equals(r.get(2))).map(r -> (BigDecimal) r.get(1)).findFirst().orElse(BigDecimal.ZERO);
-        BigDecimal bank = balances.stream().filter(r -> !"1000".equals(r.get(2))).map(r -> (BigDecimal) r.get(1)).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal cash = balances.stream().filter(r -> Boolean.TRUE.equals(r.get(2))).map(r -> (BigDecimal) r.get(1)).reduce(BigDecimal.ZERO, BigDecimal::add);   // main cash and the shops' cash
+        BigDecimal bank = balances.stream().filter(r -> !Boolean.TRUE.equals(r.get(2))).map(r -> (BigDecimal) r.get(1)).reduce(BigDecimal.ZERO, BigDecimal::add);
         cards.add(card("cashInHand", cash, true, cash.signum() < 0 ? "red" : "blue", "/accounting/trial-balance", sub("bank", bank),
             List.of("Ledger", "$Balance"), balances.stream().map(r -> List.of(r.get(0), r.get(1))).filter(r -> ((BigDecimal) r.get(1)).signum() != 0).limit(ROWS).toList()));
 

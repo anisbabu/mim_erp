@@ -54,10 +54,14 @@ public class StatementService {
     private static final Def DEP  = new Def("DEP",  "Depreciation", "অবচয়");
     private static final Def OEXP = new Def("OEXP", "Loss on disposal of assets", "সম্পদ বিক্রয়ে ক্ষতি");
 
+    /** Cash in hand (the shops' own cash too), petty cash and bank. */
+    private static boolean isCash(String code, String grp) {
+        return "A-BK".equals(grp) || "A-CH".equals(grp) || CASH_CODES.contains(code);
+    }
     private static Def assetDef(String code, String grp) {
         if ("A-FA".equals(grp)) return PPE;
         if ("1200".equals(code)) return INV;
-        if ("A-BK".equals(grp) || CASH_CODES.contains(code)) return CASH;
+        if (isCash(code, grp)) return CASH;
         if ("1450".equals(code) || "1460".equals(code) || "1470".equals(code)) return TAXA;
         if ("SD".equals(grp) || "1100".equals(code) || "1400".equals(code)) return REC;
         return OCA;
@@ -318,7 +322,7 @@ public class StatementService {
                 case "INCOME" -> { BigDecimal v = dr.negate(); f.profit = f.profit.add(v); if ("4100".equals(code)) f.gain = f.gain.add(v); }
                 case "EXPENSE" -> { f.profit = f.profit.subtract(dr); if ("5400".equals(code)) f.dep = f.dep.add(dr); if ("5900".equals(code)) f.loss = f.loss.add(dr); }
                 case "ASSET" -> {
-                    if ("A-BK".equals(grp) || CASH_CODES.contains(code)) {
+                    if (isCash(code, grp)) {
                         f.cashMove = f.cashMove.add(dr);
                         f.cashOpen = f.cashOpen.add(bd(r.get("opening_debit")).subtract(bd(r.get("opening_credit"))));
                     } else if ("A-FA".equals(grp)) f.dNbv = f.dNbv.add(dr);
