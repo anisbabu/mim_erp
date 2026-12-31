@@ -10,5 +10,5 @@ public interface SalesOrderRepository extends JpaRepository<SalesOrder, UUID> {
     List<SalesOrder> findAllByOrderByOrderDateDescCreatedAtDescSoNoDesc();
 
     /** Newest first, one salesperson's own orders only. */
-    List<SalesOrder> findBySalespersonIdOrderByOrderDateDescCreatedAtDescSoNoDesc(UUID salespersonId);
+    List<SalesOrder> findBySalespersonIdOrCreatedByOrderByOrderDateDescCreatedAtDescSoNoDesc(UUID salespersonId, UUID createdBy);
 }

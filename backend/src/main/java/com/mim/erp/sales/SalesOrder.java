@@ -19,6 +19,7 @@ public class SalesOrder {
     @Column(name = "shop_id")     private UUID shopId;
     @Column(name = "customer_id") private UUID customerId;
     @Column(name = "salesperson_id") private UUID salespersonId;
+    @Column(name = "created_by", updatable = false) private UUID createdBy;   // who entered it; may not be the salesperson
     private String workflow;       // SO_FIRST | DC_FIRST
     private String paymentMode;     // CASH | BANK | CREDIT
     @Column(name = "cash_account") private String cashAccount;   // bank ledger code when paymentMode = BANK; null = default deposit bank

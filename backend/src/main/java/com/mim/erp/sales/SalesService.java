@@ -195,6 +195,7 @@ public class SalesService {
         so.setShopId(shopId);
         so.setCustomerId(req.customerId());
         so.setSalespersonId(salespersonId);
+        so.setCreatedBy(currentUser.principal().userId());
         so.setWorkflow("SO_FIRST");
         so.setPaymentMode(req.paymentMode());
         so.setStatus("CONFIRMED");
@@ -489,6 +490,7 @@ public class SalesService {
         so.setShopId(open.get(0).getShopId());
         so.setCustomerId(req.customerId());
         so.setSalespersonId(open.get(0).getSalespersonId());
+        so.setCreatedBy(currentUser.principal().userId());
         so.setWorkflow("DC_FIRST");
         so.setPaymentMode(req.paymentMode());
         so.setCashAccount(blankToNull(req.cashAccount()));
@@ -567,11 +569,11 @@ public class SalesService {
     // ===================================================================
     // reads for the UI
     // ===================================================================
-    /** A salesperson sees only their own orders; other roles see everything. */
+    /** A salesperson sees only the orders they sold or entered; other roles see everything. */
     public java.util.List<SalesOrder> allOrders() {
         AppUser u = currentUser.me();
         return "SALESPERSON".equals(u.getRole())
-            ? orders.findBySalespersonIdOrderByOrderDateDescCreatedAtDescSoNoDesc(u.getId())
+            ? orders.findBySalespersonIdOrCreatedByOrderByOrderDateDescCreatedAtDescSoNoDesc(u.getId(), u.getId())
             : orders.findAllByOrderByOrderDateDescCreatedAtDescSoNoDesc();
     }
 
@@ -1094,15 +1096,17 @@ public class SalesService {
         return gateView(dcId);
     }
 
-    /** The salesperson of the sale; a manager or an admin stands in when that person is not there. */
+    /** The salesperson of the sale or the person who entered it; a manager or an admin stands in when they are not there. */
     private boolean mayChangeToken(DeliveryChallan dc) {
         var me = currentUser.principal();
-        return Set.of("MANAGER", "ADMIN").contains(me.role()) || me.userId().equals(dc.getSalespersonId());
+        if (Set.of("MANAGER", "ADMIN").contains(me.role()) || me.userId().equals(dc.getSalespersonId())) return true;
+        return dc.getSoId() != null && orders.findById(dc.getSoId())
+            .map(so -> me.userId().equals(so.getCreatedBy())).orElse(false);
     }
 
     /**
-     * The customer at the warehouse wants different goods before picking up. Only the salesperson who made the
-     * sale, a manager or an admin may do it, and only while the token is not picked up. In one go: the old token is cancelled (its goods
+     * The customer at the warehouse wants different goods before picking up. Only the salesperson of the
+     * sale, the person who entered it, a manager or an admin may do it, and only while the token is not picked up. In one go: the old token is cancelled (its goods
      * go back into the stock layers they came from and what it booked is taken back), its products come off the
      * sale, the new products go on (same price and credit checks as Edit sale), and a new token is issued from
      * the same warehouse. Money already taken is not changed, as in Edit sale.
@@ -1111,7 +1115,7 @@ public class SalesService {
     public Map<String, Object> changeTokenProducts(UUID dcId, SalesDtos.ChangeTokenRequest req) {
         DeliveryChallan dc = challans.findByIdForUpdate(dcId).orElseThrow(() -> new ApiException("Token not found"));
         if (!mayChangeToken(dc))
-            throw new ApiException("Only the salesperson who made this sale, a manager or an admin can change its products");
+            throw new ApiException("Only the salesperson of this sale, the person who created it, a manager or an admin can change its products");
         if ("CANCELLED".equals(dc.getStatus())) throw new ApiException("This token is already cancelled");
         if (dc.getCollectedAt() != null) throw new ApiException("The goods on this token have been taken - use a sales return instead");
         if (dc.getSoId() == null) throw new ApiException("This is a day-end challan - change it with a sales return");

@@ -1600,7 +1600,7 @@ export const DICT: Record<string, { en: string; bn: string }> = {
   "Customer wants other products: cancel the token and make a new token and challan": { en: "Customer wants other products: cancel the token and make a new token and challan", bn: "গ্রাহক অন্য পণ্য চান: টোকেন বাতিল করে নতুন টোকেন ও চালান বানান" },
   "The goods on this token are already taken. Use Sales returns.": { en: "The goods on this token are already taken. Use Sales returns.", bn: "এই টোকেনের মাল নেওয়া হয়ে গেছে। বিক্রয় ফেরত ব্যবহার করুন।" },
   "This token is cancelled.": { en: "This token is cancelled.", bn: "এই টোকেন বাতিল।" },
-  "Only the salesperson of this sale, a manager or an admin can change it": { en: "Only the salesperson of this sale, a manager or an admin can change it", bn: "শুধু এই বিক্রয়ের বিক্রয়কর্মী, ম্যানেজার বা অ্যাডমিন বদলাতে পারবেন" },
+  "Only the salesperson of this sale, the person who created it, a manager or an admin can change it": { en: "Only the salesperson of this sale, the person who created it, a manager or an admin can change it", bn: "শুধু এই বিক্রয়ের বিক্রয়কর্মী, যিনি বিক্রয়টি তৈরি করেছেন, ম্যানেজার বা অ্যাডমিন বদলাতে পারবেন" },
   "Insufficient stock": { en: "Insufficient stock", bn: "স্টক কম" },
   "Sales order is taken, but the stock is not enough. A line goes away when the goods come in.": { en: "Sales order is taken, but the stock is not enough. A line goes away when the goods come in.", bn: "অর্ডার নেওয়া হয়েছে, কিন্তু স্টক যথেষ্ট নেই। মাল এলে লাইনটি নিজে থেকে চলে যাবে।" },
   "No order is short of stock.": { en: "No order is short of stock.", bn: "কোনো অর্ডারে স্টক কম নেই।" },

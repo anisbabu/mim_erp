@@ -10,7 +10,7 @@ import IconButton from "@/components/IconButton";
 type Row = { productId: string; qty: string; unitPrice: string; discountAmt: string; stock?: number | null };
 
 /**
- * Change product before pickup — shown only to the salesperson of the sale, a manager or an admin (the server checks it too).
+ * Change product before pickup — shown only to the salesperson of the sale, the person who created it, a manager or an admin (the server checks it too).
  * The rows are the full new list for this token; it starts as what is on the token now. Saving cancels the old
  * token and issues a new one from the same warehouse.
  * On the gate page, and in a drawer on Sales orders (soId given: the new token, challan and invoice print from here).
