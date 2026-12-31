@@ -65,7 +65,7 @@ public class CashController {
         return ResponseEntity.ok(cash.voucherImage(id, "bn".equalsIgnoreCase(lang)));
     }
 
-    /** WhatsApp notice of a saved customer receipt: customer, salesperson and owner. */
+    /** WhatsApp notice of a saved customer receipt: customer and salesperson. */
     @PostMapping("/payments/{id}/whatsapp")
     public List<ReceiptNoticeService.Notice> whatsapp(@PathVariable UUID id, @RequestParam(defaultValue = "en") String lang) {
         return notices.send(id, "bn".equalsIgnoreCase(lang));
