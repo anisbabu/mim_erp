@@ -46,6 +46,7 @@ class AccountsOfficerTest {
 
     @Autowired UserService userService;
     @Autowired SalesService sales;
+    @Autowired SalesReturnService returns;
     @Autowired InventoryService inventory;
     @Autowired ReportService reports;
     @Autowired DashboardService dashboard;
@@ -95,6 +96,17 @@ class AccountsOfficerTest {
         assertThat((BigDecimal) cash.get("total")).isEqualByComparingTo("200");
         assertThat(((List<Map<String, Object>>) cash.get("rows")).get(0).get("salesperson")).isEqualTo("SALESPERSON");
         assertThat((List<?>) dashboard.dashboard().get("cards")).hasSize(3);
+
+        // goods come back: on a sale of the officer's own shop only
+        UUID soId = jdbc.queryForObject("select id from sales_order where salesperson_id = ? and payment_mode = 'CREDIT'", UUID.class, seller.getId());
+        UUID dcLine = jdbc.queryForObject("select dl.id from dc_line dl join delivery_challan dc on dc.id = dl.dc_id where dc.so_id = ?", UUID.class, soId);
+        var back = new SalesReturnService.CreateRequest(soId, "damaged", null, List.of(new SalesReturnService.Line(dcLine, new BigDecimal("1"))), null, null);
+        assertThat((BigDecimal) returns.create(back).get("goodsValue")).isEqualByComparingTo("100");
+        assertThat(inventory.available(product, wh)).isEqualByComparingTo("96");
+        AppUser outsider = user("ACCOUNTS_OFFICER", other);
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+            new AuthPrincipal(outsider.getId(), outsider.getUsername(), outsider.getRole(), "Outsider"), null, List.of()));
+        assertThatThrownBy(() -> returns.create(back)).hasMessageContaining("not assigned to");
     }
 
     private static SalesDtos.CreateOrderRequest order(UUID shop, UUID customer, UUID seller, String pay, UUID product, UUID wh, String qty) {
@@ -118,8 +130,10 @@ class AccountsOfficerTest {
             assertThat(status(HttpMethod.GET, no, token)).as(no).isEqualTo(403);
         String id = UUID.randomUUID().toString();
         assertThat(status(HttpMethod.POST, "/api/sales/orders/" + id + "/cancel", token)).isEqualTo(403);
-        assertThat(status(HttpMethod.PUT, "/api/sales/orders/" + id, token)).isEqualTo(403);
-        assertThat(status(HttpMethod.POST, "/api/sales/returns", token)).isEqualTo(403);
+        assertThat(status(HttpMethod.POST, "/api/sales/orders/" + id + "/close", token)).isEqualTo(403);
+        assertThat(status(HttpMethod.PUT, "/api/sales/orders/" + id, token)).isNotEqualTo(403);   // may edit a sale
+        assertThat(status(HttpMethod.POST, "/api/sales/returns", token)).isNotEqualTo(403);   // may take goods back
+        assertThat(status(HttpMethod.GET, "/api/sales/returns", token)).isEqualTo(200);
         assertThat(status(HttpMethod.POST, "/api/gate/x/collect", token)).isEqualTo(403);
         assertThat(status(HttpMethod.POST, "/api/users", token)).isEqualTo(403);
     }

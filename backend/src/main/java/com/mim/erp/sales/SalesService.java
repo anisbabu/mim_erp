@@ -658,6 +658,12 @@ public class SalesService {
     @Transactional
     public SalesOrder editOrder(UUID soId, SalesDtos.EditOrderRequest req) {
         SalesOrder so = editableOrder(soId);
+        if ("ACCOUNTS_OFFICER".equals(currentUser.principal().role())) {
+            if (!officerMayChange(so)) throw new ApiException("This sale is not from your shop");
+            // an officer corrects sales but does not approve a price outside the band or a sale over the credit limit
+            req = new SalesDtos.EditOrderRequest(req.customerId(), req.lines(), req.transportAndLifting(), req.lifting(),
+                req.reason(), null, null);
+        }
         String why = reason(req.reason());
         boolean anyDelivered = so.getLines().stream().anyMatch(l -> delivered(l).signum() > 0);
         if (req.lines() == null || req.lines().isEmpty()) throw new ApiException("A sale needs at least one product");
@@ -1096,17 +1102,24 @@ public class SalesService {
         return gateView(dcId);
     }
 
-    /** The salesperson of the sale or the person who entered it; a manager or an admin stands in when they are not there. */
+    /** An accounts officer may change the sales of their own shops, and any sale they entered. */
+    private boolean officerMayChange(SalesOrder so) {
+        AppUser u = currentUser.me();
+        return "ACCOUNTS_OFFICER".equals(u.getRole())
+            && (u.getShopIds().contains(so.getShopId()) || u.getId().equals(so.getCreatedBy()));
+    }
+
+    /** The salesperson of the sale, the person who entered it or an accounts officer of its shop; a manager or an admin stands in when they are not there. */
     private boolean mayChangeToken(DeliveryChallan dc) {
         var me = currentUser.principal();
         if (Set.of("MANAGER", "ADMIN").contains(me.role()) || me.userId().equals(dc.getSalespersonId())) return true;
         return dc.getSoId() != null && orders.findById(dc.getSoId())
-            .map(so -> me.userId().equals(so.getCreatedBy())).orElse(false);
+            .map(so -> me.userId().equals(so.getCreatedBy()) || officerMayChange(so)).orElse(false);
     }
 
     /**
      * The customer at the warehouse wants different goods before picking up. Only the salesperson of the
-     * sale, the person who entered it, a manager or an admin may do it, and only while the token is not picked up. In one go: the old token is cancelled (its goods
+     * sale, the person who entered it, an accounts officer of its shop, a manager or an admin may do it, and only while the token is not picked up. In one go: the old token is cancelled (its goods
      * go back into the stock layers they came from and what it booked is taken back), its products come off the
      * sale, the new products go on (same price and credit checks as Edit sale), and a new token is issued from
      * the same warehouse. Money already taken is not changed, as in Edit sale.
@@ -1115,7 +1128,7 @@ public class SalesService {
     public Map<String, Object> changeTokenProducts(UUID dcId, SalesDtos.ChangeTokenRequest req) {
         DeliveryChallan dc = challans.findByIdForUpdate(dcId).orElseThrow(() -> new ApiException("Token not found"));
         if (!mayChangeToken(dc))
-            throw new ApiException("Only the salesperson of this sale, the person who created it, a manager or an admin can change its products");
+            throw new ApiException("Only the salesperson of this sale, the person who created it, an accounts officer of the shop, a manager or an admin can change its products");
         if ("CANCELLED".equals(dc.getStatus())) throw new ApiException("This token is already cancelled");
         if (dc.getCollectedAt() != null) throw new ApiException("The goods on this token have been taken - use a sales return instead");
         if (dc.getSoId() == null) throw new ApiException("This is a day-end challan - change it with a sales return");

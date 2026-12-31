@@ -40,7 +40,8 @@ export default function EditSalePage() {
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<"cancel" | "close" | null>(null);
 
-  const allowed = user?.role === "MANAGER" || user?.role === "ADMIN";
+  const canCancel = user?.role === "MANAGER" || user?.role === "ADMIN";   // cancel the sale / close the rest
+  const allowed = canCancel || user?.role === "ACCOUNTS_OFFICER";
 
   useEffect(() => {
     if (!soId) return;
@@ -88,7 +89,7 @@ export default function EditSalePage() {
     const p = problem();
     if (p) { setMsg({ kind: "err", text: p }); return; }
     setBusy(true); setMsg(null);
-    const me = user?.fullName || user?.username || null;   // a manager / admin editing authorises what they type
+    const me = user?.fullName || user?.username || null;   // a manager / admin editing authorises what they type; the server ignores it for an accounts officer
     try {
       await endpoints.editSo(soId, {
         customerId, reason: reason.trim(), priceOverrideBy: me, creditOverrideBy: me,
@@ -111,7 +112,7 @@ export default function EditSalePage() {
     } catch (e: any) { setMsg({ kind: "err", text: e.message }); setBusy(false); setConfirm(null); }
   }
 
-  if (!allowed) return <TopMessage err={t("Only a manager or admin can change a sale.")} />;
+  if (!allowed) return <TopMessage err={t("Only a manager, an admin or an accounts officer can change a sale.")} />;
   if (loadErr) return <div><TopMessage err={loadErr} /><Link className="btn-ghost btn-sm" href="/sales/orders">{t("← Back")}</Link></div>;
   if (!view) return <div className="muted">{t("Loading…")}</div>;
   if (!view.editable) return (
@@ -205,8 +206,8 @@ export default function EditSalePage() {
         <button className="btn" onClick={save} disabled={busy}>{busy ? "…" : t("Save")}</button>
         <Link className="btn-ghost" href="/sales/orders">{t("Back")}</Link>
         <span className="flex-1" />
-        {!anyDelivered && <button className="btn btn-danger" disabled={busy} onClick={() => setConfirm("cancel")}>{t("Cancel sale")}</button>}
-        {anyDelivered && <button className="btn btn-danger" disabled={busy} onClick={() => setConfirm("close")}>{t("Close the rest")}</button>}
+        {canCancel && !anyDelivered && <button className="btn btn-danger" disabled={busy} onClick={() => setConfirm("cancel")}>{t("Cancel sale")}</button>}
+        {canCancel && anyDelivered && <button className="btn btn-danger" disabled={busy} onClick={() => setConfirm("close")}>{t("Close the rest")}</button>}
       </div>
 
       {confirm && (

@@ -83,13 +83,14 @@ public class SalesReturnService {
             throw new ApiException("Enter a return quantity for at least one line");
 
         AppUser u = currentUser.me();
-        if (!"ADMIN".equals(u.getRole()) && !"MANAGER".equals(u.getRole()))
-            throw new ApiException("Only a manager or admin can accept a sales return");
+        boolean admin = "ADMIN".equals(u.getRole());
+        if (!admin && !Set.of("MANAGER", "ACCOUNTS_OFFICER").contains(u.getRole()))
+            throw new ApiException("Only a manager, an accounts officer or an admin can accept a sales return");
 
         Map<String, Object> so = order(req.soId());
         UUID shopId = (UUID) so.get("shop_id");
-        if ("MANAGER".equals(u.getRole()) && (shopId == null || !u.getShopIds().contains(shopId)))
-            throw new ApiException("That order belongs to a shop you don't manage");
+        if (!admin && (shopId == null || !u.getShopIds().contains(shopId)))
+            throw new ApiException("That order belongs to a shop you are not assigned to");
         UUID customerId = (UUID) so.get("customer_id");
         String payMode = String.valueOf(so.get("payment_mode"));
 
