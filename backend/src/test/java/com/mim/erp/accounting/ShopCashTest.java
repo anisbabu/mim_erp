@@ -199,6 +199,31 @@ class ShopCashTest {
         assertThat((BigDecimal) spend(shop, "10").get("balance")).isEqualByComparingTo("980");
     }
 
+    private static String text(byte[] pdf) throws Exception {
+        return new com.lowagie.text.pdf.parser.PdfTextExtractor(new com.lowagie.text.pdf.PdfReader(pdf)).getTextFromPage(1);
+    }
+
+    @Test
+    void expensesAndPurchasesPrintAsProof() throws Exception {
+        give("1000");
+        Map<String, Object> e = spend(shop, "250");
+        UUID expense = (UUID) e.get("id");
+        assertThat(text(shopCash.expensePdf(expense, false))).contains("EXPENSE VOUCHER", (String) e.get("voucherNo"), "250.00", "van", "Received by", "Authorised by")
+            .doesNotContain("CANCELLED");
+        Map<String, Object> paid = buy("5", "100", true), later = buy("2", "100", false);
+        assertThat(text(shopCash.purchasePdf((UUID) paid.get("poId"), false))).contains("PURCHASE VOUCHER", "Outside shop", "Hinge", "500.00",
+            (String) paid.get("voucherNo")).doesNotContain("Due");
+        assertThat(text(shopCash.purchasePdf((UUID) later.get("poId"), false))).contains("Due", "200.00").doesNotContain("Payment voucher no.");
+        assertThat(shopCash.purchasePdf((UUID) later.get("poId"), true)).isNotEmpty();
+        assertThat(shopCash.expensePdf(expense, true)).isNotEmpty();
+        shopCash.cancelExpense(expense, "typed twice");
+        assertThat(text(shopCash.expensePdf(expense, false))).contains("CANCELLED", "typed twice");
+
+        loginAs(user("ACCOUNTS_OFFICER"), "ACCOUNTS_OFFICER");   // another shop's officer
+        assertThatThrownBy(() -> shopCash.expensePdf(expense, false)).hasMessageContaining("not your shop");
+        assertThatThrownBy(() -> shopCash.purchasePdf((UUID) paid.get("poId"), false)).hasMessageContaining("not your shop");
+    }
+
     /** Money given to a shop is still cash: the balance sheet's cash does not move, and an unknown ledger has no cash book. */
     @Test
     void shopCashIsCashInTheStatements() {

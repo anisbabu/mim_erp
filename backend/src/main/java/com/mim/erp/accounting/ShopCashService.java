@@ -190,6 +190,41 @@ public class ShopCashService {
         return out;
     }
 
+    // ------------------------------------------------------------------ prints
+    public byte[] expensePdf(UUID id, boolean bn) {
+        Map<String, Object> v = jdbc.queryForList("""
+            select v.*, s.name as shop, s.name_bn as shop_bn, a.name as expense, a.name_bn as expense_bn,
+                   coalesce(nullif(trim(u.full_name), ''), u.username) as entered_by
+            from petty_cash_voucher v join shop s on s.id = v.shop_id join account a on a.id = v.expense_account_id
+            left join app_user u on u.id = v.created_by where v.id = ?
+        """, id).stream().findFirst().orElseThrow(() -> new ApiException("Expense not found"));
+        checkShop((UUID) v.get("shop_id"));
+        return ShopCashPdf.expense(v, bn);
+    }
+
+    /** {@code id} is the purchase order of a purchase made for a shop; paid and due are as they stand now. */
+    public byte[] purchasePdf(UUID id, boolean bn) {
+        Map<String, Object> v = jdbc.queryForList("""
+            select po.po_no, po.order_date, po.shop_id, sh.name as shop, sh.name_bn as shop_bn, s.name as supplier, s.name_bn as supplier_bn,
+                   s.mobile as supplier_mobile, b.supplier_invoice_no as memo, b.total,
+                   coalesce((select nullif(trim(u.full_name), '') from app_user u where u.username = b.created_by), b.created_by) as entered_by,
+                   greatest(coalesce((select pi.amount - coalesce((select sum(ba.amount) from bill_allocation ba where ba.bill_id = pi.id), 0)
+                                      from party_item pi where pi.source_id = b.id and pi.kind = 'BILL' limit 1), 0), 0) as due,
+                   (select string_agg(distinct p.voucher_no, ', ') from party_item pi join bill_allocation ba on ba.bill_id = pi.id
+                      join party_item c on c.id = ba.credit_id join payment p on p.id = c.source_id
+                     where pi.source_id = b.id and pi.kind = 'BILL') as vouchers
+            from purchase_order po join shop sh on sh.id = po.shop_id join supplier s on s.id = po.supplier_id
+            join lateral (select sb.* from supplier_bill sb join supplier_bill_line sl on sl.bill_id = sb.id
+                          join goods_receipt g on g.id = sl.grn_id where g.po_id = po.id and sb.status = 'POSTED' limit 1) b on true
+            where po.id = ?
+        """, id).stream().findFirst().orElseThrow(() -> new ApiException("Purchase not found"));
+        checkShop((UUID) v.get("shop_id"));
+        return ShopCashPdf.purchase(v, jdbc.queryForList("""
+            select coalesce(p.full_name, p.name) as name, p.name_bn, p.unit, l.qty_ordered as qty, l.unit_price
+            from po_line l join product p on p.id = l.product_id where l.po_id = ? order by l.line_no
+        """, id), bn);
+    }
+
     // ------------------------------------------------------------------ helpers
     private static boolean mayUse(AppUser u, UUID shopId) {
         return switch (u.getRole()) {

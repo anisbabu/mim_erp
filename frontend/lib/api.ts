@@ -869,7 +869,9 @@ export const endpoints = {
   shopCashBook:   (shopId: string, from: string, to: string) => api.get<ShopCashBook>(`/api/shop-cash?shopId=${shopId}&from=${from}&to=${to}`),
   shopExpenseLedgers: () => api.get<ShopExpenseLedger[]>("/api/shop-cash/expense-ledgers"),
   shopExpense:    (b: { shopId: string; date: string; expenseAccountId: string; amount: number; note?: string }) =>
-    api.post<{ voucherNo: string; balance: number }>("/api/shop-cash/expense", b),
+    api.post<{ id: string; voucherNo: string; balance: number }>("/api/shop-cash/expense", b),
+  /** Printable slip of a shop expense, or of a purchase from an outside shop. */
+  shopCashPdf:    (what: "expense" | "purchase", id: string, lang: "en" | "bn") => pdfBlob(`/api/shop-cash/${what}/${id}/pdf?lang=${lang}`),
   cancelShopExpense: (id: string, reason: string) => api.post<{ voucherNo: string; balance: number }>(`/api/shop-cash/expense/${id}/cancel`, { reason }),
   /** Products bought from an outside shop: stock and supplier bill, and the payment from shop cash when paid now. */
   shopPurchase:   (b: { shopId: string; date: string; supplierId: string; warehouseId: string; billNo?: string; paidNow: boolean;
