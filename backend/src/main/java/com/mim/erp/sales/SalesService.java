@@ -374,6 +374,7 @@ public class SalesService {
         BigDecimal unbooked = orderTotal(so).subtract(ledgers.revenueBooked("SALES_DELIVERY", List.of(so.getId())))
             .max(BigDecimal.ZERO);
         String customerLedger = ledgers.customerLedger(so.getCustomerId()).getCode();
+        String discountLedger = ledgers.discountLedgerOfOrder(so.getId(), so.getSalespersonId());
         int remaining = byWarehouse.size();
         for (var entry : byWarehouse.entrySet()) {
             DeliveryChallan dc = buildAndDeliver(so.getId(), so.getShopId(), so.getCustomerId(),
@@ -389,7 +390,7 @@ public class SalesService {
             List<Leg> legs = new ArrayList<>();
             if (revenue.signum() > 0) {
                 legs.add(Leg.debit(customerLedger, revenue));   // on a cash order this settles the advance
-                addSale(legs, revenue, vatNow, discNow, BigDecimal.ZERO);
+                addSale(legs, revenue, vatNow, discNow, discountLedger, BigDecimal.ZERO);
             }
             legs.addAll(costLegs(dc.getLines()));
             if (!legs.isEmpty())
@@ -440,7 +441,7 @@ public class SalesService {
         List<Leg> legs = new ArrayList<>();
         if (value.signum() > 0) {
             legs.add(Leg.debit(ledgers.customerLedger(dc.getCustomerId()).getCode(), value));
-            addSale(legs, value, challanVat(dc), challanDiscount(dc), BigDecimal.ZERO);
+            addSale(legs, value, challanVat(dc), challanDiscount(dc), ledgers.discountLedger(List.of(), salespersonId), BigDecimal.ZERO);
         }
         legs.addAll(costLegs(dc.getLines()));
         if (!legs.isEmpty())
@@ -555,7 +556,7 @@ public class SalesService {
         List<Leg> legs = new ArrayList<>();
         if (cash && totalValue.signum() > 0)
             legs.add(Leg.debit(cashService.resolveAccount(req.paymentMode(), req.cashAccount()), totalValue));
-        addSale(legs, adjust, vatAdjust, discountAdjust, transport);
+        addSale(legs, adjust, vatAdjust, discountAdjust, ledgers.discountLedger(dcIds, so.getSalespersonId()), transport);
         if (customerNet.signum() > 0) legs.add(Leg.debit(customerLedger, customerNet));
         if (customerNet.signum() < 0) legs.add(Leg.credit(customerLedger, customerNet.negate()));
         if (!legs.isEmpty())
@@ -777,7 +778,7 @@ public class SalesService {
             List<Leg> legs = new ArrayList<>();
             String customerLedger = ledgers.customerLedger(so.getCustomerId()).getCode();
             if (diff.signum() > 0) legs.add(Leg.debit(customerLedger, diff)); else legs.add(Leg.credit(customerLedger, diff.negate()));
-            addSale(legs, diff, BigDecimal.ZERO, BigDecimal.ZERO, diff);
+            addSale(legs, diff, BigDecimal.ZERO, BigDecimal.ZERO, SALES_DISCOUNT, diff);
             accounting.post(today, "Transport changed on " + so.getSoNo() + " - " + why, "SALES_DELIVERY", so.getId(), legs);
         }
         return closeIfPaid(so);
@@ -1156,7 +1157,8 @@ public class SalesService {
         List<Leg> booked = new ArrayList<>();
         if (value.signum() > 0) {
             booked.add(Leg.debit(ledgers.customerLedger(so.getCustomerId()).getCode(), value));
-            addSale(booked, value, challanVat(dc), challanDiscount(dc), BigDecimal.ZERO);
+            addSale(booked, value, challanVat(dc), challanDiscount(dc),
+                ledgers.discountLedgerOfOrder(so.getId(), so.getSalespersonId()), BigDecimal.ZERO);
         }
         booked.addAll(costLegs(dc.getLines()));
         if (!booked.isEmpty())
@@ -1407,7 +1409,7 @@ public class SalesService {
             if (advance.signum() > 0)
                 legs.add(Leg.credit(ledgers.customerLedger(so.getCustomerId()).getCode(), advance));
         }
-        addSale(legs, earned, earnedVat, earnedDiscount, transport);
+        addSale(legs, earned, earnedVat, earnedDiscount, ledgers.discountLedger(List.of(), so.getSalespersonId()), transport);
         legs.addAll(costLegs(deliveredLines));
         if (!legs.isEmpty())
             accounting.post(so.getOrderDate(), "Sale " + so.getSoNo(), "SALES_DELIVERY", so.getId(), legs);
@@ -1441,15 +1443,16 @@ public class SalesService {
     /**
      * Book what the customer owes for a sale (VAT-inclusive, after discount, plus transport) on its own ledgers:
      *   Cr Sales (4000)           goods at list price, ex VAT
-     *   Dr Sales Discount (4010)  the trade discount given
+     *   Dr discount ledger         the trade discount given: the salesperson's own ledger, else Sales Discount (4010)
      *   Cr Output VAT (2100)      the VAT inside the price
      *   Cr Transport recovered (4400)
      * A negative amount (a price cut at consolidation) posts the other way.
      */
-    private static void addSale(List<Leg> legs, BigDecimal total, BigDecimal vat, BigDecimal discount, BigDecimal transport) {
+    private static void addSale(List<Leg> legs, BigDecimal total, BigDecimal vat, BigDecimal discount,
+                                String discountLedger, BigDecimal transport) {
         BigDecimal t = transport == null ? BigDecimal.ZERO : transport, d = discount == null ? BigDecimal.ZERO : discount;
         signedCredit(legs, SALES, total.subtract(t).subtract(vat).add(d));
-        signedCredit(legs, SALES_DISCOUNT, d.negate());
+        signedCredit(legs, discountLedger, d.negate());
         signedCredit(legs, VatService.OUTPUT_VAT, vat);
         signedCredit(legs, TRANSPORT_RECOVERED, t);
     }

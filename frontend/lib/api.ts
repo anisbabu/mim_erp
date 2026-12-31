@@ -109,7 +109,7 @@ export type CustomerPapers = {
   customerPicture?: string; chequePicture?: string;
   hasCustomerPicture?: boolean; hasChequePicture?: boolean;
 };
-export type Account = { id: string; code: string; name: string; nameBn?: string; type: string };
+export type Account = { id: string; code: string; name: string; nameBn?: string; type: string; groupId?: string; active?: boolean };
 
 export type AccountGroup = {
   id: string; code: string; name: string; nameBn?: string;
@@ -541,7 +541,7 @@ function auditQuery(f: AuditFilter): string {
   Object.entries(f).forEach(([k, v]) => { if (v && v.trim()) p.set(k, v.trim()); });
   return p.toString();
 }
-export type UserView = { id: string; username: string; fullName?: string; fullNameBn?: string; mobile?: string; role: Role; active: boolean; shopIds: string[]; superAdmin?: boolean; employeeId?: string };
+export type UserView = { id: string; username: string; fullName?: string; fullNameBn?: string; mobile?: string; role: Role; active: boolean; shopIds: string[]; superAdmin?: boolean; employeeId?: string; discountAccountId?: string };
 
 /** Fetch a PDF (or a picture) from the API with the login token. */
 async function pdfBlob(path: string): Promise<Blob> {
@@ -978,7 +978,7 @@ export const endpoints = {
     return res.blob();
   },
   createUser: (b: unknown) => api.post<UserView>("/api/users", b),
-  updateUser: (id: string, b: { username?: string; password?: string; fullName?: string; fullNameBn?: string; mobile?: string; role: string; shopIds: string[]; active?: boolean; employeeId?: string }) =>
+  updateUser: (id: string, b: { username?: string; password?: string; fullName?: string; fullNameBn?: string; mobile?: string; role: string; shopIds: string[]; active?: boolean; employeeId?: string; discountAccountId?: string }) =>
     api.put<UserView>(`/api/users/${id}`, b),
 
   // employees / payroll master

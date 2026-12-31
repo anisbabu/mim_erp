@@ -47,6 +47,7 @@ class ProfitLossLedgersTest {
     @Autowired ContraService contra;
     @Autowired LedgerService ledgers;
     @Autowired InventoryService inventory;
+    @Autowired com.mim.erp.auth.UserService users;
     @Autowired JdbcTemplate jdbc;
 
     private static final LocalDate TODAY = LocalDate.now();
@@ -117,6 +118,84 @@ class ProfitLossLedgersTest {
         assertThat(net("4000", "SALES_RETURN", id)).isEqualByComparingTo("-200");   // 2 x 100 list
         assertThat(net("4010", "SALES_RETURN", id)).isEqualByComparingTo("16");     // 2/10 of the 80 discount
         assertThat(ledgers.customerBalance(c)).isEqualByComparingTo("856");         // 1040 - 184
+    }
+
+    /** The salesperson's own discount ledger, linked on the Users page. */
+    private String ownDiscountLedger() {
+        UUID id = UUID.randomUUID();
+        String code = "D-" + id.toString().substring(0, 8);
+        jdbc.update("insert into account (id, code, name, type, group_id) select ?, ?, ?, type, group_id from account where code = '5500'",
+            id, code, "Discount (" + code + ")");
+        users.update(user, null, null, null, null, null, "ADMIN", null, null, null, id.toString());
+        return code;
+    }
+
+    @Test
+    void discountGoesToTheSalespersonsOwnLedgerAndComesBackFromIt() {
+        inventory.addLayer(product, warehouse, null, bd("100"), bd("50"), TODAY, TODAY, "OPENING", null);
+        String own = ownDiscountLedger();
+        UUID c = customer();
+        var r = sales.createOrder(new SalesDtos.CreateOrderRequest(shop, c, user, "CREDIT", List.of(
+                new SalesDtos.Allocation(product, warehouse, bd("10"), bd("100"), bd("80"))),
+            null, "t", "t", bd("120"), null, null, null, null));
+        assertThat(net(own, "SALES_DELIVERY", r.soId())).isEqualByComparingTo("-80");
+        assertThat(net("4010", "SALES_DELIVERY", r.soId())).isZero();
+        assertThat(net("4000", "SALES_DELIVERY", r.soId())).isEqualByComparingTo("1000");
+        assertThat(ledgers.customerBalance(c)).isEqualByComparingTo("1040");
+        assertThat(ledgers.revenueBooked("SALES_DELIVERY", List.of(r.soId()))).isEqualByComparingTo("1040");   // still net of discount
+        assertThat(ledgers.discountBooked("SALES_DELIVERY", List.of(r.soId()))).isEqualByComparingTo("80");
+
+        // unlinked before the return: the discount still comes back from the ledger it was booked on
+        users.update(user, null, null, null, null, null, "ADMIN", null, null, null, "");
+        UUID dcLine = jdbc.queryForObject("select dl.id from dc_line dl join delivery_challan dc on dc.id = dl.dc_id where dc.so_id = ?", UUID.class, r.soId());
+        UUID ret = (UUID) salesReturns.create(new SalesReturnService.CreateRequest(r.soId(), "faulty", "CREDIT_NOTE",
+            List.of(new SalesReturnService.Line(dcLine, bd("2"))), TODAY, null)).get("id");
+        assertThat(net(own, "SALES_RETURN", ret)).isEqualByComparingTo("16");
+        assertThat(net("4010", "SALES_RETURN", ret)).isZero();
+        assertThat(ledgers.customerBalance(c)).isEqualByComparingTo("856");
+
+        // a hand-made journal on the ledger is not a sale; the report shows 80 - 16
+        accounting.post(TODAY, "manual", "JOURNAL", null, List.of(AccountingService.Leg.debit(own, bd("5")), AccountingService.Leg.credit("1000", bd("5"))));
+        @SuppressWarnings("unchecked") var rows = (List<Map<String, Object>>) reports.discountBySalesperson(TODAY, TODAY).get("rows");
+        assertThat(rows).filteredOn(x -> user.equals(x.get("user_id"))).singleElement()
+            .satisfies(x -> assertThat((BigDecimal) x.get("discount")).isEqualByComparingTo("64"));
+        assertThat(reclass.reclassifySales().get("documents").toString())   // already split: nothing to move
+            .doesNotContain(jdbc.queryForObject("select so_no from sales_order where id = ?", String.class, r.soId()));
+    }
+
+    @Test
+    void laterDeliveriesAndDayEndSalesUseTheSalespersonsLedgerToo() {
+        inventory.addLayer(product, warehouse, null, bd("4"), bd("50"), TODAY, TODAY, "OPENING", null);
+        String own = ownDiscountLedger();
+        UUID c = customer();
+        // half now, half later: both halves of the 40 discount
+        var r = sales.createOrder(new SalesDtos.CreateOrderRequest(shop, c, user, "CREDIT", List.of(
+                new SalesDtos.Allocation(product, warehouse, bd("4"), bd("100"), bd("40"), bd("2"))),
+            null, "t", "t", null, null, null, null, null));
+        UUID pending = jdbc.queryForObject("select id from so_line where so_id = ? and qty_pending > 0", UUID.class, r.soId());
+        BigDecimal left = jdbc.queryForObject("select qty_pending from so_line where id = ?", BigDecimal.class, pending);
+        assertThat(net(own, "SALES_DELIVERY", r.soId())).isEqualByComparingTo("-20");
+        sales.fulfillOrder(r.soId(), new SalesDtos.FulfillRequest(List.of(new SalesDtos.FulfillLine(pending, warehouse, left))));
+        assertThat(net(own, "SALES_DELIVERY", r.soId())).isEqualByComparingTo("-40");
+
+        // a day-end sale: 10 on the challan, 25 once it is consolidated
+        inventory.addLayer(product, warehouse, null, bd("5"), bd("50"), TODAY, TODAY, "OPENING", null);
+        var dc = sales.issueChallan(new SalesDtos.IssueChallanRequest(shop, c, user, warehouse, List.of(
+            new SalesDtos.Allocation(product, warehouse, bd("2"), bd("100"), bd("10"))), "t", "t"));
+        assertThat(net(own, "SALES_DELIVERY", dc.getId())).isEqualByComparingTo("-10");
+        var inv = sales.consolidate(new SalesDtos.ConsolidateRequest(c, "CREDIT", null, "t", "t", null,
+            List.of(new SalesDtos.LineOverride(dc.getLines().get(0).getId(), bd("100"), bd("25"))), null, null));
+        assertThat(net(own, "SALES_INVOICE", inv.soId())).isEqualByComparingTo("-15");
+        assertThat(net("4010", "SALES_DELIVERY", dc.getId())).isZero();
+        assertThat(net("4010", "SALES_INVOICE", inv.soId())).isZero();
+        assertThat(ledgers.customerBalance(c)).isEqualByComparingTo("535");   // 400 - 40, and 200 - 25
+    }
+
+    @Test
+    void onlyADiscountLedgerCanBeLinked() {
+        for (String code : List.of("1000", "4010", "5500"))
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> users.update(user, null, null, null, null, null, "ADMIN", null, null, null,
+                jdbc.queryForObject("select id from account where code = ?", String.class, code))).hasMessageContaining("Discount group");
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.mim.erp.auth;
 
 import com.mim.erp.common.ApiException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,9 +16,10 @@ public class UserService {
 
     private final AppUserRepository users;
     private final PasswordEncoder encoder;
+    private final JdbcTemplate jdbc;
 
-    public UserService(AppUserRepository users, PasswordEncoder encoder) {
-        this.users = users; this.encoder = encoder;
+    public UserService(AppUserRepository users, PasswordEncoder encoder, JdbcTemplate jdbc) {
+        this.users = users; this.encoder = encoder; this.jdbc = jdbc;
     }
 
     @Transactional
@@ -65,7 +67,8 @@ public class UserService {
     }
 
     @Transactional
-    public AppUser update(UUID id, String username, String password, String fullName, String fullNameBn, String mobile, String role, Set<UUID> shopIds, Boolean active, String employeeId) {
+    public AppUser update(UUID id, String username, String password, String fullName, String fullNameBn, String mobile, String role, Set<UUID> shopIds, Boolean active, String employeeId,
+                          String discountAccountId) {
         AppUser u = users.findById(id)
             .orElseThrow(() -> new ApiException("User not found"));
         if (u.isSuperAdmin() && !actingIsSuperAdmin())
@@ -115,6 +118,16 @@ public class UserService {
             if (emp != null && users.findAll().stream().anyMatch(x -> emp.equals(x.getEmployeeId()) && !x.getId().equals(u.getId())))
                 throw new ApiException("This employee is already linked to another user");
             u.setEmployeeId(emp);
+        }
+        if (discountAccountId != null) {
+            UUID ledger = discountAccountId.isBlank() ? null : UUID.fromString(discountAccountId);
+            // Discount Allowed (5500) is the discount on receipts: counting it as trade discount would mix the two
+            if (ledger != null && !ledger.equals(u.getDiscountAccountId()) && jdbc.update("""
+                    update account set trade_discount = true
+                    where id = ? and active and code <> '5500' and group_id = (select group_id from account where code = '5500')
+                """, ledger) == 0)
+                throw new ApiException("Choose an active ledger from the Discount group");
+            u.setDiscountAccountId(ledger);
         }
         return users.save(u);
     }

@@ -92,7 +92,7 @@ public class ReclassService {
     private BigDecimal net(String codes, String types, String sources, UUID id) {
         return bd(jdbc.queryForObject(
             "select coalesce(sum(jl.credit - jl.debit), 0) from journal_line jl join journal_entry je on je.id = jl.journal_id "
-          + "join account a on a.id = jl.account_id where a.code in (" + codes + ") and je.source_type in " + types
+          + "join account a on a.id = jl.account_id where " + LedgerService.inCodes(codes) + " and je.source_type in " + types
           + " and je.source_id in (" + sources + ")", BigDecimal.class, id, id));
     }
 

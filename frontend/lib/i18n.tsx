@@ -21,7 +21,7 @@ export const DICT: Record<string, { en: string; bn: string }> = {
   // back-dated receipt, discount by salesperson, held items
   "Blank = today; set an earlier date for late entry": { en: "Blank = today; set an earlier date for late entry", bn: "খালি = আজ; দেরিতে লিখলে আগের তারিখ দিন" },
   "Discount by salesperson": { en: "Discount by salesperson", bn: "বিক্রয়কর্মী অনুযায়ী বাট্টা" },
-  "From postings to Sales Discount (4010); returns reduce the salesperson who made the sale.": { en: "From postings to Sales Discount (4010); returns reduce the salesperson who made the sale.", bn: "বিক্রয় বাট্টা (৪০১০) পোস্টিং থেকে; ফেরত হলে যিনি বিক্রি করেছেন তার অংক কমে।" },
+  "From postings to Sales Discount (4010) and the salespeople's discount ledgers; returns reduce the salesperson who made the sale.": { en: "From postings to Sales Discount (4010) and the salespeople's discount ledgers; returns reduce the salesperson who made the sale.", bn: "বিক্রয় বাট্টা (৪০১০) ও বিক্রয়কর্মীদের ডিসকাউন্ট লেজার পোস্টিং থেকে; ফেরত হলে যিনি বিক্রি করেছেন তার অংক কমে।" },
   // cash book, debtor wise profitability
   "Cash book": { en: "Cash book", bn: "ক্যাশ বই" },
   "Cash Book (Detail)": { en: "Cash Book (Detail)", bn: "ক্যাশ বই (বিস্তারিত)" },
@@ -1105,6 +1105,9 @@ export const DICT: Record<string, { en: string; bn: string }> = {
   "Download PDF": { en: "Download PDF", bn: "পিডিএফ ডাউনলোড" },
   "Group by salesperson": { en: "Group by salesperson", bn: "সেলসপারসন অনুযায়ী ভাগ" },
   "Subtotal": { en: "Subtotal", bn: "উপমোট" },
+  "Discount ledger": { en: "Discount ledger", bn: "ডিসকাউন্ট লেজার" },
+  "Sales Discount (common)": { en: "Sales Discount (common)", bn: "বিক্রয় বাট্টা (সাধারণ)" },
+  "Discount on this person's sales goes to this ledger.": { en: "Discount on this person's sales goes to this ledger.", bn: "এই ব্যক্তির বিক্রয়ের ডিসকাউন্ট এই লেজারে যাবে।" },
   "Not linked": { en: "Not linked", bn: "যুক্ত নয়" },
   "Choose a salesperson first": { en: "Choose a salesperson first", bn: "আগে বিক্রয়কর্মী বাছাই করুন" },
   "Salesperson not linked to an employee": { en: "Salesperson not linked to an employee", bn: "বিক্রয়কর্মী কোনো কর্মচারীর সাথে যুক্ত নয়" },
