@@ -308,7 +308,7 @@ class SalesOrderEditTest {
         assertThat(jdbc.queryForObject("select created_by from sales_order where id = ?", UUID.class, r.soId())).isEqualTo(officer);
     }
 
-    /** An accounts officer edits any sale of their own shop and changes its token, but approves no price or credit override. */
+    /** An accounts officer edits any sale of their own shop and changes its token, at any price, but not over the credit limit; and cancels or closes it. */
     @Test
     void anAccountsOfficerOfTheShopEditsTheSaleAndItsToken() {
         UUID officer = UUID.randomUUID(), outsider = UUID.randomUUID();
@@ -324,6 +324,8 @@ class SalesOrderEditTest {
         assertThat(sales.gateView(dc).get("canChange")).isEqualTo(false);
         assertThatThrownBy(() -> sales.changeTokenProducts(dc, swap)).hasMessageContaining("Only the salesperson");
         assertThatThrownBy(() -> sales.editOrder(so, edit(done, open, "5"))).hasMessageContaining("not from your shop");
+        assertThatThrownBy(() -> sales.closeRest(so, "no")).hasMessageContaining("not from your shop");
+        assertThatThrownBy(() -> sales.cancelOrder(so, "no")).hasMessageContaining("not from your shop");
 
         loginAs(officer, "ACCOUNTS_OFFICER");
         sales.editOrder(so, edit(done, open, "5"));
@@ -333,8 +335,18 @@ class SalesOrderEditTest {
         jdbc.update("update customer set credit_limit = 1000000 where id = ?", c);
 
         assertThat(sales.gateView(dc).get("canChange")).isEqualTo(true);
+        jdbc.update("update product set price_lower = 60, price_upper = 70 where id = ?", product2);   // 50 is now outside the band
         UUID fresh = (UUID) sales.changeTokenProducts(dc, swap).get("dcId");
         assertThat(jdbc.queryForObject("select salesperson_id from delivery_challan where id = ?", UUID.class, fresh)).isEqualTo(user);
+        assertThat(jdbc.queryForObject("select count(*) from so_line where so_id = ? and price_override_by = 'Test'", Integer.class, so)).isEqualTo(1);
+        sales.closeRest(so, "rest not wanted");
+        assertThat(jdbc.queryForObject("select sum(qty_pending) from so_line where so_id = ?", BigDecimal.class, so)).isEqualByComparingTo("0");
+
+        loginAs(user, "ADMIN");
+        UUID other = order(c, "CREDIT", null, line(product, "2", "100", "0")).soId();
+        loginAs(officer, "ACCOUNTS_OFFICER");
+        sales.cancelOrder(other, "customer changed mind");
+        assertThat(status(other)).isEqualTo("CANCELLED");
         assertThat(jdbc.queryForObject("select sum(debit) - sum(credit) from journal_line", BigDecimal.class)).isEqualByComparingTo("0");
     }
 

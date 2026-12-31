@@ -40,8 +40,7 @@ export default function EditSalePage() {
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<"cancel" | "close" | null>(null);
 
-  const canCancel = user?.role === "MANAGER" || user?.role === "ADMIN";   // cancel the sale / close the rest
-  const allowed = canCancel || user?.role === "ACCOUNTS_OFFICER";
+  const allowed = user?.role === "MANAGER" || user?.role === "ADMIN" || user?.role === "ACCOUNTS_OFFICER";
 
   useEffect(() => {
     if (!soId) return;
@@ -89,7 +88,7 @@ export default function EditSalePage() {
     const p = problem();
     if (p) { setMsg({ kind: "err", text: p }); return; }
     setBusy(true); setMsg(null);
-    const me = user?.fullName || user?.username || null;   // a manager / admin editing authorises what they type; the server ignores it for an accounts officer
+    const me = user?.fullName || user?.username || null;   // a manager / admin editing authorises what they type; for an accounts officer the server keeps the credit limit
     try {
       await endpoints.editSo(soId, {
         customerId, reason: reason.trim(), priceOverrideBy: me, creditOverrideBy: me,
@@ -206,8 +205,8 @@ export default function EditSalePage() {
         <button className="btn" onClick={save} disabled={busy}>{busy ? "…" : t("Save")}</button>
         <Link className="btn-ghost" href="/sales/orders">{t("Back")}</Link>
         <span className="flex-1" />
-        {canCancel && !anyDelivered && <button className="btn btn-danger" disabled={busy} onClick={() => setConfirm("cancel")}>{t("Cancel sale")}</button>}
-        {canCancel && anyDelivered && <button className="btn btn-danger" disabled={busy} onClick={() => setConfirm("close")}>{t("Close the rest")}</button>}
+        {!anyDelivered && <button className="btn btn-danger" disabled={busy} onClick={() => setConfirm("cancel")}>{t("Cancel sale")}</button>}
+        {anyDelivered && <button className="btn btn-danger" disabled={busy} onClick={() => setConfirm("close")}>{t("Close the rest")}</button>}
       </div>
 
       {confirm && (
