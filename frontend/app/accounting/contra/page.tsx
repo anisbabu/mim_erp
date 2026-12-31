@@ -34,6 +34,7 @@ export default function ContraPage() {
   }
 
   useEffect(() => {
+    setTo(new URLSearchParams(window.location.search).get("to") ?? "");   // from Shop cash: the shop that gets the money
     endpoints.contraLedgers().then(setLedgers).catch((e) => setMsg({ kind: "err", text: e.message }));
     load();
   }, []);

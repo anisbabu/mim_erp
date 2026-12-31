@@ -67,7 +67,9 @@ public class OfficeReportService {
      * than one of them reads "As per Details" and lists each. The stock and cost side of a sale is not cash, so it is left out.
      */
     public Map<String, Object> cashBook(String code, LocalDate from, LocalDate to) {
-        if (!CASH_CODES.contains(code)) throw new ApiException("The cash book is for Cash or Petty Cash");
+        if (!CASH_CODES.contains(code) && !Boolean.TRUE.equals(jdbc.queryForObject(
+                "select exists (select 1 from shop s join account a on a.id = s.cash_account_id where a.code = ?)", Boolean.class, code)))
+            throw new ApiException("The cash book is for Cash, Petty Cash or the cash of a shop");
         Base b = base(from, to);
         Map<String, Object> acct = jdbc.queryForList("select id, code, name, name_bn from account where code = ?", code)
             .stream().findFirst().orElseThrow(() -> new ApiException("Ledger not found"));
@@ -82,6 +84,7 @@ public class OfficeReportService {
         for (Map<String, Object> r : jdbc.queryForList("""
             select je.id, je.entry_date, je.entry_no, je.narration, je.reversal_of is not null as reversal,
                    coalesce(o.source_type, je.source_type, 'JOURNAL') as kind, m.n,
+                   coalesce(o.source_id, je.source_id) as source_id,
                    coalesce(p.voucher_no, cv.voucher_no, pc.voucher_no, so.so_no, dc.dc_no, sr.return_no, je.entry_no) as voucher
             from (select jl.journal_id, sum(jl.debit - jl.credit) as n from journal_line jl join journal_entry e on e.id = jl.journal_id
                   where jl.account_id = ? and e.entry_date between ?::date and ?::date group by jl.journal_id) m
@@ -99,6 +102,7 @@ public class OfficeReportService {
             Map<String, Object> o = new LinkedHashMap<>();
             o.put("date", String.valueOf(r.get("entry_date"))); o.put("entryNo", r.get("entry_no"));
             o.put("kind", r.get("kind")); o.put("reversal", r.get("reversal"));
+            o.put("sourceId", r.get("source_id"));
             o.put("voucher", PdfKit.docNo((String) r.get("voucher"))); o.put("narration", r.get("narration"));
             o.put("debit", n.max(ZERO)); o.put("credit", n.negate().max(ZERO));
             o.put("details", new ArrayList<Map<String, Object>>());

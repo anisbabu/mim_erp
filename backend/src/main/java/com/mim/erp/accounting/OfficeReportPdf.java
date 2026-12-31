@@ -228,7 +228,7 @@ final class OfficeReportPdf {
         String s = switch (String.valueOf(r.get("kind"))) {
             case "CONTRA" -> bn ? "কন্ট্রা" : "Contra";
             case "PAYMENT" -> bn ? "পরিশোধ" : "Payment";
-            case "PETTY_CASH" -> bn ? "খুচরা নগদ" : "Petty cash";
+            case "PETTY_CASH" -> bn ? "দোকানের খরচ" : "Shop expense";
             case "RECEIPT" -> bn ? "প্রাপ্তি" : "Receipt";
             case "SALES_DELIVERY", "SALES_INVOICE" -> bn ? "বিক্রয় বিল" : "Sales Invoice";
             case "SALES_RETURN" -> bn ? "বিক্রয় ফেরত" : "Sales Return";

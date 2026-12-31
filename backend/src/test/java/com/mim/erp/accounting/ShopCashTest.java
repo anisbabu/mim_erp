@@ -1,0 +1,217 @@
+package com.mim.erp.accounting;
+
+import com.mim.erp.auth.AuthPrincipal;
+import com.mim.erp.common.ApiException;
+import com.mim.erp.inventory.InventoryService;
+import com.mim.erp.sales.SalesDtos;
+import com.mim.erp.sales.SalesService;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/** Each shop spends from its own cash: expenses, and products bought from outside shops. */
+@SpringBootTest
+@Testcontainers
+class ShopCashTest {
+
+    @Container
+    @ServiceConnection
+    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16");
+
+    @Autowired ShopCashService shopCash;
+    @Autowired ContraService contra;
+    @Autowired ApprovalService approvals;
+    @Autowired LedgerService ledgers;
+    @Autowired OfficeReportService books;
+    @Autowired StatementService statements;
+    @Autowired InventoryService inventory;
+    @Autowired SalesService sales;
+    @Autowired JdbcTemplate jdbc;
+
+    private static final LocalDate TODAY = LocalDate.now();
+    private UUID shop, other, officer, admin, supplier, warehouse, product, labour;
+
+    @BeforeEach
+    void setUp() {
+        Integer fy = jdbc.queryForObject("select count(*) from financial_year where is_current and ?::date between start_date and end_date",
+            Integer.class, TODAY.toString());
+        if (fy == null || fy == 0) {
+            jdbc.update("update financial_year set is_current = false");
+            jdbc.update("insert into financial_year (name, start_date, end_date, is_current) values (?,?,?,true) "
+                + "on conflict (name) do update set is_current = true", "Y" + TODAY.getYear(), LocalDate.of(TODAY.getYear(), 1, 1), LocalDate.of(TODAY.getYear(), 12, 31));
+        }
+        String k = UUID.randomUUID().toString().substring(0, 8);
+        shop = shop("A" + k); other = shop("B" + k);
+        officer = user("ACCOUNTS_OFFICER"); admin = user("ADMIN");
+        jdbc.update("insert into user_shop (user_id, shop_id) values (?,?)", officer, shop);
+        supplier = UUID.randomUUID(); warehouse = UUID.randomUUID(); product = UUID.randomUUID();
+        jdbc.update("insert into supplier (id, code, name, credit_days) values (?,?,?,7)", supplier, "S" + k, "Outside shop");
+        jdbc.update("insert into warehouse (id, code, name) values (?,?,?)", warehouse, "W" + k, "Market");
+        jdbc.update("insert into product (id, sku, name, type) values (?,?,?, 'HARDWARE')", product, "P" + k, "Hinge");
+        labour = jdbc.queryForObject("select id from account where code = '5200'", UUID.class);
+        loginAs(officer, "ACCOUNTS_OFFICER");
+    }
+
+    @AfterEach
+    void clear() {
+        jdbc.update("delete from app_setting where key = 'voucher_approval_limit'");
+        SecurityContextHolder.clearContext();
+    }
+
+    private UUID shop(String code) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("insert into shop (id, code, name, primary_line) values (?,?,?, 'HARDWARE')", id, code, "Shop " + code);
+        return id;
+    }
+
+    private UUID user(String role) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("insert into app_user (id, username, password_hash, role) values (?,?,?,?)", id, "u" + id.toString().substring(0, 8), "x", role);
+        return id;
+    }
+
+    private void loginAs(UUID id, String role) {
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+            new AuthPrincipal(id, "x", role, "Test"), null, List.of()));
+    }
+
+    private static BigDecimal bd(String s) { return new BigDecimal(s); }
+
+    private String cash() { return ledgers.shopCashLedger(shop).getCode(); }
+
+    private void give(String amount) { contra.post(new ContraService.ContraRequest(TODAY, "1000", cash(), bd(amount), null, null), null, null); }
+
+    private BigDecimal net(String code) {
+        return jdbc.queryForObject("select coalesce(sum(l.debit - l.credit), 0) from journal_line l join account a on a.id = l.account_id where a.code = ?", BigDecimal.class, code);
+    }
+
+    private BigDecimal owed() { return net(ledgers.supplierLedger(supplier).getCode()).negate(); }
+
+    private Map<String, Object> spend(UUID s, String amount) {
+        return shopCash.expense(new ShopCashService.ExpenseRequest(s, TODAY, labour, bd(amount), "van"));
+    }
+
+    private Map<String, Object> buy(String qty, String price, boolean paidNow) {
+        return shopCash.purchase(new ShopCashService.PurchaseRequest(shop, TODAY, supplier, warehouse, null,
+            List.of(new ShopCashService.BuyLine(product, bd(qty), bd(price))), paidNow));
+    }
+
+    private void balanced() {
+        assertThat(jdbc.queryForObject("select sum(debit) - sum(credit) from journal_line", BigDecimal.class)).isEqualByComparingTo("0");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> list(Map<String, Object> m, String key) { return (List<Map<String, Object>>) m.get(key); }
+
+    @Test
+    void anExpenseComesOutOfTheShopsOwnCashAndCanBeCancelled() {
+        give("5000");
+        BigDecimal main = net("1000"), before = net("5200");
+        Map<String, Object> e = spend(shop, "500");
+        assertThat((String) e.get("voucherNo")).matches("SE#\\d{6}");
+        assertThat((BigDecimal) e.get("balance")).isEqualByComparingTo("4500");
+        assertThat(net("1000")).isEqualByComparingTo(main);
+        assertThat(net("5200").subtract(before)).isEqualByComparingTo("500");
+        assertThat((BigDecimal) books.cashBook(cash(), TODAY, TODAY).get("closing")).isEqualByComparingTo("4500");
+
+        assertThatThrownBy(() -> spend(shop, "4500.01")).isInstanceOf(ApiException.class).hasMessageContaining("Not enough shop cash");
+        assertThatThrownBy(() -> shopCash.expense(new ShopCashService.ExpenseRequest(shop, TODAY,
+            jdbc.queryForObject("select id from account where code = '5000'", UUID.class), bd("1"), null))).hasMessageContaining("not a shop expense");
+
+        UUID id = (UUID) e.get("id");
+        assertThatThrownBy(() -> shopCash.cancelExpense(id, " ")).hasMessageContaining("reason");
+        assertThat((BigDecimal) shopCash.cancelExpense(id, "typed twice").get("balance")).isEqualByComparingTo("5000");
+        assertThatThrownBy(() -> shopCash.cancelExpense(id, "again")).hasMessageContaining("already cancelled");
+        assertThat(net("5200")).isEqualByComparingTo(before);
+        Map<String, Object> book = shopCash.book(shop, TODAY, TODAY);
+        assertThat(list(book, "rows")).hasSize(3).filteredOn(r -> id.equals(r.get("expenseId"))).isNotEmpty()
+            .allMatch(r -> Boolean.TRUE.equals(r.get("cancelled")));
+        balanced();
+    }
+
+    @Test
+    void productsFromAnOutsideShopPaidNowOrLaterAreInStockAndCanBeSold() {
+        give("1000");
+        Map<String, Object> now = buy("5", "100", true);
+        assertThat((BigDecimal) now.get("balance")).isEqualByComparingTo("500");
+        assertThat(owed()).isEqualByComparingTo("0");
+        Map<String, Object> later = buy("10", "100", false);   // more than the cash in hand: fine, it is not paid
+        assertThat((BigDecimal) later.get("balance")).isEqualByComparingTo("500");
+        assertThat(owed()).isEqualByComparingTo("1000");
+        assertThatThrownBy(() -> buy("6", "100", true)).hasMessageContaining("Not enough shop cash");
+        assertThat(owed()).isEqualByComparingTo("1000");       // nothing of it was saved
+        assertThat(inventory.available(product, warehouse)).isEqualByComparingTo("15");
+
+        buy("1", "200", true);   // pays its own bill, not the older one
+        List<Map<String, Object>> bought = list(shopCash.book(shop, TODAY, TODAY), "purchases");
+        assertThat(bought).hasSize(3);
+        for (Map<String, Object> b : bought)
+            assertThat((BigDecimal) b.get("due")).as(b.toString()).isEqualByComparingTo(b.get("id").equals(later.get("poId")) ? "1000" : "0");
+
+        UUID customer = UUID.randomUUID(), seller = user("SALESPERSON");
+        jdbc.update("insert into customer (id, code, name, type, credit_days, credit_limit) values (?,?,?, 'PARTY', 0, 100000)", customer, "C" + customer.toString().substring(0, 8), "Cust");
+        sales.createOrder(new SalesDtos.CreateOrderRequest(shop, customer, seller, "CREDIT",
+            List.of(new SalesDtos.Allocation(product, warehouse, bd("16"), bd("150"), null, null, null, null, null, null, null, null)),
+            null, "x", "x", null, null, null, null, null));
+        assertThat(inventory.available(product, warehouse)).isEqualByComparingTo("0");
+        balanced();
+    }
+
+    @Test
+    void aPaymentAboveTheApprovalLimitWaitsForPayLater() {
+        give("1000");
+        approvals.saveLimit(bd("300"));
+        assertThatThrownBy(() -> buy("4", "100", true)).hasMessageContaining("Pay later");
+        assertThat(buy("4", "100", false).get("paid")).isEqualTo(false);
+        assertThat(buy("3", "100", true).get("paid")).isEqualTo(true);
+    }
+
+    @Test
+    void anOfficerWorksWithTheirOwnShopOnly() {
+        give("1000");
+        UUID expense = (UUID) spend(shop, "10").get("id");
+        assertThat(shopCash.shops()).extracting(s -> s.get("id")).containsExactly(shop);
+        assertThatThrownBy(() -> spend(other, "1")).hasMessageContaining("not your shop");
+        assertThatThrownBy(() -> shopCash.book(other, TODAY, TODAY)).hasMessageContaining("not your shop");
+        loginAs(user("ACCOUNTS_OFFICER"), "ACCOUNTS_OFFICER");
+        assertThatThrownBy(() -> shopCash.cancelExpense(expense, "x")).hasMessageContaining("not your shop");
+        assertThatThrownBy(() -> buy("1", "1", true)).hasMessageContaining("not your shop");
+        loginAs(admin, "ADMIN");
+        assertThat(shopCash.shops()).extracting(s -> s.get("id")).contains(shop, other);
+        assertThat((BigDecimal) spend(shop, "10").get("balance")).isEqualByComparingTo("980");
+    }
+
+    /** Money given to a shop is still cash: the balance sheet's cash does not move, and an unknown ledger has no cash book. */
+    @Test
+    void shopCashIsCashInTheStatements() {
+        BigDecimal before = cashOnTheBalanceSheet();
+        give("700");
+        assertThat(cashOnTheBalanceSheet()).isEqualByComparingTo(before);
+        spend(shop, "200");
+        assertThat(cashOnTheBalanceSheet()).isEqualByComparingTo(before.subtract(bd("200")));
+        assertThatThrownBy(() -> books.cashBook("5200", TODAY, TODAY)).isInstanceOf(ApiException.class);
+    }
+
+    private BigDecimal cashOnTheBalanceSheet() {
+        return list(statements.financialPosition(null), "rows").stream().filter(r -> "Cash and cash equivalents".equals(r.get("label")))
+            .map(r -> new BigDecimal(String.valueOf(r.get("amount")))).findFirst().orElse(BigDecimal.ZERO);
+    }
+}

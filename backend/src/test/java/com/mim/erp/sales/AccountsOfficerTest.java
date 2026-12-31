@@ -122,7 +122,7 @@ class AccountsOfficerTest {
                 "/api/inventory/overview", "/api/inventory/price-variance", "/api/accounting/reports/sales-register",
                 "/api/accounting/reports/sales-ledger", "/api/accounting/reports/sales-ledger/pdf", "/api/accounting/reports/sales-ledger/pdf?lang=bn",
                 "/api/accounting/customer-invoices/group-outstanding", "/api/dashboard", "/api/accounting/customer-invoices",
-                "/api/accounting/payments?direction=IN", "/api/accounting/banks?activeOnly=true"))
+                "/api/accounting/payments?direction=IN", "/api/accounting/banks?activeOnly=true", "/api/shop-cash/shops", "/api/shop-cash/expense-ledgers"))
             assertThat(status(HttpMethod.GET, ok, token)).as(ok).isEqualTo(200);
         for (String no : List.of("/api/accounting/reports/ledger?accountId=" + UUID.randomUUID(), "/api/accounting/reports/daily-due",
                 "/api/accounting/journal", "/api/accounting/cheques", "/api/accounting/reports/party-statement", "/api/purchase/orders",
@@ -136,6 +136,12 @@ class AccountsOfficerTest {
         assertThat(status(HttpMethod.GET, "/api/sales/returns", token)).isEqualTo(200);
         assertThat(status(HttpMethod.POST, "/api/gate/x/collect", token)).isEqualTo(403);
         assertThat(status(HttpMethod.POST, "/api/users", token)).isEqualTo(403);
+        assertThat(status(HttpMethod.POST, "/api/purchase/direct", token)).isEqualTo(403);
+        assertThat(status(HttpMethod.POST, "/api/shop-cash/expense", token)).isEqualTo(422);
+        assertThat(status(HttpMethod.POST, "/api/master/suppliers", token, "{\"name\":\"Outside shop\"}")).isEqualTo(200);
+        assertThat(status(HttpMethod.POST, "/api/master/warehouses", token)).isEqualTo(403);
+        String seller = jwt.issue(user("SALESPERSON", shop()));
+        assertThat(status(HttpMethod.GET, "/api/shop-cash/shops", seller)).isEqualTo(403);
     }
 
     @Test

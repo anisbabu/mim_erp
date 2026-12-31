@@ -76,6 +76,8 @@ public class SecurityConfig {
                         "/api/accounting/accounts").authenticated()
                 // sales staff can add a customer from the sales screens
                 .requestMatchers(HttpMethod.POST, "/api/master/customers").hasAnyRole("SALESPERSON", "ACCOUNTS_OFFICER", "MANAGER", "ADMIN")
+                // an outside shop the officer buys from may not be in the supplier list yet
+                .requestMatchers(HttpMethod.POST, "/api/master/suppliers").hasAnyRole("ACCOUNTS_OFFICER", "ADMIN")
                 // master data writes — every method, not only POST: PUT and DELETE used to fall through
                 // to "any authenticated user", so any role could edit or delete master records
                 .requestMatchers("/api/master/**").hasRole("ADMIN")
@@ -117,7 +119,9 @@ public class SecurityConfig {
                 // an accounts officer takes customer receipts only: CashController and PartyController refuse the supplier side
                 .requestMatchers("/api/accounting/payments", "/api/accounting/payments/*/whatsapp")
                     .hasAnyRole("ACCOUNTS_OFFICER", "ACCOUNTANT", "ADMIN")
-                .requestMatchers("/api/accounting/petty-cash").hasAnyRole("ACCOUNTANT", "ADMIN")
+                // shop cash: an accounts officer works with their own shops only (checked in ShopCashService)
+                .requestMatchers(HttpMethod.GET, "/api/shop-cash/shops").hasAnyRole("ACCOUNTS_OFFICER", "ACCOUNTANT", "MANAGER", "ADMIN")
+                .requestMatchers("/api/shop-cash", "/api/shop-cash/**").hasAnyRole("ACCOUNTS_OFFICER", "ACCOUNTANT", "ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/accounting/payments/*/pdf", "/api/accounting/payments/*/image",
                     "/api/accounting/parties/*/*/open-items")
                     .hasAnyRole("ACCOUNTS_OFFICER", "ACCOUNTANT", "MANAGER", "ADMIN")

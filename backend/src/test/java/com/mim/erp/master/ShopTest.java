@@ -46,12 +46,16 @@ class ShopTest {
             "monthlyTarget", 0, "pettyCashFloat", 0));
         assertThat(call(HttpMethod.POST, "shops", shop).getStatusCode().is2xxSuccessful()).isTrue();
         UUID id = jdbc.queryForObject("select id from shop where code = 'SHOPT'", UUID.class);
+        String ledger = "select a.name from shop s join account a on a.id = s.cash_account_id where s.id = ?";
+        assertThat(jdbc.queryForObject(ledger, String.class, id)).isEqualTo("Shop Cash - TEST SHOP");   // every shop has its own cash
+        shop.put("name", "TEST SHOP TWO");
         shop.put("mobile", phones);
         shop.put("location", "1 No. City Corporation Market, Shop No. 42/43 (GF) Karwan Bazar, Dhaka-1215");
         shop.put("email", "shop@example.com");
         shop.put("website", "www.example.com");
         assertThat(call(HttpMethod.PUT, "shops/" + id, shop).getStatusCode().is2xxSuccessful()).isTrue();
         assertThat(jdbc.queryForObject("select mobile from shop where id = ?", String.class, id)).isEqualTo(phones);
+        assertThat(jdbc.queryForObject(ledger, String.class, id)).isEqualTo("Shop Cash - TEST SHOP TWO");
         assertThat(jdbc.queryForMap("select email, website from shop where id = ?", id))
             .containsEntry("email", "shop@example.com").containsEntry("website", "www.example.com");
 

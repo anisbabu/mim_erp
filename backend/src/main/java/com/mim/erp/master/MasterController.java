@@ -37,12 +37,14 @@ public class MasterController {
     private final ColorCodeRepository colorCodes;
     private final CustomerPapersRepository papers;
     private final PictureStore pictures;
+    private final com.mim.erp.accounting.LedgerService ledgers;
 
     public MasterController(ProductRepository products, WarehouseRepository warehouses,
                             SupplierRepository suppliers, SupplierGroupRepository supplierGroups,
                             ShopRepository shops, CustomerRepository customers, JdbcTemplate jdbc,
                             ProductGroupRepository productGroups, BrandRepository brands, ColorCodeRepository colorCodes, CustomerPapersRepository papers,
-                            PictureStore pictures) {
+                            PictureStore pictures, com.mim.erp.accounting.LedgerService ledgers) {
+        this.ledgers = ledgers;
         this.papers = papers; this.pictures = pictures;
         this.productGroups = productGroups; this.brands = brands; this.colorCodes = colorCodes;
         this.jdbc = jdbc;
@@ -145,7 +147,10 @@ public class MasterController {
     @CacheEvict(cacheNames = MasterCache.NAME, allEntries = true)
     @PostMapping("/warehouses") public Warehouse saveWarehouse(@RequestBody Warehouse w) { w.setName(upper(w.getName())); return warehouses.save(w); }
     @CacheEvict(cacheNames = MasterCache.NAME, allEntries = true)
-    @PostMapping("/shops")      public Shop      saveShop(@RequestBody Shop s)           { checkShop(s); s.setName(upper(s.getName())); return shops.save(s); }
+    @PostMapping("/shops")      public Shop      saveShop(@RequestBody Shop s)           { checkShop(s); s.setName(upper(s.getName())); return withCash(shops.save(s)); }
+
+    /** Every shop has its own cash ledger, named after it. */
+    private Shop withCash(Shop s) { ledgers.renameShopCash(s.getId()); return s; }
 
     /** Add a product group; a name that already exists (any case) returns the existing one. */
     @CacheEvict(cacheNames = MasterCache.NAME, allEntries = true)
@@ -234,7 +239,7 @@ public class MasterController {
         s.setWebsite(in.getWebsite());
         s.setMonthlyTarget(in.getMonthlyTarget());
         s.setPettyCashFloat(in.getPettyCashFloat());
-        return shops.save(s);
+        return withCash(shops.save(s));
     }
 
     @CacheEvict(cacheNames = MasterCache.NAME, allEntries = true)
