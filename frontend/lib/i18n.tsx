@@ -124,6 +124,7 @@ export const DICT: Record<string, { en: string; bn: string }> = {
   "To office": { en: "To office", bn: "ক্যাশে জমা" },
   "All shops": { en: "All shops", bn: "সব শাখা" },
   "Main cash": { en: "Main cash", bn: "মূল ক্যাশ" },
+  "Select the shop that took the money.": { en: "Select the shop that took the money.", bn: "কোন দোকান টাকা নিয়েছে তা বাছুন।" },
   "Select a shop": { en: "Select a shop", bn: "শাখা বাছুন" },
   "Shop expense": { en: "Shop expense", bn: "দোকানের খরচ" },
   "Keep it": { en: "Keep it", bn: "থাক" },

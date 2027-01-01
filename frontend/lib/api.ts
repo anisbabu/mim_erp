@@ -131,6 +131,7 @@ export type PaymentRow = {
   voucher_no?: string; discount?: number; ait?: number; vds?: number; reference?: string;
   bank_account_no?: string; bank_branch?: string;
   party_code?: string; party_name?: string; party_name_bn?: string;
+  shop_name?: string | null; shop_name_bn?: string | null;   // receipt: the shop that took the money
 };
 export type PartyItem = {
   id: string; sourceType: string; docNo?: string; docDate: string; dueDate: string;

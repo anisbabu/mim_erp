@@ -20,7 +20,7 @@ const KIND: Record<string, string> = {
 };
 
 /** Cash Book (Detail): every voucher that moved cash, who it was with, and the balance after it.
- *  ALL = main cash and every shop; a shop = its sales, expenses, products bought, and the sale money sent to main cash. */
+ *  ALL = main cash and every shop; a shop = its sales, receipts, expenses, products bought, and the sale money sent to main cash. */
 export default function CashBookPage() {
   const { t, lang } = useI18n();
   const { user } = useAuth();

@@ -38,6 +38,7 @@ class ShopCashTest {
 
     @Autowired ShopCashService shopCash;
     @Autowired ContraService contra;
+    @Autowired CashController receipts;
     @Autowired ApprovalService approvals;
     @Autowired LedgerService ledgers;
     @Autowired OfficeReportService books;
@@ -233,6 +234,31 @@ class ShopCashTest {
         assertThat(list(all, "rows")).extracting(r -> r.get("kind")).contains("PETTY_CASH", "SHOP_PURCHASE", "SALES_DELIVERY").doesNotContain("CONTRA", "TO_OFFICE");
         assertThat(OfficeReportPdf.cashBook(all, true)).isNotEmpty();
         assertThatThrownBy(() -> shopCash.checkCashBook("ALL")).hasMessageContaining("own shop");
+    }
+
+    /** Money a shop takes from a customer is in that shop's cash book and goes to main Cash; a receipt without a shop is in no shop's book. */
+    @Test
+    void aReceiptIsInTheCashBookOfTheShopThatTookIt() {
+        UUID customer = UUID.randomUUID();
+        jdbc.update("insert into customer (id, code, name, type, credit_days, credit_limit) values (?,?,?, 'PARTY', 0, 100000)", customer, "C" + customer.toString().substring(0, 8), "Cust");
+        BigDecimal main = net("1000");
+        Payment p = (Payment) receipts.payment(receipt(customer, "700", "CASH", shop));
+        receipts.payment(receipt(customer, "50", "CASH", null));
+        receipts.payment(receipt(customer, "60", "BANK", shop));   // not cash
+        assertThat(net("1000").subtract(main)).isEqualByComparingTo("750");
+        Map<String, Object> book = books.shopCashBook(cash(), TODAY, TODAY);
+        assertThat(list(book, "rows")).extracting(r -> r.get("kind")).containsExactly("RECEIPT", "TO_OFFICE");
+        assertThat(list(book, "rows").get(0).get("voucher")).isEqualTo(p.getVoucherNo());
+        assertThat((BigDecimal) book.get("totalDebit")).isEqualByComparingTo("700");
+        assertThat((BigDecimal) book.get("closing")).isEqualByComparingTo("0");
+        assertThat(list(books.allCashBook(TODAY, TODAY), "rows")).filteredOn(r -> p.getId().equals(r.get("sourceId")))
+            .singleElement().satisfies(r -> assertThat(r.get("shop")).isEqualTo(jdbc.queryForObject("select name from shop where id = ?", String.class, shop)));
+        assertThatThrownBy(() -> receipts.payment(receipt(customer, "1", "CASH", other))).hasMessageContaining("not your shop");
+        balanced();
+    }
+
+    private static CashController.PaymentRequest receipt(UUID customer, String amount, String method, UUID shop) {
+        return new CashController.PaymentRequest("IN", "CUSTOMER", customer, TODAY, bd(amount), null, method, null, null, null, null, null, null, null, null, shop);
     }
 
     private static String text(byte[] pdf) throws Exception {

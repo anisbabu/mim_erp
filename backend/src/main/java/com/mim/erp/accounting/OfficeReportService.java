@@ -84,27 +84,29 @@ public class OfficeReportService {
     }
 
     /**
-     * All the cash business of a shop: its cash sales, expenses, products bought and money from the office. The money of its
-     * sales is posted to main Cash, so each day's is shown going there, board and hardware apart; the balance is the shop's own cash.
+     * All the cash business of a shop: its cash sales, customer receipts, expenses, products bought and money from the office. The money of its
+     * sales and receipts is posted to main Cash, so each day's is shown going there, board, hardware and receipts apart; the balance is the shop's own cash.
      */
     public Map<String, Object> shopCashBook(String code, LocalDate from, LocalDate to) {
         Map<String, Object> shop = shopOf(code).orElseThrow(() -> new ApiException("The cash book is for Cash, Petty Cash or the cash of a shop"));
         List<UUID> own = List.of((UUID) ledger(code).get("id")), main = List.of((UUID) ledger("1000").get("id"));
         List<Map<String, Object>> rows = cashRows(own, null, from, to), sales = cashRows(main, (UUID) shop.get("id"), from, to);
-        Map<String, BigDecimal[]> sent = new TreeMap<>();   // day -> board, hardware
+        Map<String, BigDecimal[]> sent = new TreeMap<>();   // day -> board, hardware, receipts
         for (Map<String, Object> r : sales) {
             BigDecimal n = bd(r.get("debit")).subtract(bd(r.get("credit"))), hardware = part(n, bd(r.get("hardware")));
-            BigDecimal[] d = sent.computeIfAbsent((String) r.get("date"), x -> new BigDecimal[]{ZERO, ZERO});
+            BigDecimal[] d = sent.computeIfAbsent((String) r.get("date"), x -> new BigDecimal[]{ZERO, ZERO, ZERO});
+            if ("RECEIPT".equals(r.get("kind"))) { d[2] = d[2].add(n); continue; }
             d[0] = d[0].add(n.subtract(hardware)); d[1] = d[1].add(hardware);
         }
         rows.addAll(sales);
         sent.forEach((day, d) -> {
-            for (int i = 0; i < 2; i++) {
+            for (int i = 0; i < 3; i++) {
                 if (d[i].signum() == 0) continue;
                 Map<String, Object> o = new LinkedHashMap<>();
                 o.put("date", day); o.put("entryNo", "TO_OFFICE-" + day + "-" + i); o.put("kind", "TO_OFFICE"); o.put("reversal", false);
                 o.put("voucher", ""); o.put("debit", d[i].negate().max(ZERO)); o.put("credit", d[i].max(ZERO));
                 o.put("details", new ArrayList<>(List.of(i == 0 ? line("Sale money to main Cash (BOARD)", "বিক্রির টাকা মূল ক্যাশে (বোর্ড)", d[i])
+                    : i == 2 ? line("Receipt money to main Cash", "আদায়ের টাকা মূল ক্যাশে", d[i])
                     : line("Sale money to main Cash (HARDWARE)", "বিক্রির টাকা মূল ক্যাশে (হার্ডওয়্যার)", d[i]))));
                 rows.add(o);
             }
@@ -143,7 +145,7 @@ public class OfficeReportService {
         return bd(jdbc.queryForObject("select coalesce(sum(n), 0) from (" + OPENING + ") o where account_id = any(?::uuid[])", BigDecimal.class, args.toArray()));
     }
 
-    /** The vouchers that changed the money in these ledgers together; with {@code shop}, only the sales and returns of that shop. */
+    /** The vouchers that changed the money in these ledgers together; with {@code shop}, only the sales, returns and customer receipts of that shop. */
     private List<Map<String, Object>> cashRows(List<UUID> ledgers, UUID shop, LocalDate from, LocalDate to) {
         String ids = array(ledgers), only = shop == null ? null : shop.toString();
         Map<UUID, Map<String, Object>> byEntry = new LinkedHashMap<>();
@@ -170,14 +172,14 @@ public class OfficeReportService {
             left join sales_order ro on ro.id = sr.so_id
             left join lateral (   -- the shop whose cash it was, for what is not a sale
                 select s.id from journal_line cl join shop s on s.cash_account_id = cl.account_id where cl.journal_id = je.id limit 1) own on true
-            left join shop sh on sh.id = coalesce(so.shop_id, dc.shop_id, sr.shop_id, ro.shop_id, pc.shop_id, own.id)
+            left join shop sh on sh.id = coalesce(so.shop_id, dc.shop_id, sr.shop_id, ro.shop_id, p.shop_id, pc.shop_id, own.id)
             left join lateral (   -- how much of the goods is hardware, by value
                 select coalesce(sum(x.v) filter (where pr.type = 'HARDWARE'), 0) / sum(x.v) as share from (
                     select l.product_id, l.qty * l.unit_price - l.discount_amt as v from so_line l where l.so_id = so.id
                     union all select l.product_id, l.qty * l.unit_price - l.discount_amt from dc_line l where l.dc_id = dc.id
                     union all select l.product_id, l.qty * l.unit_price from sales_return_line l where l.return_id = sr.id) x
                 join product pr on pr.id = x.product_id having sum(x.v) <> 0) h on true
-            where m.n <> 0 and (?::uuid is null or coalesce(so.shop_id, dc.shop_id, sr.shop_id, ro.shop_id) = ?::uuid)
+            where m.n <> 0 and (?::uuid is null or coalesce(so.shop_id, dc.shop_id, sr.shop_id, ro.shop_id, p.shop_id) = ?::uuid)
         """, ids, from.toString(), to.toString(), only, only)) {
             BigDecimal n = bd(r.get("n"));
             Map<String, Object> o = new LinkedHashMap<>();

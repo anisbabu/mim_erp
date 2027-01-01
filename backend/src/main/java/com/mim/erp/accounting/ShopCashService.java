@@ -241,7 +241,7 @@ public class ShopCashService {
         jdbc.queryForList("select s.id from shop s join account a on a.id = s.cash_account_id where a.code = ?", UUID.class, code).forEach(this::checkShop);
     }
 
-    private void checkShop(UUID shopId) {
+    void checkShop(UUID shopId) {
         if (shopId == null) throw new ApiException("Select a shop");
         if (!mayUse(currentUser.me(), shopId)) throw new ApiException("That is not your shop");
     }

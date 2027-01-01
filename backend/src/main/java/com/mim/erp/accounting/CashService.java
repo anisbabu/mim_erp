@@ -74,6 +74,14 @@ public class CashService {
         return p;
     }
 
+    /** A customer receipt taken by a shop; the money goes to main Cash or the bank like any receipt. */
+    @Transactional
+    public Payment receipt(VoucherRequest r, UUID shopId) {
+        Payment p = voucher(r);
+        p.setShopId(shopId);
+        return payments.save(p);
+    }
+
     /** Cash -> 1000. Bank with a chosen ledger -> that ledger. Bank with none chosen -> the default
      *  deposit bank, else 1010. Shared by receipts/payments (above) and point-of-sale (SalesService). */
     public String resolveAccount(String method, String ledgerCode) {
@@ -120,8 +128,9 @@ public class CashService {
             select p.id, p.payment_no, p.voucher_no, p.discount, p.ait, p.vds, p.reference, p.direction, p.party_type, p.party_id, p.amount, p.method, p.note, p.payment_date, p.bank_account_no, p.bank_branch,
                    coalesce(c.code, s.code) as party_code,
                    coalesce(c.name, s.name) as party_name,
-                   coalesce(c.name_bn, s.name_bn) as party_name_bn
+                   coalesce(c.name_bn, s.name_bn) as party_name_bn, sh.name as shop_name, sh.name_bn as shop_name_bn
             from payment p
+            left join shop sh on sh.id = p.shop_id
             left join customer c on p.party_type = 'CUSTOMER' and c.id = p.party_id
             left join supplier s on p.party_type = 'SUPPLIER' and s.id = p.party_id
             where p.direction = ?
