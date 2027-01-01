@@ -66,9 +66,9 @@ export default function CashBookPage() {
           <DateInput className="inp" value={to} onChange={(e) => { const v = e.target.value; setTo(v); if (v && v < from) setFrom(v); }} /></div>
         {([["ALL", "All shops"], ["1000", "Main cash"], ["1300", "Petty cash"]] as const).filter(([c]) => c !== "ALL" || !officer).map(([c, label]) => (
           <button key={c} type="button" className={`${account === c ? "btn" : "btn-ghost"} btn-sm`} onClick={() => setAccount(c)}>{t(label)}</button>))}
-        {shops.length > 0 && <div className="field"><label>{t("Shop")}</label>
+        {shops.length > 0 && <div className="field" style={{ minWidth: 220 }}><label>{t("Shop")}</label>
           <Select className="inp" value={shops.some((s) => s.account === account) ? account : ""} onChange={(e) => setAccount(e.target.value || (officer ? "1000" : "ALL"))}>
-            <option value="">—</option>
+            <option value="">{t("Select a shop")}</option>
             {shops.map((s) => <option key={s.id} value={s.account}>{pick(s)}</option>)}
           </Select></div>}
       </Toolbar>
