@@ -228,6 +228,12 @@ class ShopCashTest {
         assertThat(text(OfficeReportPdf.cashBook(book, false))).contains("Cash Sales A/c (Board)", "Product buy", "Shop expense", "Sale money to main Cash");
         assertThat(list(books.shopCashBook(ledgers.shopCashLedger(other).getCode(), TODAY, TODAY), "rows")).isEmpty();
 
+        // transport and lifting typed apart are two rows
+        jdbc.update("update sales_order set lifting = 20 where id = ?", sale.get("sourceId"));
+        Map<String, Object> split = list(books.shopCashBook(cash(), TODAY, TODAY), "rows").stream().filter(r -> "SALES_DELIVERY".equals(r.get("kind"))).findFirst().orElseThrow();
+        assertThat(list(split, "details")).extracting(d -> d.get("name") + " " + ((BigDecimal) d.get("amount")).intValueExact())
+            .containsExactlyInAnyOrder("Cash Sales A/c (Board) -300", "Cash Sales A/c (Hardware) -200", "Transport -30", "Lifting -20");
+
         Map<String, Object> all = books.allCashBook(TODAY, TODAY);   // main cash and the shops: money given to a shop is no line
         assertThat((BigDecimal) all.get("closing")).isEqualByComparingTo(jdbc.queryForObject("select sum(l.debit - l.credit) from journal_line l "
             + "where l.account_id in (select id from account where code = '1000' union select cash_account_id from shop)", BigDecimal.class));

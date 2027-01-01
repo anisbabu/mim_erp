@@ -158,6 +158,7 @@ public class OfficeReportService {
                         else coalesce(o.source_type, je.source_type, 'JOURNAL') end as kind, m.n,
                    coalesce(o.source_id, je.source_id) as source_id, sh.name as shop, sh.name_bn as shop_bn,
                    coalesce(h.share, case when sh.primary_line = 'HARDWARE' then 1 else 0 end) as hardware,
+                   coalesce(so.lifting / nullif(so.transport_and_lifting, 0), co.lifting / nullif(co.transport_and_lifting, 0)) as lifting,
                    coalesce(p.voucher_no, cv.voucher_no, pc.voucher_no, so.so_no, dc.dc_no, sr.return_no, je.entry_no) as voucher
             from (select jl.journal_id, sum(jl.debit - jl.credit) as n from journal_line jl join journal_entry e on e.id = jl.journal_id
                   where jl.account_id = any(?::uuid[]) and e.entry_date between ?::date and ?::date group by jl.journal_id) m
@@ -168,6 +169,7 @@ public class OfficeReportService {
             left join petty_cash_voucher pc on pc.id = coalesce(o.source_id, je.source_id)
             left join sales_order so on so.id = coalesce(o.source_id, je.source_id)
             left join delivery_challan dc on dc.id = coalesce(o.source_id, je.source_id)
+            left join sales_order co on co.id = dc.so_id
             left join sales_return sr on sr.id = coalesce(o.source_id, je.source_id)
             left join sales_order ro on ro.id = sr.so_id
             left join lateral (   -- the shop whose cash it was, for what is not a sale
@@ -187,6 +189,7 @@ public class OfficeReportService {
             o.put("kind", r.get("kind")); o.put("reversal", r.get("reversal"));
             o.put("sourceId", r.get("source_id"));
             o.put("shop", r.get("shop")); o.put("shopBn", r.get("shop_bn")); o.put("hardware", r.get("hardware"));
+            o.put("lifting", r.get("lifting"));   // its share of transport and lifting; null = the two were typed as one amount
             o.put("voucher", PdfKit.docNo((String) r.get("voucher"))); o.put("narration", r.get("narration"));
             o.put("debit", n.max(ZERO)); o.put("credit", n.negate().max(ZERO));
             o.put("details", new ArrayList<Map<String, Object>>());
@@ -216,8 +219,12 @@ public class OfficeReportService {
                 BigDecimal hardware = part(n, bd(e.get("hardware"))), board = n.subtract(hardware);
                 if (board.signum() != 0) details(e).add(line("Cash Sales A/c (Board)", "নগদ বিক্রয় (বোর্ড)", board));
                 if (hardware.signum() != 0) details(e).add(line("Cash Sales A/c (Hardware)", "নগদ বিক্রয় (হার্ডওয়্যার)", hardware));
-            } else if ("4400".equals(r.get("code"))) details(e).add(line("Transport & Lifting", "পরিবহন ও উঠানামা", n));
-            else details(e).add(line((String) r.get("name"), (String) r.get("name_bn"), n));
+            } else if ("4400".equals(r.get("code"))) {
+                if (e.get("lifting") == null) { details(e).add(line("Transport & Lifting", "পরিবহন ও উঠানামা", n)); continue; }
+                BigDecimal lifting = part(n, bd(e.get("lifting"))), transport = n.subtract(lifting);
+                if (transport.signum() != 0) details(e).add(line("Transport", "পরিবহন", transport));
+                if (lifting.signum() != 0) details(e).add(line("Lifting", "উঠানামা", lifting));
+            } else details(e).add(line((String) r.get("name"), (String) r.get("name_bn"), n));
         }
         return new ArrayList<>(byEntry.values());
     }
