@@ -29,4 +29,5 @@ public class Payment {
     private BigDecimal vds = BigDecimal.ZERO;   // VAT deducted at source
     private String requestedBy;    // maker, when the voucher went through approval
     private String approvedBy;     // checker who released it
+    private UUID shopId;           // receipt: the shop that took the money
 }

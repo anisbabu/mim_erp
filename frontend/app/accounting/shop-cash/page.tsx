@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ShoppingCart, Wallet } from "lucide-react";
 import DateInput from "@/components/DateInput";
 import Drawer from "@/components/Drawer";
+import IconButton from "@/components/IconButton";
 import PageHeader from "@/components/PageHeader";
 import QuickSupplier from "@/components/QuickSupplier";
 import SearchSelect, { type Option } from "@/components/SearchSelect";
@@ -21,8 +22,9 @@ import { useStepCheck, type Problem } from "@/lib/useStepCheck";
 
 /** Where products bought from outside shops are kept until they are sold: WAREHOUSE (MARKET). */
 const MARKET = "WH4";
-const KIND: Record<string, string> = { CONTRA: "Contra", PAYMENT: "Payment", PETTY_CASH: "Shop expense" };
+const KIND: Record<string, string> = { CONTRA: "Contra", PAYMENT: "Payment", SHOP_PURCHASE: "Product buy", PETTY_CASH: "Shop expense" };
 
+type Doc = { what: "expense" | "purchase"; id: string };
 type Line = { productId: string; qty: string; unitPrice: string };
 const blankLine = (): Line => ({ productId: "", qty: "", unitPrice: "" });
 const lineTotal = (l: Line) => Math.round((Number(l.qty) || 0) * (Number(l.unitPrice) || 0) * 100) / 100;
@@ -39,7 +41,7 @@ export default function ShopCashPage() {
   const [form, setForm] = useState<"expense" | "buy" | null>(null);
   const [cancel, setCancel] = useState<ShopCashRow | null>(null);
   const [msg, setMsg] = useState<Msg>(null);
-  const [bought, setBought] = useState(false);   // the last message is about a purchase: offer the sale
+  const [saved, setSaved] = useState<Doc | null>(null);   // what the last message is about: offer its print, and the sale after a purchase
 
   const pick = (x?: { name: string; nameBn?: string | null }) => (x ? (lang === "bn" && x.nameBn) || x.name : "");
 
@@ -60,10 +62,14 @@ export default function ShopCashPage() {
     return () => { stop = true; };
   }, [shopId, from, to, turn]);
 
-  const done = useCallback((text: string, purchase = false) => {
-    setForm(null); setCancel(null); setBought(purchase);
+  const done = useCallback((text: string, doc?: Doc) => {
+    setForm(null); setCancel(null); setSaved(doc ?? null);
     setMsg({ kind: "ok", text }); setTurn((n) => n + 1);
   }, []);
+  async function print(what: Doc["what"], id: string, l: "en" | "bn") {
+    try { window.open(URL.createObjectURL(await endpoints.shopCashPdf(what, id, l)), "_blank"); }
+    catch (e: any) { setMsg({ kind: "err", text: e.message }); }
+  }
   const closeForm = useCallback(() => setForm(null), []);
   const closeCancel = useCallback(() => setCancel(null), []);
 
@@ -82,7 +88,8 @@ export default function ShopCashPage() {
           <button className="btn" disabled={!shop} onClick={() => setForm("buy")}><ShoppingCart size={16} className="mr-1.5" /> {t("Buy products")}</button>
         </>} />
       <TopMessage msg={msg}>
-        {bought && <Link className="btn btn-sm" href="/sales/new">{t("Make sales invoice")}</Link>}
+        {saved && <button type="button" className="btn btn-print btn-sm" onClick={() => print(saved.what, saved.id, lang === "bn" ? "bn" : "en")}>{t("Print")}</button>}
+        {saved?.what === "purchase" && <Link className="btn btn-sm" href="/sales/new">{t("Make sales invoice")}</Link>}
       </TopMessage>
 
       {shops?.length === 0 && <div className="note">{t("No shop is assigned to you. Ask the admin.")}</div>}
@@ -123,9 +130,13 @@ export default function ShopCashPage() {
                   <td className="num">{Number(r.debit) ? fmtMoney(r.debit) : ""}</td>
                   <td className="num">{Number(r.credit) ? fmtMoney(r.credit) : ""}</td>
                   <td className="num">{fmtMoney(r.balance, "0.00")}</td>
-                  <td className="text-right">
-                    {r.expenseId && !r.reversal && (r.cancelled ? <span className="chip">{t("Cancelled")}</span>
-                      : <button type="button" className="btn-ghost btn-sm" onClick={() => setCancel(r)}>{t("Cancel")}</button>)}</td>
+                  <td className="text-right whitespace-nowrap">
+                    {r.expenseId && !r.reversal && <span className="inline-flex items-center gap-1">
+                      <IconButton kind="print" title={t("Print in English")} onClick={() => print("expense", r.expenseId!, "en")} />
+                      <IconButton kind="bangla" title={t("Print in Bangla")} onClick={() => print("expense", r.expenseId!, "bn")} />
+                      {r.cancelled ? <span className="chip">{t("Cancelled")}</span>
+                        : <button type="button" className="btn-ghost btn-sm" onClick={() => setCancel(r)}>{t("Cancel")}</button>}
+                    </span>}</td>
                 </tr>))}
             </tbody>
           </table>
@@ -135,13 +146,17 @@ export default function ShopCashPage() {
           <div className="section-label mb-2">{t("Bought from outside shops")}</div>
           <div className="card table-wrap">
             <table className="tbl">
-              <thead><tr><th>{t("Date")}</th><th>{t("Outside shop")}</th><th>{t("Goods")}</th><th className="num">{t("Total")}</th><th>{t("Payment")}</th></tr></thead>
+              <thead><tr><th>{t("Date")}</th><th>{t("Outside shop")}</th><th>{t("Goods")}</th><th className="num">{t("Total")}</th><th>{t("Payment")}</th><th></th></tr></thead>
               <tbody>{book.purchases.map((p) => (
                 <tr key={p.id}>
                   <td className="whitespace-nowrap">{fmtDate(p.date)}</td>
                   <td>{pick({ name: p.supplier, nameBn: p.supplierBn })}<div className="muted text-[12px]">{p.poNo}</div></td>
                   <td>{p.goods}</td><td className="num">{fmtMoney(p.total)}</td>
                   <td><span className="chip">{Number(p.due) > 0 ? `${t("Due")} ${fmtMoney(p.due)}` : t("Paid")}</span></td>
+                  <td className="text-right whitespace-nowrap"><span className="inline-flex gap-1">
+                    <IconButton kind="print" title={t("Print in English")} onClick={() => print("purchase", p.id, "en")} />
+                    <IconButton kind="bangla" title={t("Print in Bangla")} onClick={() => print("purchase", p.id, "bn")} />
+                  </span></td>
                 </tr>))}</tbody>
             </table>
           </div>
@@ -155,7 +170,7 @@ export default function ShopCashPage() {
   );
 }
 
-type FormProps = { open: boolean; shop: ShopCashShop; balance: number; onClose: () => void; onDone: (text: string, purchase?: boolean) => void };
+type FormProps = { open: boolean; shop: ShopCashShop; balance: number; onClose: () => void; onDone: (text: string, doc?: Doc) => void };
 
 function ExpenseForm({ open, shop, balance, onClose, onDone }: FormProps) {
   const { t, lang } = useI18n();
@@ -185,7 +200,7 @@ function ExpenseForm({ open, shop, balance, onClose, onDone }: FormProps) {
     try {
       const r = await endpoints.shopExpense({ shopId: shop.id, date, expenseAccountId: expenseId, amount: Number(amount), note: note.trim() || undefined });
       setExpenseId(""); setAmount(""); setNote(""); check.reset();
-      onDone(`${t("Expense saved")}: ${r.voucherNo} · ${t("Cash in hand")} ${fmtMoney(r.balance, "0.00")}`);
+      onDone(`${t("Expense saved")}: ${r.voucherNo} · ${t("Cash in hand")} ${fmtMoney(r.balance, "0.00")}`, { what: "expense", id: r.id });
     } catch (e: any) { setErr({ kind: "err", text: e.message }); } finally { setBusy(false); }
   }
 
@@ -272,7 +287,7 @@ function BuyForm({ open, shop, balance, onClose, onDone }: FormProps) {
       const r = await endpoints.shopPurchase({ shopId: shop.id, date, supplierId, warehouseId, billNo: billNo.trim() || undefined, paidNow,
         lines: used.map((l) => ({ productId: l.productId, qty: Number(l.qty), unitPrice: Number(l.unitPrice) })) });
       setSupplierId(""); setLines([blankLine()]); setBillNo(""); check.reset();
-      onDone(`${t("Products are in stock")}: ${r.poNo} · ${fmtMoney(r.total)} · ${t(r.paid ? "Paid" : "Due")} · ${t("Cash in hand")} ${fmtMoney(r.balance, "0.00")}`, true);
+      onDone(`${t("Products are in stock")}: ${r.poNo} · ${fmtMoney(r.total)} · ${t(r.paid ? "Paid" : "Due")} · ${t("Cash in hand")} ${fmtMoney(r.balance, "0.00")}`, { what: "purchase", id: r.poId });
     } catch (e: any) { setErr({ kind: "err", text: e.message }); } finally { setBusy(false); }
   }
 

@@ -62,32 +62,105 @@ public class OfficeReportService {
     }
 
     // ------------------------------------------------------------------ cash book (detail)
+    /** {@code account} of the cash book of everything: main Cash and the cash of every shop together. */
+    public static final String ALL_CASH = "ALL";
+
     /**
-     * Every voucher that moved cash, with the ledgers on its other side and the running balance. A voucher with more
+     * Every voucher that moved one cash ledger, with the ledgers on its other side and the running balance. A voucher with more
      * than one of them reads "As per Details" and lists each. The stock and cost side of a sale is not cash, so it is left out.
      */
     public Map<String, Object> cashBook(String code, LocalDate from, LocalDate to) {
-        if (!CASH_CODES.contains(code) && !Boolean.TRUE.equals(jdbc.queryForObject(
-                "select exists (select 1 from shop s join account a on a.id = s.cash_account_id where a.code = ?)", Boolean.class, code)))
+        if (!CASH_CODES.contains(code) && shopOf(code).isEmpty())
             throw new ApiException("The cash book is for Cash, Petty Cash or the cash of a shop");
-        Base b = base(from, to);
-        Map<String, Object> acct = jdbc.queryForList("select id, code, name, name_bn from account where code = ?", code)
+        Map<String, Object> acct = ledger(code);
+        List<UUID> ids = List.of((UUID) acct.get("id"));
+        return book(acct, from, to, opening(ids, from, to), cashRows(ids, null, from, to));
+    }
+
+    /** Main Cash and all shops in one book. Money given to a shop stays inside it, so it is no line here. */
+    public Map<String, Object> allCashBook(LocalDate from, LocalDate to) {
+        List<UUID> ids = jdbc.queryForList("select id from account where code = '1000' union select cash_account_id from shop where cash_account_id is not null", UUID.class);
+        return book(named("Cash (all shops)", "নগদ (সব শাখা)"), from, to, opening(ids, from, to), cashRows(ids, null, from, to));
+    }
+
+    /**
+     * All the cash business of a shop: its cash sales, customer receipts, expenses, products bought and money from the office. The money of its
+     * sales and receipts is posted to main Cash, so each day's is shown going there, board, hardware and receipts apart; the balance is the shop's own cash.
+     */
+    public Map<String, Object> shopCashBook(String code, LocalDate from, LocalDate to) {
+        Map<String, Object> shop = shopOf(code).orElseThrow(() -> new ApiException("The cash book is for Cash, Petty Cash or the cash of a shop"));
+        List<UUID> own = List.of((UUID) ledger(code).get("id")), main = List.of((UUID) ledger("1000").get("id"));
+        List<Map<String, Object>> rows = cashRows(own, null, from, to), sales = cashRows(main, (UUID) shop.get("id"), from, to);
+        Map<String, BigDecimal[]> sent = new TreeMap<>();   // day -> board, hardware, receipts
+        for (Map<String, Object> r : sales) {
+            BigDecimal n = bd(r.get("debit")).subtract(bd(r.get("credit"))), hardware = part(n, bd(r.get("hardware")));
+            BigDecimal[] d = sent.computeIfAbsent((String) r.get("date"), x -> new BigDecimal[]{ZERO, ZERO, ZERO});
+            if ("RECEIPT".equals(r.get("kind"))) { d[2] = d[2].add(n); continue; }
+            d[0] = d[0].add(n.subtract(hardware)); d[1] = d[1].add(hardware);
+        }
+        rows.addAll(sales);
+        sent.forEach((day, d) -> {
+            for (int i = 0; i < 3; i++) {
+                if (d[i].signum() == 0) continue;
+                Map<String, Object> o = new LinkedHashMap<>();
+                o.put("date", day); o.put("entryNo", "TO_OFFICE-" + day + "-" + i); o.put("kind", "TO_OFFICE"); o.put("reversal", false);
+                o.put("voucher", ""); o.put("debit", d[i].negate().max(ZERO)); o.put("credit", d[i].max(ZERO));
+                o.put("details", new ArrayList<>(List.of(i == 0 ? line("Sale money to main Cash (BOARD)", "বিক্রির টাকা মূল ক্যাশে (বোর্ড)", d[i])
+                    : i == 2 ? line("Receipt money to main Cash", "আদায়ের টাকা মূল ক্যাশে", d[i])
+                    : line("Sale money to main Cash (HARDWARE)", "বিক্রির টাকা মূল ক্যাশে (হার্ডওয়্যার)", d[i]))));
+                rows.add(o);
+            }
+        });
+        return book(named((String) shop.get("name"), (String) shop.get("name_bn")), from, to, opening(own, from, to), rows);
+    }
+
+    private Optional<Map<String, Object>> shopOf(String code) {
+        return jdbc.queryForList("select s.id, s.name, s.name_bn from shop s join account a on a.id = s.cash_account_id where a.code = ?", code).stream().findFirst();
+    }
+
+    private Map<String, Object> ledger(String code) {
+        return jdbc.queryForList("select id, code, name, name_bn from account where code = ?", code)
             .stream().findFirst().orElseThrow(() -> new ApiException("Ledger not found"));
-        UUID id = (UUID) acct.get("id");
+    }
 
-        List<Object> args = new ArrayList<>(Arrays.asList(openingArgs(b, from)));   // the year id may be null
-        args.add(id);
-        BigDecimal opening = jdbc.queryForList("select n from (" + OPENING + ") o where account_id = ?", BigDecimal.class, args.toArray())
-            .stream().findFirst().orElse(ZERO);
+    private static Map<String, Object> named(String name, String nameBn) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("name", name); m.put("name_bn", nameBn);
+        return m;
+    }
 
+    private static Map<String, Object> line(String name, String nameBn, BigDecimal amount) {
+        Map<String, Object> d = new LinkedHashMap<>();
+        d.put("name", name); d.put("nameBn", nameBn); d.put("amount", amount);   // debit-positive
+        return d;
+    }
+
+    private static BigDecimal part(BigDecimal n, BigDecimal share) { return n.multiply(share).setScale(2, java.math.RoundingMode.HALF_UP); }
+
+    private static String array(List<UUID> ids) { return "{" + String.join(",", ids.stream().map(UUID::toString).toList()) + "}"; }
+
+    private BigDecimal opening(List<UUID> ledgers, LocalDate from, LocalDate to) {
+        List<Object> args = new ArrayList<>(Arrays.asList(openingArgs(base(from, to), from)));   // the year id may be null
+        args.add(array(ledgers));
+        return bd(jdbc.queryForObject("select coalesce(sum(n), 0) from (" + OPENING + ") o where account_id = any(?::uuid[])", BigDecimal.class, args.toArray()));
+    }
+
+    /** The vouchers that changed the money in these ledgers together; with {@code shop}, only the sales, returns and customer receipts of that shop. */
+    private List<Map<String, Object>> cashRows(List<UUID> ledgers, UUID shop, LocalDate from, LocalDate to) {
+        String ids = array(ledgers), only = shop == null ? null : shop.toString();
         Map<UUID, Map<String, Object>> byEntry = new LinkedHashMap<>();
         for (Map<String, Object> r : jdbc.queryForList("""
             select je.id, je.entry_date, je.entry_no, je.narration, je.reversal_of is not null as reversal,
-                   coalesce(o.source_type, je.source_type, 'JOURNAL') as kind, m.n,
-                   coalesce(o.source_id, je.source_id) as source_id,
+                   case when p.id is not null and exists (
+                            select 1 from party_item c join bill_allocation ba on ba.credit_id = c.id join party_item pi on pi.id = ba.bill_id
+                              join supplier_bill sb on sb.id = pi.source_id join purchase_order po on po.id = sb.po_id
+                             where c.source_id = p.id and po.shop_id is not null) then 'SHOP_PURCHASE'
+                        else coalesce(o.source_type, je.source_type, 'JOURNAL') end as kind, m.n,
+                   coalesce(o.source_id, je.source_id) as source_id, sh.name as shop, sh.name_bn as shop_bn,
+                   coalesce(h.share, case when sh.primary_line = 'HARDWARE' then 1 else 0 end) as hardware,
                    coalesce(p.voucher_no, cv.voucher_no, pc.voucher_no, so.so_no, dc.dc_no, sr.return_no, je.entry_no) as voucher
             from (select jl.journal_id, sum(jl.debit - jl.credit) as n from journal_line jl join journal_entry e on e.id = jl.journal_id
-                  where jl.account_id = ? and e.entry_date between ?::date and ?::date group by jl.journal_id) m
+                  where jl.account_id = any(?::uuid[]) and e.entry_date between ?::date and ?::date group by jl.journal_id) m
             join journal_entry je on je.id = m.journal_id
             left join journal_entry o on o.id = je.reversal_of
             left join payment p on p.id = coalesce(o.source_id, je.source_id)
@@ -96,13 +169,24 @@ public class OfficeReportService {
             left join sales_order so on so.id = coalesce(o.source_id, je.source_id)
             left join delivery_challan dc on dc.id = coalesce(o.source_id, je.source_id)
             left join sales_return sr on sr.id = coalesce(o.source_id, je.source_id)
-            where m.n <> 0
-        """, id, from.toString(), to.toString())) {
+            left join sales_order ro on ro.id = sr.so_id
+            left join lateral (   -- the shop whose cash it was, for what is not a sale
+                select s.id from journal_line cl join shop s on s.cash_account_id = cl.account_id where cl.journal_id = je.id limit 1) own on true
+            left join shop sh on sh.id = coalesce(so.shop_id, dc.shop_id, sr.shop_id, ro.shop_id, p.shop_id, pc.shop_id, own.id)
+            left join lateral (   -- how much of the goods is hardware, by value
+                select coalesce(sum(x.v) filter (where pr.type = 'HARDWARE'), 0) / sum(x.v) as share from (
+                    select l.product_id, l.qty * l.unit_price - l.discount_amt as v from so_line l where l.so_id = so.id
+                    union all select l.product_id, l.qty * l.unit_price - l.discount_amt from dc_line l where l.dc_id = dc.id
+                    union all select l.product_id, l.qty * l.unit_price from sales_return_line l where l.return_id = sr.id) x
+                join product pr on pr.id = x.product_id having sum(x.v) <> 0) h on true
+            where m.n <> 0 and (?::uuid is null or coalesce(so.shop_id, dc.shop_id, sr.shop_id, ro.shop_id, p.shop_id) = ?::uuid)
+        """, ids, from.toString(), to.toString(), only, only)) {
             BigDecimal n = bd(r.get("n"));
             Map<String, Object> o = new LinkedHashMap<>();
             o.put("date", String.valueOf(r.get("entry_date"))); o.put("entryNo", r.get("entry_no"));
             o.put("kind", r.get("kind")); o.put("reversal", r.get("reversal"));
             o.put("sourceId", r.get("source_id"));
+            o.put("shop", r.get("shop")); o.put("shopBn", r.get("shop_bn")); o.put("hardware", r.get("hardware"));
             o.put("voucher", PdfKit.docNo((String) r.get("voucher"))); o.put("narration", r.get("narration"));
             o.put("debit", n.max(ZERO)); o.put("credit", n.negate().max(ZERO));
             o.put("details", new ArrayList<Map<String, Object>>());
@@ -113,29 +197,32 @@ public class OfficeReportService {
                 select je.id, coalesce(o.source_type, je.source_type) in ('SALES_DELIVERY','SALES_INVOICE','SALES_RETURN') as sale
                 from journal_entry je left join journal_entry o on o.id = je.reversal_of
                 where je.entry_date between ?::date and ?::date
-                  and exists (select 1 from journal_line c where c.journal_id = je.id and c.account_id = ?)
+                  and exists (select 1 from journal_line c where c.journal_id = je.id and c.account_id = any(?::uuid[]))
             ), leg as (
                 select e.id, e.sale and (a.code in ('4000','4010') or a.trade_discount) as goods, a.code, a.name, a.name_bn, jl.debit - jl.credit as n, jl.id as line_id
                 from entry e join journal_line jl on jl.journal_id = e.id join account a on a.id = jl.account_id
-                where jl.account_id <> ?
+                where jl.account_id <> all(?::uuid[])
                   and not (e.sale and (a.code in ('1200','5000','5050') or a.party_type is not distinct from 'SUPPLIER'))
             )
             select id, goods, case when goods then '4000' else code end as code, min(name) as name, min(name_bn) as name_bn, sum(n) as n
             from leg group by id, goods, case when goods then '4000' else code end, case when goods then null else line_id end
             having sum(n) <> 0
             order by id, goods desc, abs(sum(n)) desc
-        """, from.toString(), to.toString(), id, id)) {
+        """, from.toString(), to.toString(), ids, ids)) {
             Map<String, Object> e = byEntry.get((UUID) r.get("id"));
             if (e == null) continue;
-            boolean goods = Boolean.TRUE.equals(r.get("goods")), transport = "4400".equals(r.get("code"));
-            Map<String, Object> d = new LinkedHashMap<>();
-            d.put("name", goods ? "Cash Sales A/c" : transport ? "Transport & Lifting" : r.get("name"));
-            d.put("nameBn", goods ? "নগদ বিক্রয়" : transport ? "পরিবহন ও উঠানামা" : r.get("name_bn"));
-            d.put("amount", r.get("n"));   // debit-positive
-            details(e).add(d);
+            BigDecimal n = bd(r.get("n"));
+            if (Boolean.TRUE.equals(r.get("goods"))) {
+                BigDecimal hardware = part(n, bd(e.get("hardware"))), board = n.subtract(hardware);
+                if (board.signum() != 0) details(e).add(line("Cash Sales A/c (Board)", "নগদ বিক্রয় (বোর্ড)", board));
+                if (hardware.signum() != 0) details(e).add(line("Cash Sales A/c (Hardware)", "নগদ বিক্রয় (হার্ডওয়্যার)", hardware));
+            } else if ("4400".equals(r.get("code"))) details(e).add(line("Transport & Lifting", "পরিবহন ও উঠানামা", n));
+            else details(e).add(line((String) r.get("name"), (String) r.get("name_bn"), n));
         }
+        return new ArrayList<>(byEntry.values());
+    }
 
-        List<Map<String, Object>> rows = new ArrayList<>(byEntry.values());
+    private static Map<String, Object> book(Map<String, Object> acct, LocalDate from, LocalDate to, BigDecimal opening, List<Map<String, Object>> rows) {
         rows.sort(Comparator.comparing((Map<String, Object> r) -> (String) r.get("date"))
             .thenComparing(r -> rank((String) r.get("kind")))
             .thenComparing(r -> String.valueOf(r.get("voucher"))).thenComparing(r -> String.valueOf(r.get("entryNo"))));
@@ -161,10 +248,11 @@ public class OfficeReportService {
     private static int rank(String kind) {
         return switch (kind) {
             case "CONTRA" -> 0;
-            case "PAYMENT", "PETTY_CASH" -> 1;
+            case "PAYMENT", "SHOP_PURCHASE", "PETTY_CASH" -> 1;
             case "RECEIPT" -> 2;
             case "SALES_DELIVERY", "SALES_INVOICE" -> 3;
             case "SALES_RETURN" -> 4;
+            case "TO_OFFICE" -> 6;
             default -> 5;
         };
     }

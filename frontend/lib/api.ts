@@ -131,6 +131,7 @@ export type PaymentRow = {
   voucher_no?: string; discount?: number; ait?: number; vds?: number; reference?: string;
   bank_account_no?: string; bank_branch?: string;
   party_code?: string; party_name?: string; party_name_bn?: string;
+  shop_name?: string | null; shop_name_bn?: string | null;   // receipt: the shop that took the money
 };
 export type PartyItem = {
   id: string; sourceType: string; docNo?: string; docDate: string; dueDate: string;
@@ -376,6 +377,7 @@ export type GeneralLedger = {
 };
 /** Cash Book (Detail); balances and detail amounts are debit-positive. */
 export type CashBookRow = { date: string; entryNo: string; kind: string; reversal: boolean; voucher: string; narration?: string | null;
+  shop?: string | null; shopBn?: string | null;   // whose sale, expense or purchase it is
   debit: number; credit: number; balance: number; details: { name: string; nameBn?: string | null; amount: number }[] };
 export type CashBook = { from: string; to: string; opening: number; rows: CashBookRow[]; totalDebit: number; totalCredit: number; closing: number; grandTotal: number };
 /** Shop cash: each shop's own cash ledger (account = its code). */
@@ -869,7 +871,9 @@ export const endpoints = {
   shopCashBook:   (shopId: string, from: string, to: string) => api.get<ShopCashBook>(`/api/shop-cash?shopId=${shopId}&from=${from}&to=${to}`),
   shopExpenseLedgers: () => api.get<ShopExpenseLedger[]>("/api/shop-cash/expense-ledgers"),
   shopExpense:    (b: { shopId: string; date: string; expenseAccountId: string; amount: number; note?: string }) =>
-    api.post<{ voucherNo: string; balance: number }>("/api/shop-cash/expense", b),
+    api.post<{ id: string; voucherNo: string; balance: number }>("/api/shop-cash/expense", b),
+  /** Printable slip of a shop expense, or of a purchase from an outside shop. */
+  shopCashPdf:    (what: "expense" | "purchase", id: string, lang: "en" | "bn") => pdfBlob(`/api/shop-cash/${what}/${id}/pdf?lang=${lang}`),
   cancelShopExpense: (id: string, reason: string) => api.post<{ voucherNo: string; balance: number }>(`/api/shop-cash/expense/${id}/cancel`, { reason }),
   /** Products bought from an outside shop: stock and supplier bill, and the payment from shop cash when paid now. */
   shopPurchase:   (b: { shopId: string; date: string; supplierId: string; warehouseId: string; billNo?: string; paidNow: boolean;

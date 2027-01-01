@@ -73,13 +73,13 @@ public final class SlipParts {
         return t;
     }
 
-    /** Two signature lines side by side. */
-    public static PdfPTable signatures(PdfKit kit, String left, String right) throws DocumentException {
-        PdfPTable sign = new PdfPTable(2);
+    /** Signature lines side by side. */
+    public static PdfPTable signatures(PdfKit kit, String... names) throws DocumentException {
+        PdfPTable sign = new PdfPTable(names.length);
         sign.setWidthPercentage(100);
         sign.setSpacingBefore(30);
-        float signW = kit.pageWidth() / 2 - 20;
-        for (String s : new String[]{left, right}) {
+        float signW = kit.pageWidth() / names.length - 20;
+        for (String s : names) {
             PdfPCell cell = kit.cell(kit.l(s), true, 9, Color.BLACK, Element.ALIGN_CENTER, signW, 0);
             cell.setBorder(Rectangle.TOP);
             cell.setPaddingTop(4);

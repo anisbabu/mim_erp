@@ -134,7 +134,7 @@ class OfficeReportTest {
         }
         assertThat(OfficeReportService.rowsOf(rep)).anySatisfy(r -> {
             assertThat(r.get("kind")).isEqualTo("SALES_DELIVERY");
-            assertThat(OfficeReportService.details(r)).singleElement().satisfies(d -> assertThat(d.get("name")).isEqualTo("Cash Sales A/c"));
+            assertThat(OfficeReportService.details(r)).singleElement().satisfies(d -> assertThat(d.get("name")).isEqualTo("Cash Sales A/c (Hardware)"));
         }).anySatisfy(r -> {
             assertThat(String.valueOf(r.get("voucher"))).startsWith("RV#");
             assertThat(OfficeReportService.details(r)).hasSize(2);   // the customer, and the discount allowed

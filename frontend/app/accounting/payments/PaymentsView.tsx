@@ -9,7 +9,7 @@ import { useI18n } from "@/lib/i18n";
 import PageHeader from "@/components/PageHeader";
 import SearchSelect, { type Option } from "@/components/SearchSelect";
 import BankSelect from "@/components/BankSelect";
-import { endpoints, fmtDate, type Supplier, type Customer, type PaymentRow, type PartyOpenItems, type ReceiptNotice } from "@/lib/api";
+import { endpoints, fmtDate, type Supplier, type Customer, type PaymentRow, type PartyOpenItems, type ReceiptNotice, type ShopCashShop } from "@/lib/api";
 import TopMessage from "@/components/TopMessage";
 import { FilePlus2, ListChecks, History, ScrollText, Hand, ArrowDownNarrowWide, Eraser } from "lucide-react";
 import ReceiptNotices from "@/components/ReceiptNotices";
@@ -31,6 +31,8 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
   const [q, setQ] = useState("");
 
   const [partyId, setPartyId] = useState("");
+  const [shops, setShops] = useState<ShopCashShop[]>([]);   // receipts only: which shop took the money
+  const [shopId, setShopId] = useState("");
   const [date, setDate] = useState(today());
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState<"CASH" | "BANK">("CASH");
@@ -59,7 +61,8 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
   useEffect(() => {
     endpoints.suppliers().then(setSuppliers).catch(() => {});
     endpoints.customers().then(setCustomers).catch(() => {});
-  }, []);
+    if (dir === "IN") endpoints.shopCashShops().then((s) => { setShops(s); if (s.length === 1) setShopId(s[0].id); }).catch(() => {});
+  }, [dir]);
 
   function loadList(d: Dir) {
     setLoading(true);
@@ -154,6 +157,7 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
   // first thing missing, in form order: party, amount, bank account (bank), allocation
   const problem: Problem =
     !partyId ? { key: "party", text: isPay ? t("Select a supplier.") : t("Select a customer.") }
+    : !isPay && shops.length > 0 && !shopId ? { key: "shop", text: t("Select the shop that took the money.") }
     : !(Number(amount) > 0) ? { key: "amount", text: t("Enter the amount.") }
     : method === "BANK" && !bankLedger ? { key: "bankAcc", text: t("Pick a bank account") }
     : allocErr ? { key: "alloc", text: allocErr }
@@ -174,7 +178,7 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
         discount: 0, ait: 0, vds: 0,
         method, note, reference: reference.trim() || undefined,
         cashAccount: method === "BANK" ? bankLedger || undefined : undefined,
-        allocations,
+        allocations, shopId: isPay ? undefined : shopId || undefined,
       });
       if (p.pending) setMsg({ kind: "ok", text: `${t("Above the approval limit — sent for approval as")} ${p.requestNo}.` });
       else setMsg({ kind: "ok", text: `${isPay ? t("Payment") : t("Receipt")} ${p.voucherNo ?? p.paymentNo} ${t("recorded.")}${done ? ` ${done}.` : ""}`, id: p.id });
@@ -212,6 +216,11 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
             <Select className="inp" value={method} onChange={(e) => setMethod(e.target.value as "CASH" | "BANK")}>
               <option value="CASH">{t("Cash")}</option><option value="BANK">{t("Bank")}</option>
             </Select><div className="h-4 leading-4" /></div>
+          {!isPay && shops.length > 0 && <div className="field"><label>{t("Shop")} <span className="req">*</span></label>
+            <div className={check.bad("shop")}><Select className="inp" value={shopId} onChange={(e) => setShopId(e.target.value)}>
+              <option value="">{t("Select a shop")}</option>
+              {shops.map((s) => <option key={s.id} value={s.id}>{(lang === "bn" && s.nameBn) || s.name}</option>)}
+            </Select></div></div>}
           <div className="field"><label>{t("Amount")} <span className="req">*</span></label>
             <input className={`inp num ${check.bad("amount")}`} type="number" min={0} value={amount} onChange={(e) => setAmount(e.target.value)} /></div>
           <div className="field" style={{ gridColumn: "span 2" }}><label>{t("Reference")}</label>
@@ -348,7 +357,8 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
               <tr key={r.id}>
                 <td className="font-mono text-[13px]">{r.voucher_no ?? r.payment_no}</td>
                 <td>{fmtDate(r.payment_date)}</td>
-                <td>{pname(r)}{r.party_code && <span className="chip ml-2 bg-slate-100 text-slate-500">{r.party_code}</span>}</td>
+                <td>{pname(r)}{r.party_code && <span className="chip ml-2 bg-slate-100 text-slate-500">{r.party_code}</span>}
+                  {r.shop_name && <div className="text-[12px] muted">{t("Shop")}: {(lang === "bn" && r.shop_name_bn) || r.shop_name}</div>}</td>
                 <td><span className="chip bg-slate-100 text-slate-600">{r.method === "BANK" ? t("Bank") : t("Cash")}</span>
                   {r.method === "BANK" && r.bank_account_no && <div className="text-[12px] muted mt-1">{r.bank_account_no}{r.bank_branch ? ` · ${r.bank_branch}` : ""}</div>}</td>
                 <td className="muted">{r.reference ?? ""}{r.note ? <div className="text-[12px]">{r.note}</div> : null}</td>
