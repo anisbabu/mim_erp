@@ -376,6 +376,7 @@ export type GeneralLedger = {
 };
 /** Cash Book (Detail); balances and detail amounts are debit-positive. */
 export type CashBookRow = { date: string; entryNo: string; kind: string; reversal: boolean; voucher: string; narration?: string | null;
+  shop?: string | null; shopBn?: string | null;   // whose sale, expense or purchase it is
   debit: number; credit: number; balance: number; details: { name: string; nameBn?: string | null; amount: number }[] };
 export type CashBook = { from: string; to: string; opening: number; rows: CashBookRow[]; totalDebit: number; totalCredit: number; closing: number; grandTotal: number };
 /** Shop cash: each shop's own cash ledger (account = its code). */

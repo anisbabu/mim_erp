@@ -171,6 +171,7 @@ final class OfficeReportPdf {
             cashTotal(t, k, Reg.SUM, bn ? "প্রারম্ভিক জের :" : "Opening Balance :", "", "", drCr(rep.get("opening")));
 
             List<Map<String, Object>> rows = OfficeReportService.rowsOf(rep);
+            boolean allShops = a.get("code") == null && rows.stream().map(r -> r.get("shop")).filter(java.util.Objects::nonNull).distinct().count() > 1;
             if (rows.isEmpty()) {
                 PdfPCell c = registerCell(k, new Part(bn ? "এই সময়ে কোনো লেনদেন নেই" : "No transactions in this period", false, L, CASH.length, 6), 552, REG_SIZE, Color.BLACK, false);
                 c.setBorder(Rectangle.NO_BORDER);
@@ -180,6 +181,7 @@ final class OfficeReportPdf {
                 List<Map<String, Object>> ds = OfficeReportService.details(r);
                 boolean split = ds.size() > 1;
                 String who = split ? (bn ? "বিস্তারিত নিচে" : "As per Details") : ds.isEmpty() ? String.valueOf(r.get("narration")) : name(k, ds.get(0));
+                if (allShops && r.get("shop") != null) who += " - " + k.name((String) r.get("shopBn"), (String) r.get("shop"));
                 cashRow(t, k, Color.BLACK, !split, 6, longDay(r.get("date")), who, type(r, bn), String.valueOf(r.get("voucher")),
                     blank(r.get("debit")), blank(r.get("credit")), drCr(r.get("balance")));
                 if (!split) continue;
@@ -228,6 +230,8 @@ final class OfficeReportPdf {
         String s = switch (String.valueOf(r.get("kind"))) {
             case "CONTRA" -> bn ? "কন্ট্রা" : "Contra";
             case "PAYMENT" -> bn ? "পরিশোধ" : "Payment";
+            case "SHOP_PURCHASE" -> bn ? "পণ্য ক্রয়" : "Product buy";
+            case "TO_OFFICE" -> bn ? "ক্যাশে জমা" : "To office";
             case "PETTY_CASH" -> bn ? "দোকানের খরচ" : "Shop expense";
             case "RECEIPT" -> bn ? "প্রাপ্তি" : "Receipt";
             case "SALES_DELIVERY", "SALES_INVOICE" -> bn ? "বিক্রয় বিল" : "Sales Invoice";

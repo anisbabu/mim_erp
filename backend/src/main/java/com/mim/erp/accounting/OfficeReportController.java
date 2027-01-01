@@ -26,13 +26,15 @@ public class OfficeReportController {
 
     private static LocalDate date(String s, LocalDate fallback) { return s == null || s.isBlank() ? fallback : LocalDate.parse(s); }
 
-    /** account = 1000 (Cash), 1300 (Petty Cash) or the cash ledger of a shop (an accounts officer: their own shops only). */
+    /** account = ALL (main Cash and every shop), 1000 (Cash), 1300 (Petty Cash) or the cash ledger of a shop, with its sales (an accounts officer: their own shops only). */
     @GetMapping("/cash-book")
     public Map<String, Object> cashBook(@RequestParam(defaultValue = "1000") String account, @RequestParam(required = false) String from,
                                         @RequestParam(required = false) String to) {
         shopCash.checkCashBook(account);
         LocalDate f = date(from, LocalDate.now());
-        return service.cashBook(account, f, date(to, f));
+        LocalDate t = date(to, f);
+        return OfficeReportService.ALL_CASH.equals(account) ? service.allCashBook(f, t)
+            : account.startsWith("1") ? service.cashBook(account, f, t) : service.shopCashBook(account, f, t);
     }
 
     @GetMapping(value = "/cash-book/pdf", produces = "application/pdf")

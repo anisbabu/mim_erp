@@ -22,7 +22,7 @@ import { useStepCheck, type Problem } from "@/lib/useStepCheck";
 
 /** Where products bought from outside shops are kept until they are sold: WAREHOUSE (MARKET). */
 const MARKET = "WH4";
-const KIND: Record<string, string> = { CONTRA: "Contra", PAYMENT: "Payment", PETTY_CASH: "Shop expense" };
+const KIND: Record<string, string> = { CONTRA: "Contra", PAYMENT: "Payment", SHOP_PURCHASE: "Product buy", PETTY_CASH: "Shop expense" };
 
 type Doc = { what: "expense" | "purchase"; id: string };
 type Line = { productId: string; qty: string; unitPrice: string };

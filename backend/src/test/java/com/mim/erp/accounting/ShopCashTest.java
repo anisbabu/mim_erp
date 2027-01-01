@@ -199,6 +199,42 @@ class ShopCashTest {
         assertThat((BigDecimal) spend(shop, "10").get("balance")).isEqualByComparingTo("980");
     }
 
+    /** A shop's cash book shows its sales (board and hardware apart), expenses and products bought; its balance stays the shop's own cash. */
+    @Test
+    void theCashBookShowsSalesExpensesAndPurchasesOfTheShop() throws Exception {
+        give("1000");
+        spend(shop, "100");
+        buy("5", "60", true);
+        buy("3", "60", false);   // not paid: no cash moved
+        UUID board = UUID.randomUUID(), customer = UUID.randomUUID(), seller = user("SALESPERSON");
+        jdbc.update("insert into product (id, sku, name, type) values (?,?,?, 'BOARD')", board, "B" + board.toString().substring(0, 8), "Ply");
+        inventory.addLayer(board, warehouse, null, bd("10"), bd("200"), TODAY, TODAY, "OPENING", null);
+        jdbc.update("insert into customer (id, code, name, type, credit_days, credit_limit) values (?,?,?, 'PARTY', 0, 100000)", customer, "C" + customer.toString().substring(0, 8), "Cust");
+        for (String mode : List.of("CASH", "CREDIT"))
+            sales.createOrder(new SalesDtos.CreateOrderRequest(shop, customer, seller, mode,
+                List.of(new SalesDtos.Allocation(board, warehouse, bd("1"), bd("300"), null), new SalesDtos.Allocation(product, warehouse, bd("2"), bd("100"), null)),
+                null, "x", "x", bd("50"), null, null, null, null, null));
+
+        Map<String, Object> book = books.shopCashBook(cash(), TODAY, TODAY);
+        assertThat((BigDecimal) book.get("closing")).isEqualByComparingTo("600").isEqualByComparingTo(net(cash()));
+        List<Map<String, Object>> rows = list(book, "rows");
+        assertThat(rows).extracting(r -> r.get("kind")).containsExactlyInAnyOrder("CONTRA", "PETTY_CASH", "SHOP_PURCHASE", "SALES_DELIVERY", "TO_OFFICE", "TO_OFFICE");
+        Map<String, Object> sale = rows.stream().filter(r -> "SALES_DELIVERY".equals(r.get("kind"))).findFirst().orElseThrow();
+        assertThat((BigDecimal) sale.get("debit")).isEqualByComparingTo("550");
+        assertThat(list(sale, "details")).extracting(d -> d.get("name") + " " + ((BigDecimal) d.get("amount")).intValueExact())
+            .containsExactlyInAnyOrder("Cash Sales A/c (Board) -300", "Cash Sales A/c (Hardware) -200", "Transport & Lifting -50");
+        assertThat(rows.stream().filter(r -> "TO_OFFICE".equals(r.get("kind"))).map(r -> (BigDecimal) r.get("credit")).reduce(BigDecimal.ZERO, BigDecimal::add)).isEqualByComparingTo("550");
+        assertThat(text(OfficeReportPdf.cashBook(book, false))).contains("Cash Sales A/c (Board)", "Product buy", "Shop expense", "Sale money to main Cash");
+        assertThat(list(books.shopCashBook(ledgers.shopCashLedger(other).getCode(), TODAY, TODAY), "rows")).isEmpty();
+
+        Map<String, Object> all = books.allCashBook(TODAY, TODAY);   // main cash and the shops: money given to a shop is no line
+        assertThat((BigDecimal) all.get("closing")).isEqualByComparingTo(jdbc.queryForObject("select sum(l.debit - l.credit) from journal_line l "
+            + "where l.account_id in (select id from account where code = '1000' union select cash_account_id from shop)", BigDecimal.class));
+        assertThat(list(all, "rows")).extracting(r -> r.get("kind")).contains("PETTY_CASH", "SHOP_PURCHASE", "SALES_DELIVERY").doesNotContain("CONTRA", "TO_OFFICE");
+        assertThat(OfficeReportPdf.cashBook(all, true)).isNotEmpty();
+        assertThatThrownBy(() -> shopCash.checkCashBook("ALL")).hasMessageContaining("own shop");
+    }
+
     private static String text(byte[] pdf) throws Exception {
         return new com.lowagie.text.pdf.parser.PdfTextExtractor(new com.lowagie.text.pdf.PdfReader(pdf)).getTextFromPage(1);
     }
