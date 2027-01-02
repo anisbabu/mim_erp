@@ -24,12 +24,14 @@ public class CashController {
         this.shops = shops; this.cash = cash; this.approvals = approvals; this.notices = notices; this.currentUser = currentUser;
     }
 
-    /** Receipt (IN) / payment (OUT) voucher. {@code allocations} empty = settle the oldest bills first. */
+    /** Receipt (IN) / payment (OUT) voucher. Payment: {@code allocations} empty = settle the oldest bills first.
+     *  Customer receipt: bills must be picked, or {@code onAccount} = advance, no bill. */
     public record PaymentRequest(String direction, String partyType, UUID partyId, LocalDate date,
                                  BigDecimal amount, BigDecimal discount, String method, String cashAccount,
                                  String note, String reference, String bankAccountNo, String bankBranch,
                                  List<BillService.Alloc> allocations, BigDecimal ait, BigDecimal vds,
-                                 UUID shopId) {}   // receipt: the shop that took the money
+                                 UUID shopId,   // receipt: the shop that took the money
+                                 boolean onAccount) {}
 
     @GetMapping("/payments")
     public List<Map<String, Object>> payments(@RequestParam String direction,
@@ -46,9 +48,9 @@ public class CashController {
             r.amount(), r.discount(), r.method(), r.cashAccount(), r.bankAccountNo(), r.bankBranch(),
             r.reference(), r.note(), r.allocations(), r.ait(), r.vds());
         if ("OUT".equals(r.direction()) && approvals.needsApproval(r.amount())) return approvals.submitPayment(req);
-        if (r.shopId() == null || !"IN".equals(r.direction())) return cash.voucher(req);
-        shops.checkShop(r.shopId());
-        return cash.receipt(req, r.shopId());
+        if (!"IN".equals(r.direction()) || !"CUSTOMER".equals(r.partyType())) return cash.voucher(req);
+        if (r.shopId() != null) shops.checkShop(r.shopId());
+        return cash.receipt(req, r.shopId(), r.onAccount());
     }
 
     /** Printable receipt / payment voucher (5.5 x 8.5 in slip); {@code lang=bn} prints Bangla,

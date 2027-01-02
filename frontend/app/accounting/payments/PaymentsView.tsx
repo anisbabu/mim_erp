@@ -41,7 +41,10 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
   const [note, setNote] = useState("");
   const [items, setItems] = useState<PartyOpenItems | null>(null);
   const [alloc, setAlloc] = useState<Record<string, string>>({});   // billId -> amount; used only when picking by hand
-  const [handPick, setHandPick] = useState(false);                   // off = the server settles oldest bill first
+  const [byHand, setHandPick] = useState(false);                     // payments: off = the server settles oldest bill first
+  const [onAccount, setOnAccount] = useState(false);                 // receipts: the rest (or all) is an advance, no bill
+  const [amountFromBills, setAmountFromBills] = useState(false);     // receipts: Amount follows the ticked bills until it is typed
+  const [billQ, setBillQ] = useState("");
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string; id?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [notices, setNotices] = useState<{ id: string; lang: string; list: ReceiptNotice[] } | null>(null);   // WhatsApp messages of the receipt just saved
@@ -56,6 +59,7 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
   }, []);
 
   const isPay = dir === "OUT";
+  const handPick = byHand || !isPay;   // money from a customer goes against the bill numbers that are ticked
   const partyType = isPay ? "SUPPLIER" : "CUSTOMER";
 
   useEffect(() => {
@@ -75,7 +79,7 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
   }, []);
 
   function loadItems(id: string) {
-    setAlloc({}); setHandPick(false);
+    setAlloc({}); setHandPick(false); setOnAccount(false); setBillQ("");
     if (!id) { setItems(null); return; }
     endpoints.partyOpenItems(partyType, id).then((it) => {
       setItems(it);
@@ -100,11 +104,11 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
   const preview: Record<string, number> = useMemo(() => {
     const out: Record<string, number> = {};
     if (!items) return out;
-    if (picked) { for (const b of items.bills) out[b.id] = Number(alloc[b.id]) || 0; return out; }
+    if (picked || !isPay) { for (const b of items.bills) out[b.id] = Number(alloc[b.id]) || 0; return out; }
     let left = settles;
     for (const b of items.bills) { const take = Math.min(left, Number(b.open)); out[b.id] = r2(Math.max(0, take)); left = r2(left - take); }
     return out;
-  }, [items, alloc, picked, settles]);
+  }, [items, alloc, picked, settles, isPay]);
   const previewTotal = r2(Object.values(preview).reduce((s, v) => s + v, 0));
   const advance = r2(settles - previewTotal);
   const reached = items ? items.bills.filter((b) => (preview[b.id] ?? 0) > 0) : [];
@@ -126,6 +130,28 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
     }).join(", ");
   }
   const allocErr = picked && allocated > settles ? t("Allocated more than the voucher amount.") : null;
+  const over = handPick ? items?.bills.find((b) => Number(alloc[b.id]) > Number(b.open)) : undefined;
+  const mustChoose = !isPay && !!items && items.bills.length > 0 && !onAccount && settles > 0 && advance > 0;
+  const shownBills = useMemo(() => {
+    const s = billQ.trim().toLowerCase();
+    return (items?.bills ?? []).filter((b) => !s || (b.docNo ?? "").toLowerCase().includes(s) || Number(alloc[b.id]) > 0);
+  }, [items, billQ, alloc]);
+
+  /** Receipts: new amounts against the bills; Amount is their total as long as the user has not typed it. */
+  function setPicks(next: Record<string, string>) {
+    setAlloc(next);
+    if (isPay || (amount !== "" && !amountFromBills)) return;
+    const sum = r2(Object.values(next).reduce((s, v) => s + (Number(v) || 0), 0));
+    setAmount(sum > 0 ? String(sum) : ""); setAmountFromBills(sum > 0);
+  }
+  /** Ticking a bill takes all of it, or what is left of the amount that was typed. */
+  function tick(b: PartyOpenItems["bills"][number], on: boolean) {
+    const { [b.id]: _, ...rest } = alloc;
+    if (!on) { setPicks(rest); return; }
+    const typed = amount !== "" && !amountFromBills;
+    const left = r2(settles - Object.values(rest).reduce((s, v) => s + (Number(v) || 0), 0));
+    setPicks({ ...rest, [b.id]: String(typed && left > 0 ? Math.min(left, Number(b.open)) : Number(b.open)) });
+  }
 
   function autoFill() {
     if (!items) return;
@@ -161,6 +187,8 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
     : !(Number(amount) > 0) ? { key: "amount", text: t("Enter the amount.") }
     : method === "BANK" && !bankLedger ? { key: "bankAcc", text: t("Pick a bank account") }
     : allocErr ? { key: "alloc", text: allocErr }
+    : over ? { key: "alloc", text: `${over.docNo ?? "—"}: ${t("more than what is open on this bill.")}` }
+    : mustChoose ? { key: "alloc", text: picked ? `${money(advance)} ${t("is not set against a bill. Tick another bill, or tick \"Advance, no bill\".")}` : t("Tick the bill number this money is for, or tick \"Advance, no bill\".") }
     : null;
   const check = useStepCheck(problem);
 
@@ -178,12 +206,12 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
         discount: 0, ait: 0, vds: 0,
         method, note, reference: reference.trim() || undefined,
         cashAccount: method === "BANK" ? bankLedger || undefined : undefined,
-        allocations, shopId: isPay ? undefined : shopId || undefined,
+        allocations, shopId: isPay ? undefined : shopId || undefined, onAccount: !isPay && onAccount,
       });
       if (p.pending) setMsg({ kind: "ok", text: `${t("Above the approval limit — sent for approval as")} ${p.requestNo}.` });
       else setMsg({ kind: "ok", text: `${isPay ? t("Payment") : t("Receipt")} ${p.voucherNo ?? p.paymentNo} ${t("recorded.")}${done ? ` ${done}.` : ""}`, id: p.id });
       if (!isPay && p.id) notify(p.id, lang);
-      setAmount(""); setNote(""); setReference("");
+      setAmount(""); setAmountFromBills(false); setNote(""); setReference("");
       loadItems(partyId);
       loadList(dir);
     } catch (e: any) { setMsg({ kind: "err", text: e.message }); } finally { setBusy(false); }
@@ -222,7 +250,7 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
               {shops.map((s) => <option key={s.id} value={s.id}>{(lang === "bn" && s.nameBn) || s.name}</option>)}
             </Select></div></div>}
           <div className="field"><label>{t("Amount")} <span className="req">*</span></label>
-            <input className={`inp num ${check.bad("amount")}`} type="number" min={0} value={amount} onChange={(e) => setAmount(e.target.value)} /></div>
+            <input className={`inp num ${check.bad("amount")}`} type="number" min={0} value={amount} onChange={(e) => { setAmount(e.target.value); setAmountFromBills(false); }} /></div>
           <div className="field" style={{ gridColumn: "span 2" }}><label>{t("Reference")}</label>
             <input className="inp" placeholder={isPay ? t("Supplier bill / money receipt no.") : t("Money receipt no.")}
               value={reference} onChange={(e) => setReference(e.target.value)} /></div>
@@ -233,23 +261,24 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
           </>)}
         </div>
 
-        {/* how the money settles: oldest bill (by bill date) first, done by the server; hand-picking only on request */}
+        {/* receipts: the user ticks the bills. payments: oldest bill (by bill date) first, done by the server; hand-picking only on request */}
         {items && (
           <div className="mt-5">
             <div className="flex flex-wrap items-center gap-2 mb-2">
-              <div className="section-label tone-info"><ListChecks size={16} />{t("How it will settle")}</div>
-              <span className={`filter-btn btn-sm ${picked ? "tone-warn" : "tone-ok"} on`} style={{ cursor: "default" }}>
+              <div className="section-label tone-info"><ListChecks size={16} />{isPay ? t("How it will settle") : <>{t("Money is for bill number")} {items.bills.length > 0 && <span className="req">*</span>}</>}</div>
+              {isPay && <span className={`filter-btn btn-sm ${picked ? "tone-warn" : "tone-ok"} on`} style={{ cursor: "default" }}>
                 {picked ? <Hand size={13} /> : <ArrowDownNarrowWide size={13} />}{picked ? t("Picked bills") : t("Oldest bill first")}
-              </span>
+              </span>}
+              {!isPay && items.bills.length > 5 && <input className="inp" style={{ width: 220 }} value={billQ} onChange={(e) => setBillQ(e.target.value)} placeholder={t("Search bill number…")} aria-label={t("Search bill number…")} />}
               {settles > 0 && items.bills.length > 0 && <span className="text-[12px] muted">{settleSummary()}</span>}
               <div className="flex-1" />
               {handPick && <>
                 <button className="btn-ghost btn-sm" onClick={autoFill} disabled={!items.bills.length || settles <= 0}>
                   <ArrowDownNarrowWide size={14} className="mr-1" />{t("Fill oldest first")}</button>
-                <button className="btn-ghost btn-sm" onClick={() => setAlloc({})} disabled={!picked}>
+                <button className="btn-ghost btn-sm" onClick={() => setPicks({})} disabled={!picked}>
                   <Eraser size={14} className="mr-1" />{t("Clear")}</button>
               </>}
-              {items.bills.length > 0 && (
+              {isPay && items.bills.length > 0 && (
                 <button className={`filter-btn btn-sm ${handPick ? "tone-warn on" : "tone-info"}`}
                   onClick={() => { setHandPick(!handPick); setAlloc({}); }}>
                   <Hand size={13} />{handPick ? t("Hide bill picking") : t("Pick bills by hand")}
@@ -259,6 +288,7 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
             <div className="table-wrap">
               <table className="tbl" style={{ minWidth: 680 }}>
                 <thead><tr>
+                  {!isPay && <th style={{ width: 44 }} />}
                   <th style={{ textAlign: "center" }}>{t("Bill no.")}</th>
                   <th style={{ textAlign: "center" }}>{t("Bill date")}</th>
                   <th style={{ textAlign: "center" }}>{t("Due date")}</th>
@@ -268,13 +298,15 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
                   <th style={{ textAlign: "right" }}>{t("Left after")}</th>
                 </tr></thead>
                 <tbody>
-                  {items.bills.map((b) => {
+                  {shownBills.map((b) => {
                     const overdue = b.dueDate < date;
                     const take = preview[b.id] ?? 0;
                     const left = r2(Number(b.open) - take);
                     const untouched = !handPick && take <= 0;
                     return (
                       <tr key={b.id} style={untouched ? { opacity: 0.55 } : undefined}>
+                        {!isPay && <td className="text-center"><input type="checkbox" style={{ width: 20, height: 20 }} checked={b.id in alloc}
+                          aria-label={`${t("Bill no.")} ${b.docNo ?? ""}`} onChange={(e) => tick(b, e.target.checked)} /></td>}
                         <td className="font-mono text-[13px] text-center">{b.docNo ?? "—"}{b.sourceType === "OPENING" && <span className="chip ml-2 bg-slate-100 text-slate-500">{t("Opening")}</span>}</td>
                         <td className="text-center">{fmtDate(b.docDate)}</td>
                         <td className="text-center" style={overdue ? { color: "#b91c1c" } : undefined}>{fmtDate(b.dueDate)}</td>
@@ -282,8 +314,11 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
                         <td className="num">{money(b.open)}</td>
                         <td className="num font-medium">
                           {handPick
-                            ? <input className="inp num" type="number" min={0} max={b.open} style={{ width: 130 }}
-                                value={alloc[b.id] ?? ""} onChange={(e) => setAlloc({ ...alloc, [b.id]: e.target.value })} />
+                            ? <input className="inp num" type="number" min={0} max={b.open} style={{ width: 130 }} aria-label={`${t("This receipt")} ${b.docNo ?? ""}`}
+                                value={alloc[b.id] ?? ""} onChange={(e) => {
+                                  const { [b.id]: _, ...rest } = alloc;
+                                  setPicks(e.target.value === "" ? rest : { ...rest, [b.id]: e.target.value });
+                                }} />
                             : take > 0 ? money(take) : "—"}
                         </td>
                         <td className="num">
@@ -295,21 +330,24 @@ export default function PaymentsView({ dir }: { dir: Dir }) {
                     );
                   })}
                   {items.bills.length === 0 && (
-                    <tr><td colSpan={7} className="muted text-sm" style={{ padding: 14 }}>{t("No open bills. The whole amount goes on account as an advance.")}</td></tr>
+                    <tr><td colSpan={isPay ? 7 : 8} className="muted text-sm" style={{ padding: 14 }}>{t("No open bills. The whole amount goes on account as an advance.")}</td></tr>
                   )}
                 </tbody>
                 <tfoot><tr>
-                  <td colSpan={5} className="text-right">{t("Settled against bills")}</td>
+                  <td colSpan={isPay ? 5 : 6} className="text-right">{t("Settled against bills")}</td>
                   <td className="num font-medium">{money(previewTotal)}</td>
                   <td />
                 </tr><tr>
-                  <td colSpan={5} className="text-right">{t("Advance / on account")}</td>
+                  <td colSpan={isPay ? 5 : 6} className="text-right">{t("Advance / on account")}</td>
                   <td className="num font-medium" style={advance < 0 ? { color: "#b91c1c" } : undefined}>{money(advance)}</td>
                   <td />
                 </tr></tfoot>
               </table>
             </div>
-            <div className="h-4 leading-4 text-[12px] mt-1" style={{ color: "#b91c1c" }}>{allocErr ?? ""}</div>
+            {!isPay && items.bills.length > 0 && <label className="flex items-center gap-2 mt-3" style={{ cursor: "pointer" }}>
+              <input type="checkbox" style={{ width: 20, height: 20 }} checked={onAccount} onChange={(e) => setOnAccount(e.target.checked)} />
+              <b>{t("Advance, no bill")}</b> <span className="muted text-sm">{t("Money that is not against a bill stays with the customer as an advance.")}</span></label>}
+            <div className={`h-4 leading-4 text-[12px] mt-1 ${check.bad("alloc")}`} style={{ color: "#b91c1c" }}>{allocErr ?? ""}</div>
           </div>
         )}
 

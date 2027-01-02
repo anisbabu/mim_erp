@@ -97,12 +97,12 @@ public class BillService implements ApplicationRunner {
     public int rebuild() {
         // remember hand-picked matches by what the items come from (journal or opening + ledger), not their ids
         List<Map<String, Object>> manual = jdbc.queryForList("""
-            select b.journal_id as bj, b.opening_id as bo, b.account_id as acc, c.journal_id as cj, c.opening_id as co, x.amount
+            select b.journal_id as bj, b.opening_id as bo, b.opening_bill_id as bb, b.account_id as acc, c.journal_id as cj, c.opening_id as co, x.amount
             from bill_allocation x join party_item b on b.id = x.bill_id join party_item c on c.id = x.credit_id
             where x.manual order by x.created_at
         """);
         List<Map<String, Object>> held = jdbc.queryForList(
-            "select journal_id, opening_id, account_id, kind from party_item where hold_auto");
+            "select journal_id, opening_id, opening_bill_id, account_id, kind from party_item where hold_auto");
         jdbc.update("delete from bill_allocation");
         jdbc.update("delete from party_item");
         syncOpenings();
@@ -128,13 +128,13 @@ public class BillService implements ApplicationRunner {
         record Pair(UUID bill, UUID credit, BigDecimal amount) {}
         List<Pair> pairs = new ArrayList<>();
         for (Map<String, Object> m : manual) {
-            UUID b = findItem((UUID) m.get("bj"), (UUID) m.get("bo"), (UUID) m.get("acc"), "BILL");
-            UUID c = findItem((UUID) m.get("cj"), (UUID) m.get("co"), (UUID) m.get("acc"), "CREDIT");
+            UUID b = findItem((UUID) m.get("bj"), (UUID) m.get("bo"), (UUID) m.get("bb"), (UUID) m.get("acc"), "BILL");
+            UUID c = findItem((UUID) m.get("cj"), (UUID) m.get("co"), null, (UUID) m.get("acc"), "CREDIT");
             if (b != null && c != null) pairs.add(new Pair(b, c, bd(m.get("amount"))));
         }
         Set<UUID> holds = new LinkedHashSet<>();
         for (Map<String, Object> h : held) {
-            UUID id = findItem((UUID) h.get("journal_id"), (UUID) h.get("opening_id"), (UUID) h.get("account_id"), (String) h.get("kind"));
+            UUID id = findItem((UUID) h.get("journal_id"), (UUID) h.get("opening_id"), (UUID) h.get("opening_bill_id"), (UUID) h.get("account_id"), (String) h.get("kind"));
             if (id != null) holds.add(id);
         }
         if (pairs.isEmpty() && holds.isEmpty()) return;
@@ -155,12 +155,12 @@ public class BillService implements ApplicationRunner {
         for (UUID id : freed) fifo(id);
     }
 
-    private UUID findItem(UUID journalId, UUID openingId, UUID accountId, String kind) {
+    private UUID findItem(UUID journalId, UUID openingId, UUID openingBillId, UUID accountId, String kind) {
         List<UUID> r = journalId != null
             ? jdbc.queryForList("select id from party_item where journal_id = ? and account_id = ? and kind = ? order by amount desc limit 1",
                 UUID.class, journalId, accountId, kind)
-            : jdbc.queryForList("select id from party_item where opening_id = ? and account_id = ? and kind = ? limit 1",
-                UUID.class, openingId, accountId, kind);
+            : jdbc.queryForList("select id from party_item where opening_id = ? and account_id = ? and kind = ? and opening_bill_id is not distinct from ?::uuid limit 1",
+                UUID.class, openingId, accountId, kind, openingBillId == null ? null : openingBillId.toString());
         return r.isEmpty() ? null : r.get(0);
     }
 
@@ -404,35 +404,103 @@ public class BillService implements ApplicationRunner {
      * those a year close carried forward are already in the books as the earlier year's items.
      */
     @Transactional
-    public void syncOpenings() {
+    public void syncOpenings() { syncOpenings(null); }
+
+    /** What an opening balance should stand for: bills of the old software by their number, and the rest (key null) as "OPENING". */
+    private record Wanted(String docNo, LocalDate date, LocalDate due, BigDecimal amount) {}
+
+    /** @param account one party ledger, or null for all */
+    void syncOpenings(UUID account) {
+        String only = account == null ? null : account.toString();
         List<Map<String, Object>> rows = jdbc.queryForList("""
-            select ob.id, ob.account_id, ob.debit - ob.credit as net, a.party_type, a.party_id, fy.start_date
+            select ob.id, ob.account_id, ob.financial_year_id, ob.debit - ob.credit as net, a.party_type, a.party_id, fy.start_date
             from opening_balance ob
             join account a on a.id = ob.account_id and a.party_type is not null
             join financial_year fy on fy.id = ob.financial_year_id
-            where ob.debit - ob.credit <> 0
+            where ob.debit - ob.credit <> 0 and (?::uuid is null or ob.account_id = ?::uuid)
               and not exists (select 1 from financial_year p where p.status = 'CLOSED' and p.end_date < fy.start_date)
-        """);
+        """, only, only);
+        Map<List<Object>, List<Map<String, Object>>> old = new HashMap<>();
+        for (Map<String, Object> b : jdbc.queryForList("""
+                select b.id, b.account_id, b.financial_year_id, b.bill_no, b.bill_date, b.due_date,
+                       b.amount - coalesce((select sum(r.amount) from opening_bill_receipt r where r.opening_bill_id = b.id), 0) as open_amount
+                from opening_bill b where (?::uuid is null or b.account_id = ?::uuid) order by b.bill_date, b.bill_no
+                """, only, only))
+            old.computeIfAbsent(List.of(b.get("account_id"), b.get("financial_year_id")), k -> new ArrayList<>()).add(b);
+
         Set<UUID> keep = new HashSet<>();
         for (Map<String, Object> r : rows) {
-            UUID obId = (UUID) r.get("id");
             BigDecimal net = bd(r.get("net"));
-            String pt = (String) r.get("party_type");
-            String kind = ("CUSTOMER".equals(pt) == (net.signum() > 0)) ? "BILL" : "CREDIT";
-            List<Map<String, Object>> cur = jdbc.queryForList("select id, kind, amount from party_item where opening_id = ?", obId);
-            if (!cur.isEmpty() && kind.equals(cur.get(0).get("kind")) && bd(cur.get(0).get("amount")).compareTo(net.abs()) == 0) {
-                keep.add((UUID) cur.get(0).get("id"));
+            String kind = ("CUSTOMER".equals(r.get("party_type")) == (net.signum() > 0)) ? "BILL" : "CREDIT";
+            LocalDate start = ((java.sql.Date) r.get("start_date")).toLocalDate();
+            Map<UUID, Wanted> wanted = new LinkedHashMap<>();
+            BigDecimal rest = net.abs();
+            List<Map<String, Object>> bills = "BILL".equals(kind) ? old.getOrDefault(List.of(r.get("account_id"), r.get("financial_year_id")), List.of()) : List.of();
+            BigDecimal sum = bills.stream().map(b -> bd(b.get("open_amount"))).reduce(BigDecimal.ZERO, BigDecimal::add);
+            if (sum.compareTo(rest) <= 0) {
+                for (Map<String, Object> b : bills)
+                    wanted.put((UUID) b.get("id"), new Wanted((String) b.get("bill_no"), ((java.sql.Date) b.get("bill_date")).toLocalDate(), ((java.sql.Date) b.get("due_date")).toLocalDate(), bd(b.get("open_amount"))));
+                rest = rest.subtract(sum);
+            } else log.warn("Old bills of ledger {} are more than its opening balance; kept as one opening item", r.get("account_id"));
+            if (rest.signum() > 0) wanted.put(null, new Wanted("OPENING", start, start, rest));
+            keep.addAll(syncOpening(r, kind, wanted));
+        }
+        for (UUID s : jdbc.queryForList("select id from party_item where source_type = 'OPENING' and (?::uuid is null or account_id = ?::uuid)", UUID.class, only, only))
+            if (!keep.contains(s)) jdbc.update("delete from party_item where id = ?", s);
+    }
+
+    /** Items already right, or that can take the new amount, stay with their receipts; only the others are made new. */
+    private List<UUID> syncOpening(Map<String, Object> r, String kind, Map<UUID, Wanted> wanted) {
+        UUID obId = (UUID) r.get("id");
+        List<UUID> keep = new ArrayList<>(), settle = new ArrayList<>();
+        Map<UUID, Wanted> missing = new LinkedHashMap<>(wanted);
+        for (Map<String, Object> i : jdbc.queryForList("select id, kind, amount, opening_bill_id from party_item where opening_id = ?", obId)) {
+            UUID id = (UUID) i.get("id"), bill = (UUID) i.get("opening_bill_id");
+            Wanted w = missing.get(bill);
+            BigDecimal amount = bd(i.get("amount"));
+            if (w == null || !kind.equals(i.get("kind")) || amount.subtract(open(id)).compareTo(w.amount()) > 0) {
+                jdbc.update("delete from party_item where id = ?", id);
                 continue;
             }
-            jdbc.update("delete from party_item where opening_id = ?", obId);
-            LocalDate d = ((java.sql.Date) r.get("start_date")).toLocalDate();
-            UUID id = insertItem(pt, (UUID) r.get("party_id"), (UUID) r.get("account_id"), kind, "OPENING", obId,
-                null, obId, "OPENING", d, d, net.abs());
+            jdbc.update("update party_item set doc_no = ?, doc_date = ?, due_date = ?, amount = ? where id = ? and (doc_no, doc_date, due_date, amount) is distinct from (?::varchar, ?::date, ?::date, ?::numeric)",
+                w.docNo(), w.date(), w.due(), w.amount(), id, w.docNo(), w.date(), w.due(), w.amount());
+            if (amount.compareTo(w.amount()) < 0) settle.add(id);
+            missing.remove(bill);
             keep.add(id);
-            fifo(id);
         }
-        List<UUID> stale = jdbc.queryForList("select id from party_item where source_type = 'OPENING'", UUID.class);
-        for (UUID s : stale) if (!keep.contains(s)) jdbc.update("delete from party_item where id = ?", s);
+        missing.forEach((bill, w) -> {
+            UUID id = insertItem((String) r.get("party_type"), (UUID) r.get("party_id"), (UUID) r.get("account_id"), kind, "OPENING", obId, null, obId, w.docNo(), w.date(), w.due(), w.amount());
+            if (bill != null) jdbc.update("update party_item set opening_bill_id = ? where id = ?", bill, id);
+            keep.add(id); settle.add(id);
+        });
+        settle.forEach(this::fifo);
+        return keep;
+    }
+
+    /** The old bills of a customer can only be a part of the opening balance. */
+    void checkOldBills(UUID yearId, UUID accountId, BigDecimal opening) {
+        BigDecimal sum = jdbc.queryForObject("""
+            select coalesce(sum(b.amount - coalesce((select sum(r.amount) from opening_bill_receipt r where r.opening_bill_id = b.id), 0)), 0)
+            from opening_bill b where b.account_id = ? and b.financial_year_id = ?
+        """, BigDecimal.class, accountId, yearId);
+        if (sum != null && sum.signum() > 0 && sum.compareTo(opening) > 0) {
+            String name = jdbc.queryForObject("select name from account where id = ?", String.class, accountId);
+            throw new ApiException(name + ": the old bills come to " + sum.toPlainString() + ", more than the opening balance " + opening.toPlainString());
+        }
+    }
+
+    /**
+     * Money from a customer goes against the bill numbers the user picked. Money without a bill is taken only when
+     * the user says it is an advance, or when nothing is open.
+     */
+    public void mustChooseBills(UUID customerId, BigDecimal settles, List<Alloc> picks, boolean onAccount) {
+        if (onAccount) return;
+        BigDecimal open = bd(openItems("CUSTOMER", customerId).get("billTotal"));
+        if (open.signum() <= 0) return;
+        BigDecimal picked = picks == null ? BigDecimal.ZERO : picks.stream().map(a -> bd(a.amount())).reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (picked.signum() == 0) throw new ApiException("Choose the bill number this money is for, or tick \"Advance, no bill\"");
+        if (picked.compareTo(settles) < 0)
+            throw new ApiException(settles.subtract(picked).toPlainString() + " is not set against a bill. Choose another bill, or tick \"Advance, no bill\"");
     }
 
     // ------------------------------------------------------------------ reads

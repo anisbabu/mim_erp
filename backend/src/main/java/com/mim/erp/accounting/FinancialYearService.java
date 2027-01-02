@@ -65,6 +65,7 @@ public class FinancialYearService {
                 n.setFinancialYearId(financialYearId); n.setAccountId(accountId); return n; });
         ob.setDebit(debit == null ? BigDecimal.ZERO : debit);
         ob.setCredit(credit == null ? BigDecimal.ZERO : credit);
+        bills.checkOldBills(financialYearId, accountId, ob.getDebit().subtract(ob.getCredit()));
         OpeningBalance saved = openings.saveAndFlush(ob);
         bills.syncOpenings();   // bill-wise OPENING item for party ledgers
         return saved;

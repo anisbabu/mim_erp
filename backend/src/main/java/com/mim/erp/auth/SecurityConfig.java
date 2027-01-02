@@ -113,6 +113,7 @@ public class SecurityConfig {
                     .hasAnyRole("MANAGER", "ADMIN")
                 .requestMatchers(HttpMethod.PUT, "/api/accounting/approval-settings").hasRole("ADMIN")
                 .requestMatchers("/api/accounting/reclassify-sales").hasRole("ADMIN")
+                .requestMatchers("/api/accounting/opening-bills", "/api/accounting/opening-bills/**").hasAnyRole("ACCOUNTANT", "ADMIN")
                 .requestMatchers(HttpMethod.POST, "/api/accounting/contra", "/api/accounting/bills/match",
                     "/api/accounting/bills/*/unmatch").hasAnyRole("ACCOUNTANT", "ADMIN")
                 // cash movements
