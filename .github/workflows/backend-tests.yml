@@ -1,0 +1,33 @@
+name: Backend tests
+
+on:
+  pull_request:
+    branches: [master]
+    paths: ["backend/**", ".github/workflows/backend-tests.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2]
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "23"
+          cache: maven
+      - name: Run a third of the test classes
+        run: |
+          L=$(find src/test/java -name '*Test.java' -printf '%f\n' | sed 's/\.java$//' | sort | awk "NR%3==${{ matrix.part }}" | paste -sd,)
+          echo "$L"
+          mvn -B -ntp test -Dtest="$L"
