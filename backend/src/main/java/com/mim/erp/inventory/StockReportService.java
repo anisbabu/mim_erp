@@ -42,7 +42,7 @@ public class StockReportService {
               from stock_layer where qty_remaining > 0 group by product_id
             ), cm as (
               select sl.product_id, sum(sl.qty_pending) qty
-              from so_line sl join sales_order so on so.id = sl.so_id
+              from so_line sl join sales_order so on so.id = sl.so_id join product sp on sp.id = sl.product_id and not sp.is_service
               where sl.qty_pending > 0 and so.status <> 'CANCELLED' group by sl.product_id
             ), oo as (
               select pl.product_id, sum(pl.qty_balance) qty

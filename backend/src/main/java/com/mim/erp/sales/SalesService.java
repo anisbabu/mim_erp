@@ -214,10 +214,18 @@ public class SalesService {
         boolean anyPending = false, anyDelivered = false;
         // the part taken today is delivered from its warehouse; the rest stays pending on the same line
         List<SalesDtos.Allocation> deliverNow = new ArrayList<>();
+        // a service is never picked up: it is done with the goods taken now, or at once when the sale has no goods
+        Set<UUID> services = products.findAllById(req.allocations().stream().map(SalesDtos.Allocation::productId).toList())
+            .stream().filter(Product::isService).map(Product::getId).collect(Collectors.toSet());
+        var firstGoods = req.allocations().stream()
+            .filter(a -> !services.contains(a.productId()) && a.deliverNow().signum() > 0).findFirst().orElse(null);
+        boolean servicesNow = firstGoods != null || req.allocations().stream().allMatch(a -> services.contains(a.productId()));
+        UUID servicesWith = firstGoods == null ? null : firstGoods.warehouseId();
         for (var a : req.allocations()) {
-            if (a.warehouseId() == null && a.deliverQty() != null && a.deliverQty().signum() > 0)
+            boolean service = services.contains(a.productId());
+            if (!service && a.warehouseId() == null && a.deliverQty() != null && a.deliverQty().signum() > 0)
                 throw new ApiException("Choose a warehouse for the quantity taken now");
-            BigDecimal now = a.deliverNow();
+            BigDecimal now = !service ? a.deliverNow() : servicesNow ? a.qty() : BigDecimal.ZERO;
             if (now.signum() < 0 || now.compareTo(a.qty()) > 0)
                 throw new ApiException("Take-now quantity must be between 0 and the ordered quantity");
             BigDecimal pending = a.qty().subtract(now);
@@ -226,7 +234,7 @@ public class SalesService {
             if (now.signum() > 0) {
                 BigDecimal disc = a.discountAmt() == null || now.compareTo(a.qty()) == 0 ? a.discountAmt()
                     : a.discountAmt().multiply(now).divide(a.qty(), 2, RoundingMode.HALF_UP);
-                deliverNow.add(new SalesDtos.Allocation(a.productId(), a.warehouseId(), now, a.unitPrice(), disc,
+                deliverNow.add(new SalesDtos.Allocation(a.productId(), service ? servicesWith : a.warehouseId(), now, a.unitPrice(), disc,
                     a.groupNo(), a.groupName(), a.groupNameBn(), a.groupQty(), a.serviceCost(), a.serviceSupplierId()));
             }
             SoLine sl = new SoLine();
@@ -251,8 +259,8 @@ public class SalesService {
         }
         orders.save(so);
 
-        Map<UUID, List<SalesDtos.Allocation>> byWarehouse = deliverNow.stream()
-            .collect(Collectors.groupingBy(SalesDtos.Allocation::warehouseId));
+        Map<UUID, List<SalesDtos.Allocation>> byWarehouse = new LinkedHashMap<>();   // null key = only services
+        deliverNow.forEach(a -> byWarehouse.computeIfAbsent(a.warehouseId(), k -> new ArrayList<>()).add(a));
 
         List<UUID> challanIds = new ArrayList<>();
         List<DcLine> deliveredLines = new ArrayList<>();
@@ -304,7 +312,7 @@ public class SalesService {
     @Transactional(readOnly = true)
     public List<SalesDtos.PickupView> orderPickups(UUID soId) {
         List<DeliveryChallan> dcs = challans.findBySoIdWithLines(soId).stream()
-            .filter(dc -> !"CANCELLED".equals(dc.getStatus())).toList();
+            .filter(dc -> !"CANCELLED".equals(dc.getStatus()) && hasGoods(dc)).toList();
 
         Set<UUID> pids = dcs.stream().flatMap(dc -> dc.getLines().stream().map(DcLine::getProductId))
             .collect(Collectors.toSet());
@@ -321,7 +329,7 @@ public class SalesService {
                 .thenComparing(DeliveryChallan::getDcNo, Comparator.nullsLast(Comparator.naturalOrder())))
             .map(dc -> {
                 Map<UUID, BigDecimal> qtyByProduct = new LinkedHashMap<>();
-                for (DcLine l : dc.getLines())
+                for (DcLine l : goodsLines(dc))
                     qtyByProduct.merge(l.getProductId(), l.getQty(), BigDecimal::add);
                 List<SalesDtos.PickupLine> lines = qtyByProduct.entrySet().stream()
                     .map(e -> new SalesDtos.PickupLine(e.getKey(), productNames.getOrDefault(e.getKey(), "—"), e.getValue()))
@@ -407,6 +415,21 @@ public class SalesService {
         boolean allPending = so.getLines().stream().allMatch(sl -> sl.getQtyPending().compareTo(sl.getQty()) == 0);
         so.setStatus(!anyPending ? "DELIVERED" : allPending ? "PENDING" : "PARTIALLY_DELIVERED");
         return closeIfPaid(so);
+    }
+
+    /** The challan lines that are picked up. A service (Pasting) is on the challan only for the books: it has no stock layer. */
+    private static List<DcLine> goodsLines(DeliveryChallan dc) {
+        return dc.getLines().stream().filter(l -> l.getStockLayerId() != null).toList();
+    }
+
+    private static boolean hasGoods(DeliveryChallan dc) { return !goodsLines(dc).isEmpty(); }
+
+    /** Nothing but services still open (the goods were edited off the sale): nobody picks those up, so finish them here. */
+    private SalesOrder finishServices(SalesOrder so) {
+        List<SoLine> open = so.getLines().stream().filter(l -> l.getQtyPending().signum() > 0).toList();
+        if (open.isEmpty() || !open.stream().allMatch(this::isService)) return so;
+        return fulfillOrder(so.getId(), new SalesDtos.FulfillRequest(open.stream()
+            .map(l -> new SalesDtos.FulfillLine(l.getId(), null, l.getQtyPending())).toList()));
     }
 
     private boolean isService(SoLine sl) {
@@ -612,8 +635,13 @@ public class SalesService {
     public java.util.List<DeliveryChallan> allChallans() {
         AppUser u = currentUser.me();
         return "SALESPERSON".equals(u.getRole())
-            ? challans.findBySalespersonIdOrderByChallanDateDescTokenNoDesc(u.getId())
-            : challans.findAllByOrderByChallanDateDescTokenNoDesc();
+            ? picked(challans.findBySalespersonIdOrderByChallanDateDescTokenNoDesc(u.getId()))
+            : picked(challans.findAllByOrderByChallanDateDescTokenNoDesc());
+    }
+
+    /** Without the challans that hold only services: those have no warehouse and no token to show. */
+    private static List<DeliveryChallan> picked(List<DeliveryChallan> all) {
+        return all.stream().filter(dc -> dc.getWarehouseId() != null).toList();
     }
 
     // ===================================================================
@@ -807,7 +835,7 @@ public class SalesService {
             addSale(legs, diff, BigDecimal.ZERO, BigDecimal.ZERO, SALES_DISCOUNT, diff);
             accounting.post(today, "Transport changed on " + so.getSoNo() + " - " + why, "SALES_DELIVERY", so.getId(), legs);
         }
-        return closeIfPaid(so);
+        return finishServices(closeIfPaid(so));
     }
 
     /** Cancel a sale nothing has been delivered on: everything it posted is reversed (cash taken goes back). */
@@ -872,7 +900,7 @@ public class SalesService {
             // every token this invoice covers: "Against Ref 12, 13" (token numbers —
             // the customer holds the token; an old challan with no token falls back to its challan number)
             String dcNos = challans.findBySoIdWithLines(soId).stream()
-                .filter(dc -> !"CANCELLED".equals(dc.getStatus()))
+                .filter(dc -> !"CANCELLED".equals(dc.getStatus()) && hasGoods(dc))
                 .map(dc -> dc.getTokenNo() != null ? dc.getTokenNo() : dc.getDcNo()).filter(Objects::nonNull).distinct()
                 .sorted(Comparator.comparing(SalesService::shortDocNo, Comparator.comparingLong(n -> n.matches("\\d+") ? Long.parseLong(n) : Long.MAX_VALUE)))
                 .map(SalesService::shortDocNo).collect(Collectors.joining(", "));
@@ -919,7 +947,7 @@ public class SalesService {
             .orElseThrow(() -> new ApiException("Sales order not found"));
 
         List<DeliveryChallan> dcList = onlyChallans(challans.findBySoIdWithLines(soId), dcIds);
-        if (dcList.isEmpty()) throw new ApiException("No challans found for this order");
+        if (dcList.isEmpty()) throw new ApiException("No goods were picked up on this sale, so there is no token or challan");
 
         var custOpt = customers.findById(so.getCustomerId());
         DeliveryInfo delivery = resolveDelivery(so, custOpt.orElse(null));
@@ -1010,7 +1038,7 @@ public class SalesService {
             .orElseThrow(() -> new ApiException("Sales order not found"));
 
         List<DeliveryChallan> dcList = onlyChallans(challans.findBySoIdWithLines(soId), dcIds);
-        if (dcList.isEmpty()) throw new ApiException("No challans found for this order");
+        if (dcList.isEmpty()) throw new ApiException("No goods were picked up on this sale, so there is no token or challan");
         return tokenPdf(so, dcList, bn, true);
     }
 
@@ -1047,8 +1075,8 @@ public class SalesService {
 
     /** dcIds = only these challans of the order (the pickup just made from "Take Now"); null/empty = all. */
     private static List<DeliveryChallan> onlyChallans(List<DeliveryChallan> all, List<UUID> dcIds) {
-        if (dcIds != null && !dcIds.isEmpty()) return all.stream().filter(dc -> dcIds.contains(dc.getId())).toList();
-        return all.stream().filter(dc -> !"CANCELLED".equals(dc.getStatus())).toList();   // a changed token is not printed again
+        if (dcIds != null && !dcIds.isEmpty()) return all.stream().filter(dc -> dcIds.contains(dc.getId()) && hasGoods(dc)).toList();
+        return all.stream().filter(dc -> !"CANCELLED".equals(dc.getStatus()) && hasGoods(dc)).toList();   // a changed token is not printed again
     }
 
     /** Dispatch token for one pickup only — a customer who collects an order in parts gets a token per pickup. */
@@ -1083,7 +1111,7 @@ public class SalesService {
         m.put("warehouse", w == null ? null : w.getName());
         m.put("warehouseBn", w == null ? null : w.getNameBn());
         Map<UUID, BigDecimal> qty = new LinkedHashMap<>(), disc = new HashMap<>(), price = new HashMap<>();
-        for (DcLine l : dc.getLines()) {
+        for (DcLine l : goodsLines(dc)) {   // no services at the gate: nobody hands those over
             qty.merge(l.getProductId(), l.getQty(), BigDecimal::add);
             disc.merge(l.getProductId(), l.getDiscountAmt() == null ? BigDecimal.ZERO : l.getDiscountAmt(), BigDecimal::add);
             price.putIfAbsent(l.getProductId(), l.getUnitPrice());
@@ -1203,7 +1231,7 @@ public class SalesService {
             BigDecimal take = want.min(delivered(sl));
             if (take.signum() <= 0) continue;
             sl.setQtyPending(sl.getQtyPending().add(take));
-            offLine.put(sl.getId(), take);
+            if (!isService(sl)) offLine.put(sl.getId(), take);   // a service stays on the sale and goes with the new token
             remove.put(sl.getProductId(), want.subtract(take));
         }
         if (remove.values().stream().anyMatch(v -> v.signum() > 0))
@@ -1644,7 +1672,7 @@ public class SalesService {
         for (DeliveryChallan dc : dcs) {
             String wh = whNames.isEmpty() ? null : whNames.getOrDefault(dc.getWarehouseId(), "—");
             UUID whKey = whNames.isEmpty() ? null : dc.getWarehouseId();   // no headings = merge across warehouses
-            for (DcLine l : dc.getLines()) {
+            for (DcLine l : goodsLines(dc)) {
                 Integer gno = l.getGroupNo();
                 if (gno != null) {
                     String name = bn && l.getGroupNameBn() != null && !l.getGroupNameBn().isBlank()

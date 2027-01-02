@@ -58,7 +58,7 @@ public class CustomerInsightService {
         out.put("waiting", jdbc.queryForList("""
             select so.id as so_id, so.so_no, so.order_date, coalesce(p.full_name, p.name) as product, l.qty, l.qty_pending
             from so_line l join sales_order so on so.id = l.so_id join product p on p.id = l.product_id
-            where so.customer_id = ? and l.qty_pending > 0 and so.status not in ('CANCELLED', 'CLOSED')
+            where so.customer_id = ? and l.qty_pending > 0 and not p.is_service and so.status not in ('CANCELLED', 'CLOSED')
             order by so.order_date, so.so_no, l.line_no
         """, customerId));
 

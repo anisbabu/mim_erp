@@ -160,22 +160,23 @@ class SalesPostingTest {
         assertBillsMatchLedger(c);
     }
 
-    /** Pasting: who did it and their pay are not known at the sale, so only the sale is booked. */
+    /** Pasting: who did it and their pay are not known at the sale, so only the sale is booked - at once, nobody picks it up. */
     @Test
-    void serviceWithoutVendorBooksTheSaleAndNoCost() {
+    void saleOfOnlyServicesNeedsNoPickup() {
         UUID c = customer();
-        UUID pasting = UUID.randomUUID();
-        jdbc.update("insert into product (id, sku, name, type, is_service) values (?,?,?, 'HARDWARE', true)",
-            pasting, "S" + pasting.toString().substring(0, 8), "Test pasting");
-        var r = order(c, "CREDIT", null, new SalesDtos.Allocation(pasting, null, bd("3"), bd("50"), null));
-        fulfil(r.soId(), "3");
+        var r = order(c, "CREDIT", null, new SalesDtos.Allocation(pasting(), null, bd("3"), bd("50"), null));
 
+        assertThat(jdbc.queryForObject("select status from sales_order where id = ?", String.class, r.soId())).isEqualTo("DELIVERED");
         assertThat(revenue(r.soId())).isEqualByComparingTo("150");
         assertThat(ledgers.customerBalance(c)).isEqualByComparingTo("150");
         assertThat(jdbc.queryForObject("""
             select count(*) from journal_line jl join journal_entry je on je.id = jl.journal_id join account a on a.id = jl.account_id
             where a.code in ('5000', '5050', '1200') and (je.source_id = ? or je.source_id in (select id from delivery_challan where so_id = ?))
         """, Integer.class, r.soId(), r.soId())).isZero();
+        assertThat(sales.orderPickups(r.soId())).isEmpty();
+        assertThat(sales.allChallans()).noneMatch(d -> r.soId().equals(d.getSoId()));
+        assertThatThrownBy(() -> sales.generateWarehouseTokenPdf(r.soId(), false, null)).hasMessageContaining("No goods");
+        assertThat(sales.generateInvoicePdf(r.soId(), false)).isNotEmpty();
         assertBillsMatchLedger(c);
     }
 
@@ -199,21 +200,45 @@ class SalesPostingTest {
         assertBillsMatchLedger(c);
     }
 
+    /** Cash sale of a service: the money and the sale are booked together, no advance is left on the customer. */
     @Test
-    void serviceAloneNeedsNoWarehouse() {
+    void cashSaleOfAServiceLeavesNoAdvance() {
         UUID c = customer();
-        var r = order(c, "CREDIT", null, new SalesDtos.Allocation(pasting(), null, bd("1"), bd("50"), null));
-        UUID line = jdbc.queryForObject("select id from so_line where so_id = ?", UUID.class, r.soId());
-        sales.fulfillOrder(r.soId(), new SalesDtos.FulfillRequest(List.of(new SalesDtos.FulfillLine(line, null, bd("1")))));
-
-        assertThat(jdbc.queryForObject("select warehouse_id from delivery_challan where so_id = ?", UUID.class, r.soId())).isNull();
+        var r = order(c, "CASH", null, new SalesDtos.Allocation(pasting(), null, bd("1"), bd("50"), null));
         assertThat(revenue(r.soId())).isEqualByComparingTo("50");
-        for (boolean bn : new boolean[]{false, true}) {
-            assertThat(sales.generateWarehouseTokenPdf(r.soId(), bn, null)).isNotEmpty();
-            assertThat(sales.generateOrderChallanPdf(r.soId(), bn, null)).isNotEmpty();
-            assertThat(sales.generateInvoicePdf(r.soId(), bn)).isNotEmpty();
-        }
-        assertThat(sales.orderPickups(r.soId())).hasSize(1);
+        assertThat(ledgers.customerBalance(c)).isEqualByComparingTo("0");
+    }
+
+    /** The customer wants other goods at the gate: the token changes, the service stays on the sale and in the books. */
+    @Test
+    void changingATokenKeepsTheService() {
+        UUID c = customer(), pasting = pasting();
+        var r = order(c, "CREDIT", null, later("2", "100", null), new SalesDtos.Allocation(pasting, null, bd("3"), bd("50"), null));
+        fulfil(r.soId(), "2");
+        UUID dc = sales.orderPickups(r.soId()).get(0).dcId();
+        assertThat(sales.orderPickups(r.soId()).get(0).lines()).hasSize(1);          // the goods only
+        assertThat((List<?>) sales.gateView(dc).get("items")).hasSize(1);
+
+        UUID goods = later("2", "100", null).productId();
+        sales.changeTokenProducts(dc, new SalesDtos.ChangeTokenRequest(
+            List.of(new SalesDtos.EditLine(null, goods, bd("1"), bd("100"), null)), "takes one less"));
+        assertThat(jdbc.queryForObject("select sum(qty) from so_line where so_id = ? and product_id = ?", BigDecimal.class, r.soId(), pasting)).isEqualByComparingTo("3");
+        assertThat(jdbc.queryForObject("select sum(qty_pending) from so_line where so_id = ?", BigDecimal.class, r.soId())).isEqualByComparingTo("0");
+        assertThat(ledgers.customerBalance(c)).isEqualByComparingTo("250");
+        assertBillsMatchLedger(c);
+    }
+
+    /** All goods edited off the sale before pickup: the service that is left finishes by itself. */
+    @Test
+    void serviceLeftAfterAnEditFinishesByItself() {
+        UUID c = customer(), pasting = pasting();
+        var r = order(c, "CREDIT", null, later("2", "100", null), new SalesDtos.Allocation(pasting, null, bd("3"), bd("50"), null));
+        UUID line = jdbc.queryForObject("select id from so_line where so_id = ? and product_id = ?", UUID.class, r.soId(), pasting);
+        sales.editOrder(r.soId(), new SalesDtos.EditOrderRequest(null, List.of(new SalesDtos.EditLine(line, pasting, bd("3"), bd("50"), null)),
+            null, null, "only the pasting", null, null));
+        assertThat(jdbc.queryForObject("select status from sales_order where id = ?", String.class, r.soId())).isEqualTo("DELIVERED");
+        assertThat(revenue(r.soId())).isEqualByComparingTo("150");
+        assertBillsMatchLedger(c);
     }
 
     @Test
