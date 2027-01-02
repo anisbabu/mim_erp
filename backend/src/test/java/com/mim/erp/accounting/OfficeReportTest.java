@@ -24,6 +24,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Cash Book (Detail) and Debtor Wise Profitability must agree with the ledgers. */
 @SpringBootTest
@@ -36,6 +37,7 @@ class OfficeReportTest {
 
     @Autowired OfficeReportService reports;
     @Autowired ReportService books;
+    @Autowired SupplierSalesService supplierSales;
     @Autowired SalesService sales;
     @Autowired CashService cash;
     @Autowired InventoryService inventory;
@@ -116,6 +118,40 @@ class OfficeReportTest {
         money(books.ledger(ledger, TODAY, TODAY), "closingBalance", "540");
         String pdf = new PdfTextExtractor(new PdfReader(OfficeReportPdf.debtorProfit(reports.debtorProfit(TODAY, TODAY, "group"), false))).getTextFromPage(1);
         assertThat(pdf).contains("Debtor Wise Profitability Statement", "Grand Total");
+    }
+
+    /** Two suppliers on one bill with a discount and transport: the report splits the goods and still ties to the sales register. */
+    @Test
+    void supplierSalesTieToTheSalesRegister() throws Exception {
+        UUID other = UUID.randomUUID();
+        jdbc.update("insert into product (id, sku, name, type) values (?,?,?, 'HARDWARE')", other, "Q" + other.toString().substring(0, 8), "Test board");
+        jdbc.update("update product set supplier_tag = 'SUPER' where id = ?", product);
+        inventory.addLayer(other, warehouse, null, new BigDecimal("100"), new BigDecimal("60"), TODAY, TODAY, "OPENING", null);
+        sales.createOrder(new SalesDtos.CreateOrderRequest(shop, party, user, "CREDIT", List.of(
+            new SalesDtos.Allocation(product, warehouse, new BigDecimal("3"), new BigDecimal("100"), new BigDecimal("20")),
+            new SalesDtos.Allocation(other, warehouse, new BigDecimal("1"), new BigDecimal("50"), null)),
+            "test", "test", "test", new BigDecimal("40"), "Dhaka", "01700-000000", null, null, null));
+        sell("CASH");
+
+        SupplierSalesService.Customer c = supplierSales.customers(TODAY, TODAY, List.of(party)).get(0);
+        assertThat(c.bills()).isEqualTo(2);
+        assertThat(c.suppliers()).extracting(SupplierSalesService.Supplier::name).containsExactly("SUPER", SupplierSalesService.NO_SUPPLIER);
+        assertThat(c.suppliers().get(0).amount()).isEqualByComparingTo("480");   // 300 - 20 + 200
+        assertThat(c.suppliers().get(0).bills()).isEqualTo(2);
+        assertThat(c.suppliers().get(1).amount()).isEqualByComparingTo("50");
+        @SuppressWarnings("unchecked") Map<String, Object> total = (Map<String, Object>) books.salesRegister(TODAY, TODAY, "ALL", List.of(party)).get("total");
+        assertThat(c.net()).isEqualByComparingTo((BigDecimal) total.get("net")).isEqualByComparingTo("570");
+
+        assertThat(supplierSales.list(TODAY, TODAY, true)).anySatisfy(m -> assertThat(m.get("id")).isEqualTo(party));
+        assertThat(supplierSales.customers(TODAY, TODAY, List.of(UUID.randomUUID()))).isEmpty();
+        for (boolean bn : new boolean[]{false, true}) {
+            byte[] one = supplierSales.print(new SupplierSalesService.PdfRequest(List.of(party), TODAY, TODAY, true, false), bn);
+            if (!bn) assertThat(new PdfTextExtractor(new PdfReader(one)).getTextFromPage(1)).contains("Supplier-wise Sales Report", "Alpha Traders", "SUPER - Bill-wise", "570.00");
+        }
+        var zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(
+            supplierSales.print(new SupplierSalesService.PdfRequest(List.of(party), TODAY, TODAY, false, true), false)));
+        assertThat(zip.getNextEntry().getName()).startsWith("Alpha Traders").endsWith(".pdf");
+        assertThatThrownBy(() -> supplierSales.print(new SupplierSalesService.PdfRequest(List.of(), TODAY, TODAY, true, false), false)).hasMessageContaining("at least one");
     }
 
     @Test

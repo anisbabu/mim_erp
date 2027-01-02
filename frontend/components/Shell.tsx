@@ -91,6 +91,7 @@ const groups: Group[] = [
     { href: "/accounting/fixed-assets", label: "Fixed assets", roles: BOOKS, icon: Package },
     { heading: "Reports" },
     { href: "/accounting/sales-register", label: "Sales register", roles: ["ACCOUNTS_OFFICER", "ACCOUNTANT", "MANAGER", "ADMIN"], icon: ReceiptText },
+    { href: "/accounting/supplier-sales", label: "Supplier-wise sales", roles: ["ACCOUNTANT", "MANAGER", "ADMIN"], icon: ListTree },
     { href: "/accounting/sales-ledger", label: "Sales ledger", roles: ["ACCOUNTS_OFFICER", "ACCOUNTANT", "MANAGER", "ADMIN"], icon: BookOpen },
     { href: "/accounting/daily-due", label: "Daily due & collection", roles: ["ACCOUNTANT", "MANAGER", "ADMIN"], icon: CalendarRange },
     { href: "/accounting/party-statement", label: "Party statement", roles: ["ACCOUNTANT", "MANAGER", "ADMIN"], icon: Contact },
