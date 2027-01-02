@@ -58,10 +58,11 @@ export default function EditSalePage() {
 
   const customerOpts: Option[] = useMemo(() => customers.map((c) => ({ value: c.id, label: dn(c), sublabel: c.code })), [customers, dn]);
   const stockOf = useProductStock();
-  const productOpts: Option[] = useMemo(() => products.filter((p) => !p.service)
+  const productOpts: Option[] = useMemo(() => products.filter((p) => !p.service || p.active !== false)
     .map((p) => ({ value: p.id, label: p.fullName || dn(p), ...stockOf(p).option,
       sublabel: [stockOf(p).text, p.sku].filter(Boolean).join(" · ") })), [products, dn, stockOf]);
 
+  const isService = (l: Line) => !!products.find((p) => p.id === l.productId)?.service;   // e.g. Pasting
   const update = (i: number, patch: Partial<Line>) => setLines((ls) => ls.map((l, k) => (k === i ? { ...l, ...patch } : l)));
   const lineTotal = (l: Line) => Math.round(n(l.qty) * n(l.unitPrice) * 100) / 100 - n(l.discount);
   const goods = lines.reduce((s, l) => s + (l.productId ? lineTotal(l) : 0), 0);
@@ -78,8 +79,10 @@ export default function EditSalePage() {
       if (!(n(l.qty) > 0)) return t("Enter the quantity.") + row;
       if (l.delivered > 0 && n(l.qty) < l.delivered)
         return `${t("Already delivered")}: ${l.delivered}. ${t("The quantity can't be less than that.")}` + row;
+      if (isService(l) && !(n(l.unitPrice) > 0)) return t("Enter the unit price.") + row;
       if (n(l.discount) > n(l.qty) * n(l.unitPrice)) return t("The discount can't be more than the total.") + row;
     }
+    if (used.every(isService)) return t("Add a product. Pasting can't be sold alone.");
     if (!reason.trim()) return t("Write the reason for the change.");
     return null;
   }

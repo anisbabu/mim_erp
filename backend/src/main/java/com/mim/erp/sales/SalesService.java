@@ -214,12 +214,13 @@ public class SalesService {
         boolean anyPending = false, anyDelivered = false;
         // the part taken today is delivered from its warehouse; the rest stays pending on the same line
         List<SalesDtos.Allocation> deliverNow = new ArrayList<>();
-        // a service is never picked up: it is done with the goods taken now, or at once when the sale has no goods
+        // a service is never sold alone and never picked up: it is done with the goods taken now
         Set<UUID> services = products.findAllById(req.allocations().stream().map(SalesDtos.Allocation::productId).toList())
             .stream().filter(Product::isService).map(Product::getId).collect(Collectors.toSet());
         var firstGoods = req.allocations().stream()
             .filter(a -> !services.contains(a.productId()) && a.deliverNow().signum() > 0).findFirst().orElse(null);
-        boolean servicesNow = firstGoods != null || req.allocations().stream().allMatch(a -> services.contains(a.productId()));
+        if (req.allocations().stream().allMatch(a -> services.contains(a.productId()))) throw new ApiException(SERVICE_ALONE);
+        boolean servicesNow = firstGoods != null;
         UUID servicesWith = firstGoods == null ? null : firstGoods.warehouseId();
         for (var a : req.allocations()) {
             boolean service = services.contains(a.productId());
@@ -259,7 +260,7 @@ public class SalesService {
         }
         orders.save(so);
 
-        Map<UUID, List<SalesDtos.Allocation>> byWarehouse = new LinkedHashMap<>();   // null key = only services
+        Map<UUID, List<SalesDtos.Allocation>> byWarehouse = new LinkedHashMap<>();
         deliverNow.forEach(a -> byWarehouse.computeIfAbsent(a.warehouseId(), k -> new ArrayList<>()).add(a));
 
         List<UUID> challanIds = new ArrayList<>();
@@ -424,12 +425,19 @@ public class SalesService {
 
     private static boolean hasGoods(DeliveryChallan dc) { return !goodsLines(dc).isEmpty(); }
 
-    /** Nothing but services still open (the goods were edited off the sale): nobody picks those up, so finish them here. */
+    static final String SERVICE_ALONE = "Add a product. Pasting can't be sold alone.";
+
+    /** Nothing but services still open after an edit (all goods of the sale are out): nobody picks those up, so finish them here. */
     private SalesOrder finishServices(SalesOrder so) {
         List<SoLine> open = so.getLines().stream().filter(l -> l.getQtyPending().signum() > 0).toList();
         if (open.isEmpty() || !open.stream().allMatch(this::isService)) return so;
         return fulfillOrder(so.getId(), new SalesDtos.FulfillRequest(open.stream()
             .map(l -> new SalesDtos.FulfillLine(l.getId(), null, l.getQtyPending())).toList()));
+    }
+
+    private boolean onlyServices(List<SalesDtos.EditLine> lines) {
+        return lines.stream().allMatch(l -> l.productId() != null
+            && products.findById(l.productId()).map(Product::isService).orElse(false));
     }
 
     private boolean isService(SoLine sl) {
@@ -723,6 +731,7 @@ public class SalesService {
         String why = reason(req.reason());
         boolean anyDelivered = so.getLines().stream().anyMatch(l -> delivered(l).signum() > 0);
         if (req.lines() == null || req.lines().isEmpty()) throw new ApiException("A sale needs at least one product");
+        if (onlyServices(req.lines())) throw new ApiException(SERVICE_ALONE);
         BigDecimal before = orderTotal(so);
         BigDecimal oldTransport = so.getTransportAndLifting() == null ? BigDecimal.ZERO : so.getTransportAndLifting();
         UUID oldCustomer = so.getCustomerId();
@@ -766,8 +775,7 @@ public class SalesService {
             Product p = products.findById(e.productId()).orElseThrow(() -> new ApiException("Product not found"));
             boolean changed = line == null || !line.getProductId().equals(e.productId()) || line.getUnitPrice().compareTo(price) != 0;
             if (changed) {
-                if (p.isService() && (line == null || !line.getProductId().equals(e.productId())))
-                    throw new ApiException(name + " is a service - add it on a new sale");
+                if (p.isService() && price.signum() <= 0) throw new ApiException(name + ": enter the unit price");
                 validatePrice(e.productId(), null, price, req.priceOverrideBy());
             }
             if (disc.compareTo(lineNet(e.qty(), price, BigDecimal.ZERO)) > 0)
@@ -1200,7 +1208,8 @@ public class SalesService {
             throw new ApiException(so.getSoNo() + " is a day-end sale - use a sales return instead");
         if ("CANCELLED".equals(so.getStatus())) throw new ApiException(so.getSoNo() + " is cancelled");
         String why = reason(req.reason());
-        if (req.lines() == null || req.lines().isEmpty()) throw new ApiException("Add at least one product for the new token");
+        if (req.lines() == null || req.lines().isEmpty() || onlyServices(req.lines()))
+            throw new ApiException("Add at least one product for the new token");
         String tokenNo = dc.getTokenNo() == null ? dc.getDcNo() : PdfKit.docNo(dc.getTokenNo());
         LocalDate today = LocalDate.now();
 

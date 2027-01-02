@@ -515,6 +515,7 @@ export const DICT: Record<string, { en: string; bn: string }> = {
   "Home": { en: "Home", bn: "হোম" },
   "Select a supplier.": { en: "Select a supplier.", bn: "সরবরাহকারী নির্বাচন করুন।" },
   "Enter the purchase date.": { en: "Enter the purchase date.", bn: "ক্রয়ের তারিখ দিন।" },
+  "Add a product. Pasting can't be sold alone.": { en: "Add a product. Pasting can't be sold alone.", bn: "একটি পণ্য যোগ করুন। পেস্টিং একা বিক্রি করা যায় না।" },
   "Select a product.": { en: "Select a product.", bn: "পণ্য নির্বাচন করুন।" },
   "Enter the quantity.": { en: "Enter the quantity.", bn: "পরিমাণ দিন।" },
   "Enter the unit price (or tick Free).": { en: "Enter the unit price (or tick Free).", bn: "রেট দিন (অথবা ফ্রি টিক দিন)।" },
