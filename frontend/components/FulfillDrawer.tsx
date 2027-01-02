@@ -73,9 +73,7 @@ export default function FulfillDrawer({ open, soId, soNo, customerName, warehous
   }, [open, soId]);
 
   const pending = (lines ?? []).filter((l) => l.qtyPending > 0 && !l.service);
-  // services (e.g. Pasting) are not in the list: the server puts them on the pickup with the goods
-  const services = (lines ?? []).filter((l) => l.qtyPending > 0 && l.service);
-  const onlyServices = pending.length === 0 && services.length > 0;
+  // services (e.g. Pasting) are not picked up: the server books them with the goods
   const set = (lineId: string, patch: Partial<Draft>) =>
     setDrafts((m) => ({ ...m, [lineId]: { ...(m[lineId] ?? { warehouseId: "", qty: "0" }), ...patch } }));
 
@@ -107,12 +105,12 @@ export default function FulfillDrawer({ open, soId, soNo, customerName, warehous
     const onHand = (stockByProduct[l.productId] ?? []).find((s) => s.warehouseId === d.warehouseId)?.qty ?? 0;
     if (take > onHand) { problem = { key: `qty-${l.id}`, text: `${l.productName}: ${t("More than the stock on hand.")}` }; break; }
   }
-  if (!problem && lines && !anyTake && !onlyServices) problem = { key: "any", text: t("Tick at least one product.") };
+  if (!problem && lines && !anyTake) problem = { key: "any", text: t("Tick at least one product.") };
   const check = useStepCheck(problem);
 
   async function submit() {
     if (!soId || check.stop()) return;
-    const reqLines = onlyServices ? services.map((l) => ({ soLineId: l.id, warehouseId: null, qty: l.qtyPending })) : pending
+    const reqLines = pending
       .map((l) => {
         const d = drafts[l.id];
         const take = Number(d?.qty) || 0;
@@ -145,7 +143,7 @@ export default function FulfillDrawer({ open, soId, soNo, customerName, warehous
       <div>
         {loadErr && <div className="text-[13px]" style={{ color: "#9a2b22" }}>{loadErr}</div>}
         {!lines && !loadErr && <div className="text-[13px] muted">{t("Loading pending lines…")}</div>}
-        {lines && pending.length === 0 && !onlyServices && <div className="text-[13px] muted">{t("Nothing pending on this order.")}</div>}
+        {lines && pending.length === 0 && <div className="text-[13px] muted">{t("Nothing pending on this order.")}</div>}
 
         {pending.length > 0 && (
           <div className="mb-3">
@@ -160,11 +158,6 @@ export default function FulfillDrawer({ open, soId, soNo, customerName, warehous
             <div className="text-[12px] muted mt-2">{t("Tick what the customer takes now. The token and challan are made only for the ticked products.")}</div>
           </div>
         )}
-
-        {onlyServices && <div className="text-[13px]">
-          <div className="muted mb-2">{t("Only service is left. Press Confirm pickup to finish it.")}</div>
-          {services.map((l) => <div key={l.id} className="font-medium">{l.productName} × {l.qtyPending}</div>)}
-        </div>}
 
         {pending.map((l) => {
           const stock = stockByProduct[l.productId] ?? [];

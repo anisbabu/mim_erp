@@ -227,7 +227,8 @@ public class DashboardService {
 
     /** Sold but not yet delivered (backorders), optionally only some orders. */
     private Map<String, Object> waitingForStock(MapSqlParameterSource p, String filter) {
-        String pending = "l.qty_pending > 0 and s.status not in ('CANCELLED', 'DRAFT') and " + filter;
+        String pending = "l.qty_pending > 0 and s.status not in ('CANCELLED', 'DRAFT')"
+            + " and not exists (select 1 from product sp where sp.id = l.product_id and sp.is_service) and " + filter;
         List<List<Object>> r = rows("""
             select s.so_no, %s, s.order_date, count(*), sum(l.qty_pending)
             from so_line l join sales_order s on s.id = l.so_id left join customer c on c.id = s.customer_id

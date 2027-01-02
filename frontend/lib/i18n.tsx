@@ -1768,7 +1768,6 @@ export const DICT: Record<string, { en: string; bn: string }> = {
   "ticked": { en: "ticked", bn: "টিক দেওয়া" },
   "Tick all": { en: "Tick all", bn: "সব টিক দিন" },
   "Enter the new price.": { en: "Enter the new price.", bn: "নতুন দাম লিখুন।" },
-  "Only service is left. Press Confirm pickup to finish it.": { en: "Only service is left. Press Confirm pickup to finish it.", bn: "শুধু সার্ভিস বাকি আছে। শেষ করতে পিকআপ নিশ্চিত করুন চাপুন।" },
   "Tick at least one product.": { en: "Tick at least one product.", bn: "অন্তত একটি পণ্যে টিক দিন।" },
   "New price for ticked products:": { en: "New price for ticked products:", bn: "টিক দেওয়া পণ্যের নতুন দাম:" },
   "already priced differently, will be replaced": { en: "already priced differently, will be replaced", bn: "টির আগে থেকেই অন্য দাম আছে, তা বদলে যাবে" },
