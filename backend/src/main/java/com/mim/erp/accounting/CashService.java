@@ -55,7 +55,10 @@ public class CashService {
      * Cash goes to Cash (1000); bank goes to the chosen bank ledger, else the default bank, else Bank (1010).
      */
     @Transactional
-    public Payment voucher(VoucherRequest r) {
+    public Payment voucher(VoucherRequest r) { return voucher(r, false); }
+
+    /** @param onAccount what is not set against a picked bill stays an advance, also when no bill is picked at all */
+    private Payment voucher(VoucherRequest r, boolean onAccount) {
         boolean bank = "BANK".equals(r.method());
         String account = resolveAccount(r.method(), r.cashAccount());
         // the account number comes from the Bank accounts list; one typed in (older screens) still wins
@@ -66,18 +69,24 @@ public class CashService {
             r.note(), account, bank ? accNo : null,
             bank && r.bankBranch() != null && !r.bankBranch().isBlank() ? r.bankBranch().trim() : null,
             r.reference() == null || r.reference().isBlank() ? null : r.reference().trim(), r.ait(), r.vds());
-        if (r.allocations() != null && !r.allocations().isEmpty()) {
+        if (onAccount || r.allocations() != null && !r.allocations().isEmpty()) {
             UUID journal = jdbc.queryForObject(
                 "select id from journal_entry where source_id = ? and source_type in ('RECEIPT','PAYMENT')", UUID.class, p.getId());
-            bills.allocate(journal, r.allocations());
+            bills.allocate(journal, r.allocations() == null ? List.of() : r.allocations());
         }
         return p;
     }
 
-    /** A customer receipt taken by a shop; the money goes to main Cash or the bank like any receipt. */
+    /**
+     * A customer receipt from the Receipts page: the user picks the bills, or says it is an advance.
+     * The money goes to main Cash or the bank; {@code shopId} is the shop that took it, or null.
+     */
     @Transactional
-    public Payment receipt(VoucherRequest r, UUID shopId) {
-        Payment p = voucher(r);
+    public Payment receipt(VoucherRequest r, UUID shopId, boolean onAccount) {
+        BigDecimal settles = java.util.stream.Stream.of(r.amount(), r.discount(), r.ait(), r.vds()).filter(java.util.Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add);
+        bills.mustChooseBills(r.partyId(), settles, r.allocations(), onAccount);
+        Payment p = voucher(r, onAccount);
+        if (shopId == null) return p;
         p.setShopId(shopId);
         return payments.save(p);
     }

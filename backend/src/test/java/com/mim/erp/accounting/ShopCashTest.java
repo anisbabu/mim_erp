@@ -264,7 +264,7 @@ class ShopCashTest {
     }
 
     private static CashController.PaymentRequest receipt(UUID customer, String amount, String method, UUID shop) {
-        return new CashController.PaymentRequest("IN", "CUSTOMER", customer, TODAY, bd(amount), null, method, null, null, null, null, null, null, null, null, shop);
+        return new CashController.PaymentRequest("IN", "CUSTOMER", customer, TODAY, bd(amount), null, method, null, null, null, null, null, null, null, null, shop, false);
     }
 
     private static String text(byte[] pdf) throws Exception {

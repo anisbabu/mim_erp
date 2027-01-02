@@ -20,7 +20,7 @@ public class BillWiseReportService {
 
     public BillWiseReportService(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
-    private record Item(UUID id, UUID accountId, boolean bill, String docNo, String ref, LocalDate date, LocalDate due, BigDecimal amount) {}
+    private record Item(UUID id, UUID accountId, boolean bill, String docNo, String ref, LocalDate date, LocalDate due, BigDecimal amount, UUID openingBillId) {}
     private record Match(UUID creditId, BigDecimal amount) {}
 
     /**
@@ -41,14 +41,14 @@ public class BillWiseReportService {
         Map<UUID, List<Item>> byAccount = new HashMap<>();
         jdbc.query("""
             select i.id, i.account_id, i.kind, coalesce(b.bill_no, i.doc_no) as doc_no,
-                   coalesce(nullif(trim(b.supplier_invoice_no), ''), b.bill_no, i.doc_no) as ref, i.doc_date, i.due_date, i.amount
-            from party_item i left join supplier_bill b on i.source_type = 'SUPPLIER_BILL' and b.id = i.source_id
+                   coalesce(nullif(trim(b.supplier_invoice_no), ''), b.bill_no, o.ref_no, i.doc_no) as ref, i.doc_date, i.due_date, i.amount, i.opening_bill_id
+            from party_item i left join opening_bill o on o.id = i.opening_bill_id left join supplier_bill b on i.source_type = 'SUPPLIER_BILL' and b.id = i.source_id
             where i.party_type = ? and i.doc_date <= ?::date and (?::uuid is null or i.party_id = ?::uuid)
             order by i.doc_date, i.created_at, i.doc_no
         """, rs -> {
             Item i = new Item(rs.getObject("id", UUID.class), rs.getObject("account_id", UUID.class), "BILL".equals(rs.getString("kind")),
                 rs.getString("doc_no"), rs.getString("ref"), rs.getObject("doc_date", LocalDate.class), rs.getObject("due_date", LocalDate.class),
-                rs.getBigDecimal("amount"));
+                rs.getBigDecimal("amount"), rs.getObject("opening_bill_id", UUID.class));
             items.put(i.id(), i);
             byAccount.computeIfAbsent(i.accountId(), k -> new ArrayList<>()).add(i);
         }, pt, day, str(partyId), str(partyId));
@@ -66,6 +66,18 @@ public class BillWiseReportService {
             paid.computeIfAbsent(rs.getObject("bill_id", UUID.class), k -> new ArrayList<>()).add(new Match(credit, n));
             used.merge(credit, n, BigDecimal::add);
         }, pt, day, day);
+
+        // old software's bill -> what it had received on it; the item itself holds only what was still open
+        Map<UUID, List<Map<String, Object>>> before = new HashMap<>();
+        if (!supplier) jdbc.query("""
+            select r.opening_bill_id, r.receipt_no, r.receipt_date, r.amount, b.bill_no from opening_bill_receipt r join opening_bill b on b.id = r.opening_bill_id
+            order by r.receipt_date nulls first, r.receipt_no
+        """, rs -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("docNo", rs.getString("receipt_no")); m.put("ref", rs.getString("bill_no"));
+            m.put("date", rs.getString("receipt_date")); m.put("amount", rs.getBigDecimal("amount"));
+            before.computeIfAbsent(rs.getObject("opening_bill_id", UUID.class), k -> new ArrayList<>()).add(m);
+        });
 
         String parties = supplier
             ? "select a.id as account_id, p.id as party_id, p.code, p.name, p.name_bn, g.id as group_id, g.name as group_name, g.name_bn as group_name_bn "
@@ -93,13 +105,17 @@ public class BillWiseReportService {
                 BigDecimal cleared = matches.stream().map(Match::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
                 BigDecimal open = i.amount().subtract(cleared);
                 if (open.signum() <= 0) { settled = settled.add(i.amount()); continue; }
-                Map<String, Object> b = line(i.docNo(), i.ref(), i.date(), i.amount());
+                List<Map<String, Object>> payments = new ArrayList<>(i.openingBillId() == null ? List.of() : before.getOrDefault(i.openingBillId(), List.of()));
+                BigDecimal earlier = payments.stream().map(m -> (BigDecimal) m.get("amount")).reduce(BigDecimal.ZERO, BigDecimal::add);
+                billed = billed.add(earlier); credited = credited.add(earlier); cleared = cleared.add(earlier);
+                Map<String, Object> b = line(i.docNo(), i.ref(), i.date(), i.amount().add(earlier));
                 b.put("dueDate", i.due().toString());
                 b.put("overdueDays", Math.max(0, ChronoUnit.DAYS.between(i.due(), asOf)));
-                b.put("payments", matches.stream().map(m -> {
+                for (Match m : matches) {
                     Item c = items.get(m.creditId());
-                    return line(c.docNo(), i.docNo(), c.date(), m.amount());
-                }).toList());
+                    payments.add(line(c.docNo(), i.docNo(), c.date(), m.amount()));
+                }
+                b.put("payments", payments);
                 b.put("paid", cleared); b.put("balance", open);
                 bills.add(b);
             }

@@ -86,6 +86,7 @@ const groups: Group[] = [
     { href: "/accounting/coa", label: "Chart of accounts", roles: BOOKS, icon: ListTree },
     { href: "/accounting/banks", label: "Bank accounts", roles: BOOKS, icon: Landmark },
     { href: "/accounting/financial-year", label: "Financial year", roles: BOOKS, icon: CalendarRange },
+    { href: "/accounting/old-bills", label: "Old bills", roles: ["ACCOUNTANT", "ADMIN"], icon: ListChecks },
     { href: "/accounting/tax-settings", label: "VAT settings", roles: BOOKS, icon: Settings },
     { href: "/accounting/fixed-assets", label: "Fixed assets", roles: BOOKS, icon: Package },
     { heading: "Reports" },

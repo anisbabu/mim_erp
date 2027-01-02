@@ -140,6 +140,12 @@ export type PartyItem = {
 };
 export type PartyOpenItems = { bills: PartyItem[]; advances: PartyItem[]; billTotal: number; advanceTotal: number; balance: number;
   matched?: { id: string; sourceType: string; docNo?: string; docDate: string; amount: number }[] };
+/** A customer whose opening due can have bills of the old software under it. */
+export type OldBillParty = { party_id: string; code: string; name: string; name_bn?: string; opening: number; bills: number; entered: number; rest: number };
+export type OldBillReceipt = { no?: string | null; date?: string | null; amount: number };
+export type OldBill = { id: string; billNo: string; refNo?: string | null; billDate: string; dueDate: string; amount: number;
+  receivedBefore: number; receivedNow: number; open: number; receipts: OldBillReceipt[] };
+export type OldBillForm = { billNo: string; refNo?: string; billDate: string; dueDate?: string; amount: number; receipts: OldBillReceipt[] };
 export type PendingVoucher = { pending: true; id: string; requestNo: string; amount: number };
 export type VoucherRequestRow = {
   id: string; request_no: string; kind: "PAYMENT" | "CONTRA"; party_type?: string; party_id?: string; amount: number;
@@ -890,6 +896,12 @@ export const endpoints = {
   reject:       (id: string, note: string) => api.post(`/api/accounting/approvals/${id}/reject`, { note }),
   approvalSettings: () => api.get<{ enabled: boolean; limit: number | null }>("/api/accounting/approval-settings"),
   saveApprovalSettings: (limit: number | null) => api.put<{ enabled: boolean; limit: number | null }>("/api/accounting/approval-settings", { limit }),
+  oldBillParties: () => api.get<OldBillParty[]>("/api/accounting/opening-bills"),
+  oldBills:     (customerId: string) =>
+                  api.get<{ start: string; opening: number; entered: number; rest: number; bills: OldBill[] }>(`/api/accounting/opening-bills/${customerId}`),
+  addOldBill:   (customerId: string, b: OldBillForm) => api.post<{ id: string }>(`/api/accounting/opening-bills/${customerId}`, b),
+  changeOldBill: (id: string, b: OldBillForm) => api.put<void>(`/api/accounting/opening-bills/bill/${id}`, b),
+  deleteOldBill: (id: string) => api.del(`/api/accounting/opening-bills/bill/${id}`),
   matchBills:   (creditId: string, allocations: { billId: string; amount: number }[]) =>
                   api.post("/api/accounting/bills/match", { creditId, allocations }),
   unmatchItem:  (itemId: string) => api.post(`/api/accounting/bills/${itemId}/unmatch`, {}),

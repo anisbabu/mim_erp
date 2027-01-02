@@ -1,7 +1,7 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowRight, Lightbulb, Scale } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Lightbulb, Scale } from "lucide-react";
 import DateInput from "@/components/DateInput";
 import { TrashIcon } from "@/components/Icons";
 import SearchSelect, { type Option } from "@/components/SearchSelect";
@@ -61,15 +61,6 @@ function withLine(lines: Line[], side: Side): Line[] {
     lines.forEach((l, i) => { if (l.side === "debit") at = i + 1; });
   }
   return rebalance([...lines.slice(0, at), blank(side), ...lines.slice(at)]);
-}
-
-/** What a debit / credit does to this ledger, in plain words. */
-function effect(l: LedgerRow, debit: boolean): string {
-  if (l.party_type === "CUSTOMER") return debit ? "Customer owes us more" : "Customer owes us less";
-  if (l.party_type === "SUPPLIER") return debit ? "We owe the supplier less" : "We owe the supplier more";
-  if (CASH.includes(l.code)) return debit ? "Money comes in" : "Money goes out";
-  const up = debit === (l.type === "ASSET" || l.type === "EXPENSE");
-  return `${TYPE_LABEL[l.type] ?? "Asset"} goes ${up ? "up" : "down"}`;
 }
 
 export default function JournalForm({ onPosted }: { onPosted: () => void }) {
@@ -196,33 +187,11 @@ export default function JournalForm({ onPosted }: { onPosted: () => void }) {
     } catch (e: any) { setMsg({ kind: "err", text: e.message }); } finally { setBusy(false); }
   }
 
-  /** The explanation under a line: what has come so far, what this line does, the balance after it. */
-  function explain(l: Line, i: number) {
+  /** Cash cannot go below zero: the balance counts every line of this entry up to this one. */
+  function cashShort(l: Line, i: number): boolean {
     const a = byId.get(l.accountId);
-    if (!a) return <span className="muted">{net(l) !== 0 ? t("Now pick the ledger for this amount.") : t("Pick a ledger to see its balance and what debit or credit does to it.")}</span>;
-    const n = net(l);
-    const now = Number(a.closing);
-    // the same ledger may be used on an earlier line of this entry: count that too
-    const after = round(now + lines.slice(0, i + 1).filter((x) => x.accountId === l.accountId).reduce((s, x) => s + net(x), 0));
-    const opening = Number(a.opening_debit) - Number(a.opening_credit);
-    const debitAdds = a.type === "ASSET" || a.type === "EXPENSE";
-    return (
-      <>
-        <div className="muted">
-          <b>{t("So far this year")}:</b> {t("Opening")} {drcr(opening)} · {t("Debit")} {fmtMoney(a.period_debit, "0.00")} · {t("Credit")} {fmtMoney(a.period_credit, "0.00")} · <b>{t("Balance now")} {drcr(now)}</b>
-        </div>
-        {n === 0
-          ? <div className="muted">{t(TYPE_LABEL[a.type] ?? a.type)}: {debitAdds ? t("debit increases it, credit decreases it.") : t("credit increases it, debit decreases it.")}</div>
-          : <div className="flex flex-wrap items-center gap-x-2">
-              <span className="chip" style={n > 0 ? { background: "var(--st-pending-bg)", color: "var(--st-pending-fg)" } : { background: "var(--st-hold-bg)", color: "var(--st-hold-fg)" }}>
-                {n > 0 ? t("Debit") : t("Credit")}</span>
-              <b>{t(effect(a, n > 0))}</b> <span>{fmtMoney(Math.abs(n))}</span>
-              <ArrowRight size={14} className="muted" /> <span>{t("Balance after")} <b>{drcr(after)}</b></span>
-              {n < 0 && after < 0 && CASH.includes(a.code) &&
-                <span className="chip" style={{ background: "var(--st-today-bg)", color: "var(--st-today-fg)" }}>{t("Cash goes below zero. Check the amount.")}</span>}
-            </div>}
-      </>
-    );
+    if (!a || !CASH.includes(a.code) || net(l) >= 0) return false;
+    return Number(a.closing) + lines.slice(0, i + 1).filter((x) => x.accountId === l.accountId).reduce((s, x) => s + net(x), 0) < -0.005;
   }
 
   const placeholder = load === "loading" ? t("Loading ledgers…") : t("Search ledger by name or code…");
@@ -262,14 +231,14 @@ export default function JournalForm({ onPosted }: { onPosted: () => void }) {
           </tr></thead>
           <tbody>
             {lines.map((l, i) => (
-              <Fragment key={l.id}>
-                <tr>
-                  <td className="muted text-center" style={{ borderBottom: 0 }}>{i + 1}</td>
-                  <td style={{ borderBottom: 0 }}><div className={check.bad(`acct-${i}`)}>
+                <tr key={l.id}>
+                  <td className="muted text-center">{i + 1}</td>
+                  <td><div className={check.bad(`acct-${i}`)}>
                     <SearchSelect autoOpen={l.id === added} options={optionsOf(l)} value={l.accountId} disabled={load !== "ready"}
-                      onChange={(v) => setLedger(i, v)} placeholder={placeholder} /></div></td>
+                      onChange={(v) => setLedger(i, v)} placeholder={placeholder} /></div>
+                    {cashShort(l, i) && <span className="chip mt-1" style={{ background: "var(--st-today-bg)", color: "var(--st-today-fg)" }}>{t("Cash goes below zero. Check the amount.")}</span>}</td>
                   {(["debit", "credit"] as const).map((side) => (
-                    <td key={side} style={{ borderBottom: 0 }}>
+                    <td key={side}>
                       {l.side === side && <input className={`inp num ${check.bad(`amt-${i}`)}`} style={{ width: "100%" }} type="number" min={0} step="0.01"
                         aria-label={`${t(side === "debit" ? "Debit" : "Credit")} ${i + 1}`}
                         value={l[side]} onChange={(e) => setAmount(i, side, e.target.value)}
@@ -285,14 +254,9 @@ export default function JournalForm({ onPosted }: { onPosted: () => void }) {
                           addLine(diff > 0 ? "credit" : "debit");
                         }} />}</td>
                   ))}
-                  <td className="text-right" style={{ borderBottom: 0 }}>
+                  <td className="text-right">
                     {lines.filter((x) => x.side === l.side).length > 1 && <button type="button" className="btn-icon btn-icon-del" title={t("Remove")} aria-label={t("Remove")} onClick={() => removeLine(i)}><TrashIcon /></button>}</td>
                 </tr>
-                <tr>
-                  <td />
-                  <td colSpan={4} style={{ paddingTop: 0 }}><div className="text-[13px]" style={{ minHeight: 42 }}>{explain(l, i)}</div></td>
-                </tr>
-              </Fragment>
             ))}
           </tbody>
           <tfoot><tr>
