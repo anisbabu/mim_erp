@@ -69,7 +69,8 @@ public class SalesDtos {
         String deliveryMobile,
         String cashAccount,                                 // bank ledger code when paymentMode = BANK; null = default deposit bank
         BigDecimal lifting,                                 // the lifting part of transportAndLifting; null = not split
-        String clientName                                   // Market Bill sale: who actually bought
+        String clientName,                                  // Market Bill sale: who actually bought
+        String deliveryAddressBn                            // deliveryAddress in Bangla, printed on the slips
     ) {
         /** A sale with no separate client name. */
         public CreateOrderRequest(UUID shopId, UUID customerId, UUID salespersonId, String paymentMode,
@@ -77,7 +78,15 @@ public class SalesDtos {
                                   String discountBy, BigDecimal transportAndLifting, String deliveryAddress,
                                   String deliveryMobile, String cashAccount, BigDecimal lifting) {
             this(shopId, customerId, salespersonId, paymentMode, allocations, creditOverrideBy, priceOverrideBy,
-                discountBy, transportAndLifting, deliveryAddress, deliveryMobile, cashAccount, lifting, null);
+                discountBy, transportAndLifting, deliveryAddress, deliveryMobile, cashAccount, lifting, null, null);
+        }
+        /** A sale with no Bangla delivery address of its own: the slips use the customer's. */
+        public CreateOrderRequest(UUID shopId, UUID customerId, UUID salespersonId, String paymentMode,
+                                  List<Allocation> allocations, String creditOverrideBy, String priceOverrideBy,
+                                  String discountBy, BigDecimal transportAndLifting, String deliveryAddress,
+                                  String deliveryMobile, String cashAccount, BigDecimal lifting, String clientName) {
+            this(shopId, customerId, salespersonId, paymentMode, allocations, creditOverrideBy, priceOverrideBy,
+                discountBy, transportAndLifting, deliveryAddress, deliveryMobile, cashAccount, lifting, clientName, null);
         }
     }
 
@@ -119,7 +128,7 @@ public class SalesDtos {
     public record ChangeTokenRequest(List<EditLine> lines, String reason) {}
 
     /** One sales-order line surfaced for the orders list / fulfillment screen. `service` = a Service
-     *  product (e.g. Pasting): no stock to check, Fulfill just needs any warehouse picked to deliver it. */
+     *  product (e.g. Pasting): no stock and no warehouse, it goes along with the goods of a pickup. */
     public record SoLineView(UUID id, UUID productId, String productName,
         BigDecimal qty, BigDecimal qtyPending, BigDecimal unitPrice, boolean service) {}
 

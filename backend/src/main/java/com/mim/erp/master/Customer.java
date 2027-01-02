@@ -18,6 +18,7 @@ public class Customer {
     private String type;            // INDIVIDUAL | PARTY
     private String mobile;
     private String address;
+    private String addressBn;       // the one printed on invoices, challans and tokens in both languages
     private String otherPhones;     // further numbers, comma separated; mobile is the main one
     private String fax;
     private String email;

@@ -21,6 +21,7 @@ import { isMarketBill, salesCustomers } from "@/lib/salesCustomers";
 import TopMessage from "@/components/TopMessage";
 import { useStepCheck, type Problem } from "@/lib/useStepCheck";
 import { banglaName } from "@/lib/banglaName";
+import { customerAddressBn, followBanglaAddress } from "@/lib/banglaAddress";
 import IconButton from "@/components/IconButton";
 
 /** A Service (e.g. Pasting) is sold like any other line. Who does the work and what we pay them is not
@@ -125,6 +126,7 @@ export default function NewSalePage() {
   const [customerId, setCustomerId]     = useState("");
   const [clientName, setClientName] = useState("");   // Market Bill sale: who actually bought
   const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [deliveryAddressBn, setDeliveryAddressBn] = useState("");   // printed on the invoice, challan and token
   const [deliveryMobile, setDeliveryMobile]   = useState("");
   const [salespersonId, setSalespersonId] = useState("");
   const [localShopId, setLocalShopId]   = useState("");
@@ -198,7 +200,8 @@ export default function NewSalePage() {
         || buyers.find((c) => c.name.toUpperCase() === (r.customerName ?? "").trim().toUpperCase());
       if (cust) { setCustomerId(cust.id); setPinned(cust.id); }
       // the slip carries the (possibly corrected) name/mobile/address: use them as delivery details
-      setDeliveryAddress(r.customerAddress || (cust ? (cust.deliveryAddress || cust.address || "") : ""));
+      const to = r.customerAddress || (cust ? (cust.deliveryAddress || cust.address || "") : "");
+      setDeliveryAddress(to); setDeliveryAddressBn(customerAddressBn(to, cust));
       setDeliveryMobile(r.customerMobile || (cust ? (cust.deliveryContactPhone || cust.mobile || "") : ""));
       const sp = salespeople.find((x) => (x.fullName || x.username) === r.salesperson);
       if (sp) setSalespersonId(sp.id);
@@ -279,7 +282,8 @@ export default function NewSalePage() {
     const owner = c && isMarketBill(c) ? ownerOf(c) : undefined;
     const ownerUser = owner ? salespeople.find((x) => x.employeeId === owner) : undefined;
     if (ownerUser) setSalespersonId(ownerUser.id);
-    setDeliveryAddress(c ? (c.deliveryAddress || c.address || "") : "");
+    const to = c ? (c.deliveryAddress || c.address || "") : "";
+    setDeliveryAddress(to); setDeliveryAddressBn(customerAddressBn(to, c));
     setDeliveryMobile(c ? (c.deliveryContactPhone || c.mobile || "") : "");
   }
 
@@ -461,6 +465,7 @@ export default function NewSalePage() {
         lifting:             totalTransport ? totalLifting : null,
         clientName:          marketBill ? clientName.trim() || null : null,
         deliveryAddress:     deliveryAddress.trim() || null,
+        deliveryAddressBn:   deliveryAddressBn.trim() || null,
         deliveryMobile:      deliveryMobile.trim() || null,
         cashAccount:         paymentMode === "BANK" ? (bankLedger || null) : null,
       });
@@ -479,7 +484,7 @@ export default function NewSalePage() {
           .catch((e: any) => addToMsg(`${t("Invoice not sent to WhatsApp")}: ${e.message}`));
       });
       setMasters([blankMaster()]);
-      setBillDiscount(""); setTransport([""]); setLifting(""); setClientName(""); setDeliveryAddress(""); setDeliveryMobile("");
+      setBillDiscount(""); setTransport([""]); setLifting(""); setClientName(""); setDeliveryAddress(""); setDeliveryAddressBn(""); setDeliveryMobile("");
       setPanelProductId(""); setStockPanel([]);
       customerRef.current?.querySelector<HTMLElement>("button.inp")?.focus();   // ready for the next order
     } catch (e: any) {
@@ -600,8 +605,14 @@ export default function NewSalePage() {
         )}
         <div className="field">
           <label>{t("Delivery address")}</label>
-          <input className="inp" value={deliveryAddress} onChange={(e) => setDeliveryAddress(e.target.value)}
-            placeholder={t("Delivery address")} />
+          <input className="inp" value={deliveryAddress} placeholder={t("Delivery address")} onChange={(e) => {
+            setDeliveryAddressBn(followBanglaAddress({ address: deliveryAddress, addressBn: deliveryAddressBn }, e.target.value));
+            setDeliveryAddress(e.target.value);
+          }} />
+        </div>
+        <div className="field">
+          <label>{t("Delivery address (Bangla)")} ({t("auto")})</label>
+          <input className="inp" maxLength={400} value={deliveryAddressBn} onChange={(e) => setDeliveryAddressBn(e.target.value)} />
         </div>
         <div className="field">
           <label>{t("Delivery mobile")}</label>

@@ -387,7 +387,7 @@ public class MasterController {
     public Customer updateCustomer(@PathVariable UUID id, @RequestBody Customer in) {
         Customer c = customers.findById(id).orElseThrow(() -> new ApiException("Customer not found"));
         c.setCode(in.getCode()); c.setName(upper(in.getName())); c.setNameBn(keepBn(in.getNameBn(), c.getNameBn())); c.setType(in.getType());
-        c.setMobile(in.getMobile()); c.setAddress(in.getAddress());
+        c.setMobile(in.getMobile()); c.setAddress(in.getAddress()); c.setAddressBn(in.getAddressBn());
         c.setOtherPhones(in.getOtherPhones()); c.setFax(in.getFax()); c.setEmail(in.getEmail()); c.setContactPerson(in.getContactPerson());
         c.setParentId(in.getParentId());
         c.setCreditLimit(in.getCreditLimit()); c.setCreditDays(in.getCreditDays()); c.setSalespersonId(in.getSalespersonId());

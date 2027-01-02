@@ -206,6 +206,7 @@ public class SalesService {
         so.setTransportAndLifting(soTransport);
         so.setLifting(liftingPart(req.lifting(), soTransport));
         so.setDeliveryAddress(blankToNull(req.deliveryAddress()));
+        so.setDeliveryAddressBn(blankToNull(req.deliveryAddressBn()));
         so.setDeliveryMobile(blankToNull(req.deliveryMobile()));
         so.setClientName(blankToNull(req.clientName()));
         so.setCashAccount(blankToNull(req.cashAccount()));
@@ -325,7 +326,7 @@ public class SalesService {
                 List<SalesDtos.PickupLine> lines = qtyByProduct.entrySet().stream()
                     .map(e -> new SalesDtos.PickupLine(e.getKey(), productNames.getOrDefault(e.getKey(), "—"), e.getValue()))
                     .toList();
-                String whName = dc.getWarehouseId() != null ? warehouseNames.getOrDefault(dc.getWarehouseId(), "—") : "—";
+                String whName = dc.getWarehouseId() != null ? warehouseNames.getOrDefault(dc.getWarehouseId(), "—") : null;   // services only
                 return new SalesDtos.PickupView(dc.getId(), dc.getDcNo(), dc.getChallanDate(), whName, lines, dc.getTokenNo());
             })
             .toList();
@@ -349,10 +350,9 @@ public class SalesService {
 
         Map<UUID, List<SalesDtos.Allocation>> byWarehouse = new LinkedHashMap<>();
         Map<UUID, BigDecimal> fulfilledBySoLine = new LinkedHashMap<>();
-        for (var fl : req.lines()) {
+        for (var fl : withServices(so, byId, req.lines())) {
             SoLine sl = byId.get(fl.soLineId());
-            if (sl == null) throw new ApiException("Line does not belong to this order");
-            if (fl.warehouseId() == null) throw new ApiException("Choose a warehouse to fulfil " + sl.getProductId());
+            if (fl.warehouseId() == null && !isService(sl)) throw new ApiException("Choose a warehouse to fulfil " + sl.getProductId());
             if (fl.qty() == null || fl.qty().signum() <= 0) throw new ApiException("Quantity to fulfil must be positive");
             if (fl.qty().compareTo(sl.getQtyPending()) > 0)
                 throw new ApiException("Cannot fulfil more than the pending quantity for this line");
@@ -407,6 +407,32 @@ public class SalesService {
         boolean allPending = so.getLines().stream().allMatch(sl -> sl.getQtyPending().compareTo(sl.getQty()) == 0);
         so.setStatus(!anyPending ? "DELIVERED" : allPending ? "PENDING" : "PARTIALLY_DELIVERED");
         return closeIfPaid(so);
+    }
+
+    private boolean isService(SoLine sl) {
+        return products.findById(sl.getProductId()).map(Product::isService).orElse(false);
+    }
+
+    /**
+     * Services (e.g. Pasting) are never picked from a warehouse: whatever is still open of them goes along with the
+     * first goods of this pickup, on the same challan. With no goods in the pickup they go alone, without a warehouse.
+     */
+    private List<SalesDtos.FulfillLine> withServices(SalesOrder so, Map<UUID, SoLine> byId, List<SalesDtos.FulfillLine> asked) {
+        List<SalesDtos.FulfillLine> goods = new ArrayList<>(), services = new ArrayList<>();
+        for (var fl : asked) {
+            SoLine sl = byId.get(fl.soLineId());
+            if (sl == null) throw new ApiException("Line does not belong to this order");
+            (isService(sl) ? services : goods).add(fl);
+        }
+        UUID with = goods.isEmpty() ? null : goods.get(0).warehouseId();
+        List<SalesDtos.FulfillLine> all = new ArrayList<>(goods);
+        services.forEach(s -> all.add(new SalesDtos.FulfillLine(s.soLineId(), with, s.qty())));
+        if (!goods.isEmpty()) {
+            Set<UUID> named = services.stream().map(SalesDtos.FulfillLine::soLineId).collect(Collectors.toSet());
+            so.getLines().stream().filter(sl -> sl.getQtyPending().signum() > 0 && !named.contains(sl.getId()) && isService(sl))
+                .forEach(sl -> all.add(new SalesDtos.FulfillLine(sl.getId(), with, sl.getQtyPending())));
+        }
+        return all;
     }
 
     /** Write the order's delivery status, then let it close if every invoice on it is already settled (e.g. cash). */
@@ -1257,14 +1283,15 @@ public class SalesService {
                     "Token Details", List.of(new InvoicePdf.Fact("Token No", PdfKit.docNo(dc.getTokenNo()), true),
                         new InvoicePdf.Fact("Date", PdfKit.date(dc.getChallanDate()), false),
                         new InvoicePdf.Fact("Sales Invoice", so != null ? PdfKit.docNo(so.getSoNo()) : null, false))));
-                InvoicePdf.band(doc, kit, bn ? kit.l("WAREHOUSE") + ": " + whName : "WAREHOUSE: " + whName.toUpperCase());
+                boolean goodsLeave = dc.getWarehouseId() != null;   // a token with only services names no warehouse
+                if (goodsLeave) InvoicePdf.band(doc, kit, bn ? kit.l("WAREHOUSE") + ": " + whName : "WAREHOUSE: " + whName.toUpperCase());
 
                 // goods and quantities only — no prices on a token
                 InvoicePdf.goods(doc, kit, goods(qtyLines(List.of(dc), productNames, productUnits, Map.of(), bn)));
 
                 String noteText = bn ? String.format(kit.l("dispatch note"), whName)
                     : "* This token authorises dispatch from " + whName + " only. Do not release without this token.";
-                doc.add(kit.para(noteText, false, true, 8, Color.BLACK, Element.ALIGN_CENTER, 16, 0));
+                if (goodsLeave) doc.add(kit.para(noteText, false, true, 8, Color.BLACK, Element.ALIGN_CENTER, 16, 0));
 
                 if (withVerifyQr) {
                     if (dc.getCollectedAt() != null) {
@@ -1575,8 +1602,18 @@ public class SalesService {
     private record DeliveryInfo(String mobile, String address, String clientName) {}
     private DeliveryInfo resolveDelivery(SalesOrder so, Customer c) {
         String mobile  = (so != null && so.getDeliveryMobile()  != null) ? so.getDeliveryMobile()  : (c != null ? c.getMobile()  : null);
-        String address = (so != null && so.getDeliveryAddress() != null) ? so.getDeliveryAddress() : (c != null ? c.getAddress() : null);
-        return new DeliveryInfo(mobile, address, so != null ? so.getClientName() : null);
+        return new DeliveryInfo(mobile, printedAddress(so, c), so != null ? so.getClientName() : null);
+    }
+
+    /** Slips carry the Bangla address in both languages; the English one only when no Bangla is known. */
+    static String printedAddress(SalesOrder so, Customer c) {
+        String typed = so != null ? blankToNull(so.getDeliveryAddress()) : null;
+        if (typed != null && blankToNull(so.getDeliveryAddressBn()) != null) return so.getDeliveryAddressBn().trim();
+        if (c == null) return typed;
+        String own = blankToNull(c.getAddress()), ownBn = blankToNull(c.getAddressBn());
+        // an older sale has no Bangla of its own: take the customer's when it went to the customer's address
+        if (ownBn != null && (typed == null || typed.equalsIgnoreCase(own))) return ownBn;
+        return typed != null ? typed : own;
     }
 
     /** Net line value = qty × unitPrice − flat discount amount. */

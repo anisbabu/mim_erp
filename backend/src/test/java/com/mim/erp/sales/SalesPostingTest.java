@@ -179,6 +179,43 @@ class SalesPostingTest {
         assertBillsMatchLedger(c);
     }
 
+    private UUID pasting() {
+        UUID id = UUID.randomUUID();
+        jdbc.update("insert into product (id, sku, name, type, is_service) values (?,?,?, 'HARDWARE', true)",
+            id, "S" + id.toString().substring(0, 8), "Test pasting");
+        return id;
+    }
+
+    /** A service is not picked: it goes out by itself on the challan of the goods. */
+    @Test
+    void serviceGoesAlongWithTheGoods() {
+        UUID c = customer();
+        var r = order(c, "CREDIT", null, later("2", "100", null), new SalesDtos.Allocation(pasting(), null, bd("3"), bd("50"), null));
+        fulfil(r.soId(), "2");   // only the goods are asked for
+
+        assertThat(jdbc.queryForObject("select status from sales_order where id = ?", String.class, r.soId())).isEqualTo("DELIVERED");
+        assertThat(jdbc.queryForObject("select count(*) from delivery_challan where so_id = ? and warehouse_id = ?", Integer.class, r.soId(), warehouse)).isEqualTo(1);
+        assertThat(revenue(r.soId())).isEqualByComparingTo("350");
+        assertBillsMatchLedger(c);
+    }
+
+    @Test
+    void serviceAloneNeedsNoWarehouse() {
+        UUID c = customer();
+        var r = order(c, "CREDIT", null, new SalesDtos.Allocation(pasting(), null, bd("1"), bd("50"), null));
+        UUID line = jdbc.queryForObject("select id from so_line where so_id = ?", UUID.class, r.soId());
+        sales.fulfillOrder(r.soId(), new SalesDtos.FulfillRequest(List.of(new SalesDtos.FulfillLine(line, null, bd("1")))));
+
+        assertThat(jdbc.queryForObject("select warehouse_id from delivery_challan where so_id = ?", UUID.class, r.soId())).isNull();
+        assertThat(revenue(r.soId())).isEqualByComparingTo("50");
+        for (boolean bn : new boolean[]{false, true}) {
+            assertThat(sales.generateWarehouseTokenPdf(r.soId(), bn, null)).isNotEmpty();
+            assertThat(sales.generateOrderChallanPdf(r.soId(), bn, null)).isNotEmpty();
+            assertThat(sales.generateInvoicePdf(r.soId(), bn)).isNotEmpty();
+        }
+        assertThat(sales.orderPickups(r.soId())).hasSize(1);
+    }
+
     @Test
     void pendingCreditOrdersCountAgainstTheLimit() {
         UUID c = customer();

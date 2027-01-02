@@ -34,6 +34,7 @@ public class SalesOrder {
     private BigDecimal transportAndLifting = BigDecimal.ZERO;   // total of both
     private BigDecimal lifting;       // the lifting part of that total; null = older sale, typed as one amount
     @Column(name = "delivery_address") private String deliveryAddress;  // overrides customer address for this order only
+    @Column(name = "delivery_address_bn") private String deliveryAddressBn;  // the same in Bangla, for the prints
     @Column(name = "delivery_mobile")  private String deliveryMobile;
     @Column(name = "client_name")      private String clientName;       // Market Bill sale: who actually bought
 

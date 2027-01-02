@@ -288,7 +288,7 @@ export default function SalesOrdersPage() {
                               <span className="font-semibold">{t("Pickup")} {i + 1}</span>
                               <span className="font-mono text-[13px]"> · {p.dcNo}</span>
                               {p.tokenNo && <span className="font-mono text-[13px]"> · {t("Token")} {p.tokenNo}</span>}
-                              <span className="muted"> · {fmtDate(p.date)} · {p.warehouseName}</span>
+                              <span className="muted"> · {fmtDate(p.date)}{p.warehouseName ? ` · ${p.warehouseName}` : ""}</span>
                               {fresh && <span className="chip chip-posted ml-2">{t("New")}</span>}
                             </div>
                             <div className="text-[13px] muted">
