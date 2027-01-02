@@ -20,7 +20,7 @@ public class DeliveryChallan {
     @Column(name = "shop_id")      private UUID shopId;
     @Column(name = "customer_id")  private UUID customerId;
     @Column(name = "salesperson_id") private UUID salespersonId;
-    @Column(name = "warehouse_id") private UUID warehouseId;  // ONE warehouse per challan
+    @Column(name = "warehouse_id") private UUID warehouseId;  // ONE warehouse per challan; null = only services
     private LocalDate challanDate;
     private String status = "ISSUED";   // ISSUED | CONSOLIDATED | CANCELLED
     private String discountBy;          // audit: who authorised the discount

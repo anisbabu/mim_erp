@@ -62,7 +62,7 @@ export default function GatePassPage({ params }: { params: { token: string } }) 
             <div><span className="muted">{t("Customer")}:</span> {(bn && g.customerBn) || g.customer || "—"}</div>
             <div><span className="muted">{t("Salesperson")}:</span> {g.salesperson ?? "—"}
               {g.salespersonMobile && <span className="muted"> · {g.salespersonMobile}</span>}</div>
-            <div><span className="muted">{t("Warehouse")}:</span> {(bn && g.warehouseBn) || g.warehouse || "—"}</div>
+            {g.warehouse && <div><span className="muted">{t("Warehouse")}:</span> {(bn && g.warehouseBn) || g.warehouse}</div>}
             <div><span className="muted">{t("Delivered by")}:</span>{" "}
               {taken ? <span className="font-medium">{g.collectedBy ?? "—"} · {new Date(g.collectedAt!).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" })}</span>
                      : <span className="muted">—</span>}</div>

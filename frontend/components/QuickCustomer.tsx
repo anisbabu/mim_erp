@@ -9,6 +9,7 @@ import { useI18n } from "@/lib/i18n";
 import TopMessage from "@/components/TopMessage";
 import SearchSelect, { type Option } from "@/components/SearchSelect";
 import { followBanglaName } from "@/lib/banglaName";
+import { followBanglaAddress } from "@/lib/banglaAddress";
 
 /** Next free CUS-#### code, from the codes already loaded. */
 function nextCode(existing: Customer[]): string {
@@ -25,7 +26,7 @@ export default function QuickCustomer({ open, onClose, existing, onCreated }: {
   open: boolean; onClose: () => void; existing: Customer[]; onCreated: (c: Customer) => void;
 }) {
   const { t, dn, dnBoth } = useI18n();
-  const blank = { name: "", nameBn: "", mobile: "", address: "", type: "INDIVIDUAL" as "INDIVIDUAL" | "PARTY", creditLimit: "", creditDays: "", salespersonId: "" };
+  const blank = { name: "", nameBn: "", mobile: "", address: "", addressBn: "", type: "INDIVIDUAL" as "INDIVIDUAL" | "PARTY", creditLimit: "", creditDays: "", salespersonId: "" };
   const [f, setF] = useState(blank);
   const [papers, setPapers] = useState<CustomerPapers>({});
   const [err, setErr] = useState("");
@@ -52,7 +53,7 @@ export default function QuickCustomer({ open, onClose, existing, onCreated }: {
     try {
       const payload: Partial<Customer> = {
         code: nextCode(existing), name: f.name.trim(), nameBn: f.nameBn.trim() || undefined,
-        mobile: f.mobile.trim() || undefined, address: f.address.trim() || undefined,
+        mobile: f.mobile.trim() || undefined, address: f.address.trim() || undefined, addressBn: f.addressBn.trim() || undefined,
         deliveryAddress: f.address.trim() || undefined, type: f.type,
         creditLimit: party ? Number(f.creditLimit) : 0, creditDays: party ? Number(f.creditDays) || 0 : 0,
         salespersonId: party ? (f.salespersonId || undefined) : undefined,
@@ -78,7 +79,9 @@ export default function QuickCustomer({ open, onClose, existing, onCreated }: {
         <div className="field mt-3"><label>{t("Mobile")} <span className="req">*</span></label>
           <input className="inp" value={f.mobile} onChange={(e) => set({ mobile: e.target.value })} /></div>
         <div className="field mt-3"><label>{t("Address")}</label>
-          <input className="inp" value={f.address} onChange={(e) => set({ address: e.target.value })} /></div>
+          <input className="inp" value={f.address} maxLength={255} onChange={(e) => set({ address: e.target.value, addressBn: followBanglaAddress(f, e.target.value) })} /></div>
+        <div className="field mt-3"><label>{t("Address (Bangla)")} ({t("auto")})</label>
+          <input className="inp" maxLength={400} value={f.addressBn} onChange={(e) => set({ addressBn: e.target.value })} /></div>
         <div className="field mt-3"><label>{t("Type")}</label>
           <Select className="inp" value={f.type} onChange={(e) => set({ type: e.target.value as "INDIVIDUAL" | "PARTY" })}>
             <option value="INDIVIDUAL">{t("Individual (cash)")}</option>

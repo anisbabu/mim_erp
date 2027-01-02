@@ -93,7 +93,7 @@ export type Shop      = {
 };
 export type Customer  = {
   id: string; code: string; name: string; nameBn?: string; type: "INDIVIDUAL" | "PARTY";
-  mobile?: string; address?: string; creditLimit?: number; creditDays?: number; salespersonId?: string;
+  mobile?: string; address?: string; addressBn?: string; creditLimit?: number; creditDays?: number; salespersonId?: string;
   otherPhones?: string; fax?: string; email?: string; contactPerson?: string;
   // Group / Sister Concern / Site: null/undefined = this customer is a root (a Group, or standalone).
   // Credit limit/days/salesperson live only on the root; a customer with a parentId inherits them.

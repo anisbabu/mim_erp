@@ -340,7 +340,7 @@ const VOWELS: Record<string, [alone: string, sign: string]> = {
   EE: ["ই", "ি"], EA: ["ই", "ি"], OO: ["উ", "ু"], AI: ["এই", "েই"], AY: ["এ", "ে"], OU: ["আউ", "াউ"], OW: ["আউ", "াউ"],
   A: ["আ", "া"], E: ["এ", "ে"], I: ["ই", "ি"], O: ["ও", "ো"], U: ["উ", "ু"],
 };
-function bySound(word: string): string {
+export function bySound(word: string): string {
   // a last E after a consonant is silent, double consonants sound once
   const w = word.replace(/CE$/, "S").replace(/([^AEIOU])E$/, "$1").replace(/([^AEIOU])\1/g, "$1");
   let out = "", afterConsonant = false;
@@ -364,6 +364,9 @@ function bySound(word: string): string {
 }
 
 /** `spellAll` = spell every unknown word by letters, as V53 did; only used to recognise names it wrote. */
+/** Spelling of a word from the two lists; undefined when it is in neither. */
+export const listedWord = (word: string): string | undefined => WORDS[word] ?? MORE_WORDS[word];
+
 export function banglaName(name?: string, spellAll = false): string {
   return (name ?? "")
     .replace(/[A-Za-z]+/g, (tok) => {

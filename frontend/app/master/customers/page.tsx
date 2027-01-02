@@ -9,6 +9,7 @@ import CustomerPapersFields, { missingPapers } from "@/components/CustomerPapers
 import SearchSelect, { type Option } from "@/components/SearchSelect";
 import { ChevronDown, ChevronRight, IdCard, Truck } from "lucide-react";
 import { banglaName, followBanglaName } from "@/lib/banglaName";
+import { banglaAddress, followBanglaAddress } from "@/lib/banglaAddress";
 import { today, fmtMoney } from "@/lib/fmt";
 import { downloadXlsx } from "@/lib/xlsx";
 import { savePdf } from "@/components/reports/ReportKit";
@@ -88,7 +89,8 @@ export default function CustomersPage() {
     catch (e: any) { setMsg({ kind: "err", text: e.message }); }
   }
   function edit(c: Customer) {
-    setF(c); setEditId(c.id); editing.current = c.id; setGroupOnly(false); setPapers(null);
+    // an older customer gets a Bangla address on the first edit
+    setF({ ...c, addressBn: c.addressBn || banglaAddress(c.address) }); setEditId(c.id); editing.current = c.id; setGroupOnly(false); setPapers(null);
     endpoints.customerPapers(c.id).then((p) => { if (editing.current === c.id) setPapers(p); })
       .catch((e) => setMsg({ kind: "err", text: e.message }));
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -238,12 +240,12 @@ export default function CustomersPage() {
     { key: "otherPhones", label: "Other phones", align: "L", share: 1.2, val: (r) => tx(r.c.otherPhones) },
     { key: "contact", label: "Contact person", align: "L", share: 1.5, val: (r) => tx(r.c.contactPerson) },
     { key: "email", label: "Email", align: "L", share: 1.5, en: true, val: (r) => r.c.email ?? "" },   // English only: left out in Bangla
-    { key: "address", label: "Address", align: "L", share: 2.5, val: (r) => tx(r.c.address) },
+    { key: "address", label: "Address", align: "L", share: 2.5, val: (r) => (bn ? r.c.addressBn || banglaAddress(r.c.address) : r.c.address ?? "") },
     { key: "creditLimit", digits: 0.9, label: "Credit limit", align: "R", fit: true, val: (r) => (r.c.parentId ? "" : n(r.c.creditLimit ?? 0)),
       xl: (r) => (r.c.parentId ? "" : bn ? n(r.c.creditLimit ?? 0) : Number(r.c.creditLimit ?? 0)) },
     { key: "creditDays", digits: 0.9, label: "Credit days", align: "R", fit: true, val: (r) => (r.c.parentId ? "" : n(r.c.creditDays ?? 0)),
       xl: (r) => (r.c.parentId ? "" : bn ? n(r.c.creditDays ?? 0) : Number(r.c.creditDays ?? 0)) },
-    { key: "delivery", label: "Delivery address", align: "L", share: 2, val: (r) => tx(r.c.deliveryAddress) },
+    { key: "delivery", label: "Delivery address", align: "L", share: 2, val: (r) => (bn ? banglaAddress(r.c.deliveryAddress) : r.c.deliveryAddress ?? "") },
     { key: "opening", digits: 0.81, label: "Opening balance", align: "R", fit: true, val: (r) => money(sumBal(r.c, "opening")),
       xl: (r) => (bn ? money(sumBal(r.c, "opening")) : Number(sumBal(r.c, "opening").toFixed(2))) },
     { key: "balance", digits: 0.81, label: "Balance", align: "R", fit: true, val: (r) => money(sumBal(r.c, "closing")),
@@ -375,7 +377,9 @@ export default function CustomersPage() {
           <div className="field"><label>{t("Fax")}</label>
             <input className="inp" maxLength={60} value={f.fax ?? ""} onChange={(e) => setF({ ...f, fax: e.target.value })} /></div>
           <div className="field" style={{ gridColumn: "span 2" }}><label>{t("Address")}</label>
-            <input className="inp" maxLength={255} value={f.address ?? ""} onChange={(e) => setF({ ...f, address: e.target.value })} /></div>
+            <input className="inp" maxLength={255} value={f.address ?? ""} onChange={(e) => setF((prev) => ({ ...prev, address: e.target.value, addressBn: followBanglaAddress(prev, e.target.value) }))} /></div>
+          <div className="field" style={{ gridColumn: "span 2" }}><label>{t("Address (Bangla)")} ({t("auto")})</label>
+            <input className="inp" maxLength={400} value={f.addressBn ?? ""} onChange={(e) => setF({ ...f, addressBn: e.target.value })} /></div>
           <div className="field"><label>{t("Parent (Group / Sister Concern)")}</label>
             <SearchSelect options={parentOpts} value={f.parentId ?? ""}
               onChange={(v) => setF({ ...f, parentId: v || undefined })} placeholder={t("None — this is a root")} /></div>

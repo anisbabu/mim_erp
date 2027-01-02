@@ -25,8 +25,6 @@ function onlyStocked(stock: WarehouseStock[] | undefined): WarehouseStock | null
  * Nothing in stock = 0 (not ticked), so that product never holds up the others.
  */
 function maxDraft(l: SoLineView, stock: WarehouseStock[] | undefined): Draft {
-  // a Service line (e.g. Pasting) has no stock to cap against — full balance, warehouse picked by hand
-  if (l.service) return { warehouseId: "", qty: String(l.qtyPending) };
   if (!(stock ?? []).some((s) => s.qty > 0)) return { warehouseId: "", qty: "0" };
   const only = onlyStocked(stock);
   return only
@@ -59,7 +57,7 @@ export default function FulfillDrawer({ open, soId, soNo, customerName, warehous
     (async () => {
       try {
         const ls = await endpoints.orderLines(soId);
-        const pending = ls.filter((l) => l.qtyPending > 0);
+        const pending = ls.filter((l) => l.qtyPending > 0 && !l.service);
         const pids = Array.from(new Set(pending.map((l) => l.productId)));
         const stocks = await Promise.all(pids.map((pid) => endpoints.availability(pid)));
         if (cancelled) return;
@@ -74,7 +72,10 @@ export default function FulfillDrawer({ open, soId, soNo, customerName, warehous
     return () => { cancelled = true; };
   }, [open, soId]);
 
-  const pending = (lines ?? []).filter((l) => l.qtyPending > 0);
+  const pending = (lines ?? []).filter((l) => l.qtyPending > 0 && !l.service);
+  // services (e.g. Pasting) are not in the list: the server puts them on the pickup with the goods
+  const services = (lines ?? []).filter((l) => l.qtyPending > 0 && l.service);
+  const onlyServices = pending.length === 0 && services.length > 0;
   const set = (lineId: string, patch: Partial<Draft>) =>
     setDrafts((m) => ({ ...m, [lineId]: { ...(m[lineId] ?? { warehouseId: "", qty: "0" }), ...patch } }));
 
@@ -84,14 +85,6 @@ export default function FulfillDrawer({ open, soId, soNo, customerName, warehous
       for (const l of pending) {
         const stock = stockByProduct[l.productId] ?? [];
         const cur = next[l.id] ?? { warehouseId: "", qty: "0" };
-        if (l.service) {
-          // no stock to cap against; auto-pick only when there's exactly one warehouse to choose from
-          const only = Object.keys(warehouseById).length === 1 ? Object.keys(warehouseById)[0] : "";
-          const warehouseId = cur.warehouseId || only;
-          if (!warehouseId) continue;
-          next[l.id] = { warehouseId, qty: String(l.qtyPending) };
-          continue;
-        }
         const warehouseId = cur.warehouseId || onlyStocked(stock)?.warehouseId || "";
         if (!warehouseId) continue; // ambiguous — leave for manual pick
         const onHand = stock.find((s) => s.warehouseId === warehouseId)?.qty ?? 0;
@@ -102,7 +95,6 @@ export default function FulfillDrawer({ open, soId, soNo, customerName, warehous
   }
 
   // first thing missing, in line order: warehouse, then qty vs balance, then qty vs stock on hand
-  // (a Service line has no stock to check — only warehouse-picked and qty-vs-balance apply)
   let problem: Problem = null;
   let anyTake = false;
   for (const l of pending) {
@@ -112,16 +104,15 @@ export default function FulfillDrawer({ open, soId, soNo, customerName, warehous
     anyTake = true;
     if (!d.warehouseId) { problem = { key: `wh-${l.id}`, text: `${l.productName}: ${t("Select the warehouse.")}` }; break; }
     if (take > l.qtyPending) { problem = { key: `qty-${l.id}`, text: `${l.productName}: ${t("Take Now is more than the balance")}` }; break; }
-    if (l.service) continue;
     const onHand = (stockByProduct[l.productId] ?? []).find((s) => s.warehouseId === d.warehouseId)?.qty ?? 0;
     if (take > onHand) { problem = { key: `qty-${l.id}`, text: `${l.productName}: ${t("More than the stock on hand.")}` }; break; }
   }
-  if (!problem && lines && !anyTake) problem = { key: "any", text: t("Tick at least one product.") };
+  if (!problem && lines && !anyTake && !onlyServices) problem = { key: "any", text: t("Tick at least one product.") };
   const check = useStepCheck(problem);
 
   async function submit() {
     if (!soId || check.stop()) return;
-    const reqLines = pending
+    const reqLines = onlyServices ? services.map((l) => ({ soLineId: l.id, warehouseId: null, qty: l.qtyPending })) : pending
       .map((l) => {
         const d = drafts[l.id];
         const take = Number(d?.qty) || 0;
@@ -154,7 +145,7 @@ export default function FulfillDrawer({ open, soId, soNo, customerName, warehous
       <div>
         {loadErr && <div className="text-[13px]" style={{ color: "#9a2b22" }}>{loadErr}</div>}
         {!lines && !loadErr && <div className="text-[13px] muted">{t("Loading pending lines…")}</div>}
-        {lines && pending.length === 0 && <div className="text-[13px] muted">{t("Nothing pending on this order.")}</div>}
+        {lines && pending.length === 0 && !onlyServices && <div className="text-[13px] muted">{t("Nothing pending on this order.")}</div>}
 
         {pending.length > 0 && (
           <div className="mb-3">
@@ -170,16 +161,21 @@ export default function FulfillDrawer({ open, soId, soNo, customerName, warehous
           </div>
         )}
 
+        {onlyServices && <div className="text-[13px]">
+          <div className="muted mb-2">{t("Only service is left. Press Confirm pickup to finish it.")}</div>
+          {services.map((l) => <div key={l.id} className="font-medium">{l.productName} × {l.qtyPending}</div>)}
+        </div>}
+
         {pending.map((l) => {
           const stock = stockByProduct[l.productId] ?? [];
           const stocked = stock.filter((s) => s.qty > 0);
           const draft = drafts[l.id] ?? { warehouseId: "", qty: "0" };
           const take = Number(draft.qty) || 0;
           const bal = l.qtyPending - take;
-          const canTake = l.service || stocked.length > 0;
+          const canTake = stocked.length > 0;
           // the most this line can give from the warehouse chosen for it (or from the only one with stock)
           const most = () => {
-            if (l.service || !draft.warehouseId) return maxDraft(l, stock).qty;
+            if (!draft.warehouseId) return maxDraft(l, stock).qty;
             return String(Math.min(l.qtyPending, stock.find((s) => s.warehouseId === draft.warehouseId)?.qty ?? 0));
           };
           return (
@@ -193,15 +189,7 @@ export default function FulfillDrawer({ open, soId, soNo, customerName, warehous
                 {t("Ordered")} {l.qty} · {t("Delivered")} {l.qty - l.qtyPending} · {t("Balance")} {l.qtyPending}
               </div>
               <div className="flex items-end gap-2 mt-2">
-                {l.service ? (
-                  <Select className={`inp text-[12px] ${check.bad(`wh-${l.id}`)}`} value={draft.warehouseId}
-                          onChange={(e) => set(l.id, { warehouseId: e.target.value })}>
-                    <option value="">{t("Select warehouse…")}</option>
-                    {Object.entries(warehouseById).map(([id, w]) => (
-                      <option key={id} value={id}>{dn(w)}</option>
-                    ))}
-                  </Select>
-                ) : stocked.length > 1 ? (
+                {stocked.length > 1 ? (
                   <Select className={`inp text-[12px] ${check.bad(`wh-${l.id}`)}`} value={draft.warehouseId}
                           onChange={(e) => set(l.id, { warehouseId: e.target.value })}>
                     <option value="">{t("Select warehouse…")}</option>
