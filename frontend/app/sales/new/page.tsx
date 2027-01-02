@@ -421,6 +421,8 @@ export default function NewSalePage() {
       if (!(Number(d.qty) > 0)) return { key: `qty-${mi}-${di}`, text: t("Enter the quantity.") + row };
       if (!(Number(d.unitPrice) > 0)) return { key: `price-${mi}-${di}`, text: t("Enter the unit price.") + row };
     }
+    if (used.length && used.every(({ d }) => products.find((p) => p.id === d.productId)?.service))
+      return { key: "product-0-0", text: t("Add a product. Pasting can't be sold alone.") };
     if (billOff < 0 || (billOff > 0 && billOff > grandGross - lineDiscounts + 0.004)) return { key: "billDiscount", text: t("The discount can't be more than the total.") };
     return null;
   }, [shopId, customerId, needsSalesperson, salespersonId, masters, allDetails.length, products, billOff, grandGross, lineDiscounts, t]);
