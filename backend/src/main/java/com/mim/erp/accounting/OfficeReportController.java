@@ -18,10 +18,11 @@ public class OfficeReportController {
     private final BillWiseReportService billWise;
     private final CreditCustomerService creditCustomers;
     private final ShopCashService shopCash;
+    private final SupplierSalesService supplierSales;
 
     public OfficeReportController(OfficeReportService service, BillWiseReportService billWise, CreditCustomerService creditCustomers,
-                                  ShopCashService shopCash) {
-        this.shopCash = shopCash; this.service = service; this.billWise = billWise; this.creditCustomers = creditCustomers;
+                                  ShopCashService shopCash, SupplierSalesService supplierSales) {
+        this.supplierSales = supplierSales; this.shopCash = shopCash; this.service = service; this.billWise = billWise; this.creditCustomers = creditCustomers;
     }
 
     private static LocalDate date(String s, LocalDate fallback) { return s == null || s.isBlank() ? fallback : LocalDate.parse(s); }
@@ -81,6 +82,21 @@ public class OfficeReportController {
     @PostMapping(value = "/credit-customers/letters", produces = "application/pdf")
     public ResponseEntity<byte[]> letters(@RequestBody CreditCustomerService.LetterRequest r) {
         return pdf(creditCustomers.letters(r), "customer-letters");
+    }
+
+    /** What each customer bought, by supplier. credit = the credit customers only. */
+    @GetMapping("/supplier-sales")
+    public List<Map<String, Object>> supplierSales(@RequestParam(required = false) String from, @RequestParam(required = false) String to,
+                                                   @RequestParam(defaultValue = "true") boolean credit) {
+        LocalDate t = date(to, LocalDate.now());
+        return supplierSales.list(date(from, t.withDayOfYear(1)), t, credit);
+    }
+
+    /** The chosen customers as one PDF, or as a zip with a PDF for each. */
+    @PostMapping("/supplier-sales/print")
+    public ResponseEntity<byte[]> supplierSalesPrint(@RequestBody SupplierSalesService.PdfRequest r, @RequestParam(defaultValue = "en") String lang) {
+        return ResponseEntity.ok().header("Content-Type", r.separate() ? "application/zip" : "application/pdf")
+            .body(supplierSales.print(r, PdfKit.isBn(lang)));
     }
 
     private static ResponseEntity<byte[]> pdf(byte[] body, String name) {

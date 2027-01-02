@@ -416,12 +416,16 @@ public class ReportService {
      * but the customer already owes it, so it is listed as a credit sale under its challan number.
      * @param mode CREDIT or CASH for one part only; anything else gives both
      */
-    public Map<String, Object> salesRegister(LocalDate from, LocalDate to, String mode) {
+    public Map<String, Object> salesRegister(LocalDate from, LocalDate to, String mode) { return salesRegister(from, to, mode, null); }
+
+    /** @param customers only the bills of these customers; null = everyone */
+    Map<String, Object> salesRegister(LocalDate from, LocalDate to, String mode, java.util.Collection<UUID> customers) {
+        String who = customers == null ? null : customers.stream().map(UUID::toString).collect(java.util.stream.Collectors.joining(","));
         if (to.isBefore(from)) throw new ApiException("'To' date is before 'From' date");
         String f = from.toString(), t = to.toString();
         Map<UUID, Map<String, Object>> bills = new LinkedHashMap<>();
         for (Map<String, Object> r : jdbc.queryForList("""
-            select d.*, coalesce(u.full_name, u.username) as seller, u.full_name_bn as seller_bn, c.code as customer_code, c.name as customer_name, c.name_bn as customer_name_bn
+            select d.*, coalesce(u.full_name, u.username) as seller, u.full_name_bn as seller_bn, c.code as customer_code, c.name as customer_name, c.name_bn as customer_name_bn, c.mobile as customer_mobile
             from (select o.id, o.so_no as ref, o.order_date as day, o.created_at, o.customer_id, o.salesperson_id, o.payment_mode as mode,
                          o.transport_and_lifting as transport, o.lifting, o.discount_by,
                          exists (select 1 from so_line l where l.so_id = o.id and l.qty_pending > 0) as pending
@@ -430,10 +434,12 @@ public class ReportService {
                   select dc.id, dc.dc_no, dc.challan_date, dc.created_at, dc.customer_id, dc.salesperson_id, 'CREDIT', 0, null::numeric, dc.discount_by, false
                   from delivery_challan dc where dc.so_id is null and dc.status <> 'CANCELLED' and dc.challan_date between ?::date and ?::date) d
             join customer c on c.id = d.customer_id left join app_user u on u.id = d.salesperson_id
+            where (?::text is null or d.customer_id = any(string_to_array(?, ',')::uuid[]))
             order by d.day, d.created_at, d.ref
-        """, f, t, f, t)) {
+        """, f, t, f, t, who, who)) {
             Map<String, Object> b = new LinkedHashMap<>();
             b.put("id", r.get("id")); b.put("refNo", r.get("ref")); b.put("date", String.valueOf(r.get("day")));
+            b.put("customerId", r.get("customer_id")); b.put("customerMobile", r.get("customer_mobile"));
             b.put("customerCode", r.get("customer_code")); b.put("customer", r.get("customer_name")); b.put("customerBn", r.get("customer_name_bn"));
             b.put("salesperson", r.get("seller")); b.put("salespersonBn", r.get("seller_bn"));
             b.put("mode", r.get("mode")); b.put("pending", r.get("pending")); b.put("discountBy", r.get("discount_by"));
@@ -444,7 +450,7 @@ public class ReportService {
         }
         // items sold as one set (group_no) are listed one by one, services (Pasting) too, as they were entered on the order
         for (Map<String, Object> r : jdbc.queryForList("""
-            select x.doc, coalesce(p.full_name, p.name) as name, p.name_bn, p.unit, x.qty,
+            select x.doc, coalesce(p.full_name, p.name) as name, p.name_bn, p.unit, p.supplier_tag, x.qty,
                    round(x.qty * x.unit_price, 2) as amount, x.discount_amt as discount,
                    -- the part given as a % on the line; the rest is its share of a Taka discount on the bill (split as on the invoice)
                    case when x.discount_pct is null then 0
@@ -452,17 +458,20 @@ public class ReportService {
                         else round(x.qty * x.unit_price * x.discount_pct / 100, 2) end as line_discount
             from (select l.so_id as doc, l.id, l.line_no as ord, l.product_id, l.qty, l.unit_price, l.discount_amt, l.group_no, l.discount_pct
                   from so_line l join sales_order o on o.id = l.so_id where o.order_date between ?::date and ?::date and o.status <> 'CANCELLED'
+                    and (?::text is null or o.customer_id = any(string_to_array(?, ',')::uuid[]))
                   union all
                   select l.dc_id, l.id, 0, l.product_id, l.qty, l.unit_price, l.discount_amt, l.group_no, null
-                  from dc_line l join delivery_challan dc on dc.id = l.dc_id where dc.so_id is null and dc.challan_date between ?::date and ?::date) x
+                  from dc_line l join delivery_challan dc on dc.id = l.dc_id where dc.so_id is null and dc.challan_date between ?::date and ?::date
+                    and (?::text is null or dc.customer_id = any(string_to_array(?, ',')::uuid[]))) x
             join product p on p.id = x.product_id
             order by x.ord, x.group_no nulls last, name, x.id
-        """, f, t, f, t)) {
+        """, f, t, who, who, f, t, who, who)) {
             Map<String, Object> b = bills.get((UUID) r.get("doc"));
             if (b == null) continue;
             BigDecimal qty = bd(r.get("qty")), amount = bd(r.get("amount"));
             Map<String, Object> l = new LinkedHashMap<>();
             l.put("name", r.get("name")); l.put("nameBn", r.get("name_bn")); l.put("unit", r.get("unit"));
+            l.put("supplier", r.get("supplier_tag"));
             l.put("qty", qty); l.put("amount", amount); l.put("discount", bd(r.get("discount")));
             l.put("lineDiscount", bd(r.get("line_discount")));
             l.put("rate", qty.signum() == 0 ? amount : amount.divide(qty, 2, java.math.RoundingMode.HALF_UP));

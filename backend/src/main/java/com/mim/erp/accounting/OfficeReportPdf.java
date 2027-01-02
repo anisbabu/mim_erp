@@ -22,7 +22,7 @@ import java.util.Map;
 
 import static com.mim.erp.accounting.ReportService.bd;
 
-/** Prints the office reports: sales register and cash book in the blue house style, debtor profitability in the boxed grid of the old software. */
+/** Prints the office reports: sales register, cash book and supplier-wise sales in the blue house style, debtor profitability in the boxed grid of the old software. */
 final class OfficeReportPdf {
 
     private static final int L = Element.ALIGN_LEFT, C = Element.ALIGN_CENTER, R = Element.ALIGN_RIGHT;
@@ -34,19 +34,20 @@ final class OfficeReportPdf {
 
     // ------------------------------------------------------------------ page
     private static final class Page {
-        final Document doc; final PdfKit k; final ByteArrayOutputStream out = new ByteArrayOutputStream();
+        final Document doc; final PdfKit k; final PdfWriter w; final ByteArrayOutputStream out = new ByteArrayOutputStream();
 
         Page(Rectangle size, boolean bn, String runningTitle) throws Exception {
             this(new Document(size, 22, 22, 34, 40), bn, new Marks(runningTitle));
         }
         Page(Document document, boolean bn, Marks marks) throws Exception {
             doc = document;
-            PdfWriter w = PdfWriter.getInstance(doc, out);
+            w = PdfWriter.getInstance(doc, out);
             w.setPageEvent(marks);
             doc.open();
             k = new PdfKit(bn, doc, w);
             marks.kit = k;
         }
+        PdfWriter writer() { return w; }
         byte[] close() { doc.close(); return out.toByteArray(); }
     }
 
@@ -368,6 +369,157 @@ final class OfficeReportPdf {
             return p.close();
         } catch (Exception e) {
             throw new ApiException("Could not create the PDF: " + e.getMessage());
+        }
+    }
+
+    // ------------------------------------------------------------------ supplier-wise sales
+    private static final String[] MONTHS_BN = {"জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর"};
+    private static final float[] SUPPLIER = {28, 236, 62, 72, 94, 60}, ITEMS = {28, 298, 72, 94, 60}, BILLS = {28, 54, 66, 206, 44, 52, 44, 58};
+
+    /** The running title names the customer; it is left out where a customer starts, for the full heading stands there. */
+    private static final class SupplierMarks extends Marks {
+        private final java.util.Set<Integer> starts = new java.util.HashSet<>(List.of(1));
+        private String customer = "";
+        SupplierMarks(String title) { super(title); }
+        @Override float footY() { return 42; }
+        @Override void top(PdfContentByte cb, Document d) {
+            if (starts.contains(cb.getPdfWriter().getPageNumber())) return;
+            line(cb, customer, 9, d.left(), d.top() + 19);
+            line(cb, title, 8, d.left(), d.top() + 6.5f);
+        }
+    }
+
+    /** Each customer from a new page: suppliers, months, and with {@code details} every supplier's items and bill lines. */
+    static byte[] supplierSales(List<SupplierSalesService.Customer> customers, LocalDate from, LocalDate to, boolean details, boolean bn) {
+        try {
+            String title = bn ? "সরবরাহকারী অনুযায়ী বিক্রয়" : "Supplier-wise Sales Report";
+            String period = longDay(from) + (bn ? " থেকে " : " to ") + longDay(to);
+            SupplierMarks marks = new SupplierMarks("MIM ENTERPRISE  |  " + title + "  |  " + period);
+            Page p = new Page(new Document(PageSize.A4, 24, 19, 20, 62), bn, marks);
+            PdfKit k = p.k;
+            for (int n = 0; n < customers.size(); n++) {
+                SupplierSalesService.Customer c = customers.get(n);
+                if (n > 0) {
+                    p.doc.setMargins(24, 19, 20, 62);
+                    p.doc.newPage();
+                    marks.starts.add(p.writer().getPageNumber());
+                }
+                p.doc.setMargins(24, 19, 50, 62);
+                marks.customer = k.name(c.nameBn(), c.name());
+                registerHeader(p, title, period);
+                block(p, k.name(c.nameBn(), c.name()), true, 12, PdfKit.INK, 4, 2);
+                block(p, (bn ? "কোড: " : "Code: ") + c.code() + (c.mobile() == null || c.mobile().isBlank() ? "" : (bn ? "   মোবাইল: " : "   Mobile: ") + c.mobile())
+                    + (bn ? "   বিল: " : "   Bills: ") + c.bills(), false, 8.5f, Color.DARK_GRAY, 0, 4);
+
+                PdfPTable t = grid(k, SUPPLIER, 2, bn ? new String[]{"নং", "সরবরাহকারী", "বিল", "পরিমাণ", "টাকা", "অংশ"}
+                    : new String[]{"SL", "Supplier", "Bills", "Quantity", "Amount", "Share"});
+                int i = 0;
+                for (var s : c.suppliers())
+                    gridRow(t, k, SUPPLIER, 2, String.valueOf(++i), supplier(s.name(), bn), String.valueOf(s.bills()), count(s.qty()), money(s.amount()), share(s.amount(), c.goods()));
+                gridTotal(t, k, SUPPLIER, false, bn ? "পণ্যের মোট :" : "Goods Total :", String.valueOf(c.bills()), count(c.qty()), money(c.goods()), "100%");
+                if (c.transport().signum() != 0) gridTotal(t, k, SUPPLIER, false, bn ? "যোগ: পরিবহন ও মাল উত্তোলন :" : "Add: Transport & Lifting :", "", "", money(c.transport()), "");
+                if (c.returns().signum() != 0) gridTotal(t, k, SUPPLIER, false, bn ? "বাদ: বিক্রয় ফেরত :" : "Less: Sales Returns :", "", "", money(c.returns()), "");
+                gridTotal(t, k, SUPPLIER, true, bn ? "নিট মোট :" : "Net Total :", "", "", money(c.net()), "");
+                section(p, bn ? "সরবরাহকারীর সারাংশ" : "Supplier summary", t);
+                if (c.suppliers().stream().mapToInt(SupplierSalesService.Supplier::bills).sum() > c.bills())
+                    block(p, bn ? "এক বিলে একাধিক সরবরাহকারীর পণ্য থাকতে পারে, তাই সরবরাহকারীর বিলের যোগফল মোট বিলের চেয়ে বেশি।"
+                        : "One bill can have goods of more than one supplier, so the suppliers' bills add up to more than the total.", false, 7, Color.DARK_GRAY, 3, 0);
+
+                if (c.months().size() > 1) {
+                    t = grid(k, SUPPLIER, 2, bn ? new String[]{"নং", "মাস", "বিল", "পরিমাণ", "টাকা", "অংশ"} : new String[]{"SL", "Month", "Bills", "Quantity", "Amount", "Share"});
+                    i = 0;
+                    for (var m : c.months())
+                        gridRow(t, k, SUPPLIER, 2, String.valueOf(++i), (bn ? MONTHS_BN[m.month() - 1] : java.time.Month.of(m.month()).getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH)) + " " + m.year(),
+                            String.valueOf(m.bills()), count(m.qty()), money(m.amount()), share(m.amount(), c.goods()));
+                    gridTotal(t, k, SUPPLIER, true, bn ? "মোট :" : "Total :", String.valueOf(c.bills()), count(c.qty()), money(c.goods()), "100%");
+                    section(p, bn ? "মাস অনুযায়ী বিক্রয়" : "Month-wise sales", t);
+                }
+                if (details) for (var s : c.suppliers()) supplierDetails(p, s, bn);
+            }
+            return p.close();
+        } catch (Exception e) {
+            throw new ApiException("Could not create the PDF: " + e.getMessage());
+        }
+    }
+
+    private static void supplierDetails(Page p, SupplierSalesService.Supplier s, boolean bn) throws Exception {
+        PdfKit k = p.k;
+        String name = supplier(s.name(), bn);
+        Map<String, List<SupplierSalesService.Line>> items = new java.util.LinkedHashMap<>();
+        for (var l : s.lines()) items.computeIfAbsent(k.name(l.nameBn(), l.name()), x -> new java.util.ArrayList<>()).add(l);
+        PdfPTable t = grid(k, ITEMS, 2, bn ? new String[]{"নং", "পণ্য", "পরিমাণ", "টাকা", "অংশ"} : new String[]{"SL", "Item", "Quantity", "Amount", "Share"});
+        int i = 0;
+        for (var e : items.entrySet().stream().sorted((a, b) -> SupplierSalesService.amount(b.getValue()).compareTo(SupplierSalesService.amount(a.getValue()))).toList())
+            gridRow(t, k, ITEMS, 2, String.valueOf(++i), e.getKey(), count(SupplierSalesService.qty(e.getValue())), money(SupplierSalesService.amount(e.getValue())),
+                share(SupplierSalesService.amount(e.getValue()), s.amount()));
+        gridTotal(t, k, ITEMS, true, bn ? "মোট :" : "Total :", count(s.qty()), money(s.amount()), "100%");
+        section(p, name + (bn ? " - পণ্য অনুযায়ী" : " - Item-wise"), t);
+
+        t = grid(k, BILLS, 4, bn ? new String[]{"নং", "তারিখ", "বিল নং", "বিবরণ", "পরিমাণ", "দর", "ডিসকাউন্ট", "টাকা"}
+            : new String[]{"SL", "Date", "Bill No", "Particulars", "Qty", "Rate", "Discount", "Amount"});
+        i = 0;
+        for (var l : s.lines())
+            gridRow(t, k, BILLS, 4, String.valueOf(++i), longDay(l.date()), l.billNo(), k.name(l.nameBn(), l.name()), count(l.qty()), money(l.rate()), blank(l.discount()), money(l.amount()));
+        gridTotal(t, k, BILLS, true, bn ? "মোট :" : "Total :", count(s.qty()), "", blank(s.lines().stream().map(SupplierSalesService.Line::discount).reduce(BigDecimal.ZERO, BigDecimal::add)), money(s.amount()));
+        section(p, name + (bn ? " - বিল অনুযায়ী" : " - Bill-wise"), t);
+    }
+
+    private static String supplier(String name, boolean bn) { return !name.equals(SupplierSalesService.NO_SUPPLIER) ? name : bn ? "সরবরাহকারী নেই" : "No supplier"; }
+
+    private static String share(BigDecimal part, BigDecimal whole) {
+        return whole.signum() == 0 ? "" : part.multiply(BigDecimal.valueOf(100)).divide(whole, 2, java.math.RoundingMode.HALF_UP) + "%";
+    }
+
+    /** A heading and its table. A short table stays whole on one page; a long one starts here only with room for a few rows. */
+    private static void section(Page p, String text, PdfPTable t) throws Exception {
+        float room = p.writer().getVerticalPosition(false) - p.doc.bottom();
+        if (room < (t.size() <= 16 ? t.getTotalHeight() + 32 : 90)) p.doc.newPage();
+        block(p, text, true, 9.5f, PdfKit.INK, 11, 4);
+        p.doc.add(t);
+    }
+
+    /** One line across the page. In a table, because a Bangla line is a picture and keeps no space around it otherwise. */
+    private static void block(Page p, String text, boolean bold, float size, Color color, float before, float after) throws Exception {
+        PdfPTable t = new PdfPTable(1);
+        t.setWidthPercentage(100);
+        PdfPCell c = p.k.cell(text, bold, size, color, L, p.k.pageWidth(), 0);
+        c.setBorder(Rectangle.NO_BORDER);
+        t.addCell(c);
+        t.setSpacingBefore(before);
+        t.setSpacingAfter(after);
+        p.doc.add(t);
+    }
+
+    /** A table with its head; the first {@code left} columns are text, the rest figures. */
+    private static PdfPTable grid(PdfKit k, float[] w, int left, String[] heads) throws Exception {
+        PdfPTable t = new PdfPTable(w);
+        t.setTotalWidth(k.pageWidth());   // so the height is known before the table is placed
+        t.setWidthPercentage(100);
+        t.setHeaderRows(1);
+        for (int i = 0; i < w.length; i++) t.addCell(registerHead(k, heads[i], i < left ? L : R, w[i], 6, k.bn()));
+        return t;
+    }
+
+    private static void gridRow(PdfPTable t, PdfKit k, float[] w, int left, String... v) {
+        for (int i = 0; i < w.length; i++) {
+            PdfPCell c = registerCell(k, new Part(v[i], false, i < left ? L : R, 1, 6), w[i], i == left - 1 ? oneLine(v[i], w[i] - 9) : REG_SIZE, Color.BLACK, false);
+            c.setBorder(Rectangle.BOTTOM);
+            c.setBorderColor(REG_LINE);
+            t.addCell(c);
+        }
+    }
+
+    /** Banded line: the label over the columns that have no figure of their own, then the figures. */
+    private static void gridTotal(PdfPTable t, PdfKit k, float[] w, boolean grand, String label, String... v) {
+        int span = w.length - v.length;
+        for (int i = 0; i <= v.length; i++) {
+            float width = 0;
+            if (i == 0) for (int j = 0; j < span; j++) width += w[j]; else width = w[span + i - 1];
+            PdfPCell c = registerCell(k, new Part(i == 0 ? label : v[i - 1], true, R, i == 0 ? span : 1, 6), width, grand ? 7.8f : 7.3f, grand ? PdfKit.INK : Color.BLACK, true);
+            c.setBorder(grand ? Rectangle.TOP | Rectangle.BOTTOM : Rectangle.TOP);
+            c.setBorderColor(REG_RULE);
+            c.setBackgroundColor(grand ? REG_HEAD : REG_BILL);
+            t.addCell(c);
         }
     }
 

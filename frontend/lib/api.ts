@@ -445,6 +445,8 @@ export type AgingReport = {
 };
 export type CreditCustomer = { id: string; code: string; name: string; nameBn?: string; mobile?: string;
   groupId?: string; group?: string; groupBn?: string; balance: number; lastSale?: string };   // balance > 0 = owes us
+export type SupplierSalesCustomer = { id: string; code: string; name: string; nameBn?: string; bills: number; qty: number;
+  goods: number; transport: number; returns: number; net: number; suppliers: { name: string; bills: number; qty: number; amount: number }[] };
 export type BillWiseSums = { billed: number; paid: number; balance: number };   // balance > 0 = owed (supplier Cr, customer Dr)
 export type BillWiseLine = { docNo: string; ref?: string | null; date: string; amount: number };
 export type BillWiseBill = BillWiseLine & { dueDate: string; overdueDays: number; payments: BillWiseLine[]; paid: number; balance: number };
@@ -841,6 +843,19 @@ export const endpoints = {
   customerLettersPdf: async (b: { customerIds: string[]; letterDate: string; paidUpTo: string; letterhead: boolean; due: boolean }): Promise<Blob> => {
     const token = loadToken();
     const res = await fetch(`${BASE}/api/accounting/reports/credit-customers/letters`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify(b),
+    });
+    if (!res.ok) throw new Error((await res.json().catch(() => null))?.message ?? "Failed to generate the PDF");
+    return res.blob();
+  },
+  supplierSales: (from: string, to: string, credit: boolean) =>
+                  api.get<SupplierSalesCustomer[]>(`/api/accounting/reports/supplier-sales?from=${from}&to=${to}&credit=${credit}`),
+  /** One PDF, or (separate) a zip with a PDF for each customer. */
+  supplierSalesPrint: async (b: { customerIds: string[]; from: string; to: string; details: boolean; separate: boolean }, lang: string): Promise<Blob> => {
+    const token = loadToken();
+    const res = await fetch(`${BASE}/api/accounting/reports/supplier-sales/print?lang=${lang}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: JSON.stringify(b),
